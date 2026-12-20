@@ -12,6 +12,10 @@ import lightVs from '@theia/monaco/data/monaco-themes/vscode/light_vs.json' with
 import darkPlus from '@theia/monaco/data/monaco-themes/vscode/dark_plus.json' with { type: 'json' };
 import darkVs from '@theia/monaco/data/monaco-themes/vscode/dark_vs.json' with { type: 'json' };
 import { SUTIDE_DARK_THEME_ID, SUTIDE_LIGHT_THEME_ID, sutideDarkThemeJson, sutideLightThemeJson } from './sutide-themes.js';
+import { CommandContribution } from '@theia/core/lib/common';
+import { KeybindingContribution } from '@theia/core/lib/browser';
+import { SutideViewService } from './view-switcher/sutide-view-service.js';
+import { SutideViewContribution } from './view-switcher/sutide-view-contribution.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -60,4 +64,10 @@ export class SutideThemeContribution implements FrontendApplicationContribution 
 export default new ContainerModule(bind => {
     bind(SutideThemeContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(SutideThemeContribution);
+
+    bind(SutideViewService).toSelf().inSingletonScope();
+    bind(SutideViewContribution).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(SutideViewContribution);
+    bind(CommandContribution).toService(SutideViewContribution);
+    bind(KeybindingContribution).toService(SutideViewContribution);
 });
