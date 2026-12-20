@@ -1,0 +1,1956 @@
+# Changelog
+
+## History
+
+- [Previous Changelogs](https://github.com/eclipse-theia/theia/tree/master/doc/changelogs/)
+
+## 1.79.0 - tbd
+
+<a name="breaking_changes_1.79.0">[Breaking Changes:](#breaking_changes_1.79.0)</a>
+
+- [ai-chat, ai-core, ai-ide] removed `customAgents.yml` support: such files are no longer loaded, only reported with a warning. Removed `migrateCustomAgentsYaml`, `hasPendingCustomAgentMigration` and `openCustomAgentYaml` from `PromptFragmentCustomizationService`, the `kind` field from `CustomAgentsLocation`, `MigrationReport`, `RERUN_CUSTOM_AGENT_MIGRATION_COMMAND` and the protected `DefaultPromptFragmentCustomizationService.customAgentFolderByFragmentId` and `readCustomAgentDefaultFragmentId`. Added the required `openCustomAgentFile`, `hasPendingCustomAgentPromptOverrides` and `mergeCustomAgentPromptOverrides` methods to `PromptFragmentCustomizationService`. Editing the prompt of a custom agent opens its `agent.md`, or its existing prompt override, instead of creating a `prompt.prompttemplate`. Prompt overrides are no longer loaded as prompt variants. The prompt id of a custom agent is `<id>_prompt` instead of `<name>_prompt`, so variant selections stored under the old id fall back to the default prompt, and `<name>_prompt*.prompttemplate` files outside the agent folder no longer apply (a warning is logged). See the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#custom-agents-the-agent-file-is-the-single-source-of-truth-18310) [#18310](https://github.com/eclipse-theia/theia/issues/18310)
+- [application-manager, core] without a `preloadTemplate`, the generated page paints a skeleton of the last session's workbench from inline styles and a script, and preloads `bundle.css` instead of linking it. Style the default loading indicator with `.theia-preload-spinner` instead of `.theia-preload::after`. For a strict `Content-Security-Policy` or an override of `FrontendGenerator.compileIndexHead`, see the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#start-up-skeleton-in-the-generated-page-18206) [#18206](https://github.com/eclipse-theia/theia/pull/18206)
+- [core] `window.title` and `window.titleSeparator` have Workspace scope instead of User scope, so workspace settings apply them and folder settings of a multi-root workspace don't. `PreferenceService.set` with a resource and no scope, and a plugin's `configuration.update` with a resource and no target, write to folder settings only a preference valid there, and to workspace settings otherwise, as in VS Code for preferences that declare a Theia scope [#18476](https://github.com/eclipse-theia/theia/pull/18476)
+- [terminal-manager] removed `registerSpecialPage`, `getSpecialPageConfig`, `getSpecialPageConfigs`, `configureSpecialPages` and `createSpecialPageNode` from `TerminalManagerTreeModel`, as well as `SpecialPageConfig` and the protected `TerminalManagerTreeWidget.isSpecialPageNode`. The terminal manager no longer maps terminal kinds to pages; give terminals a `collection` in their `TerminalWidgetOptions` instead [#18364](https://github.com/eclipse-theia/theia/pull/18364)
+
+## 1.78.0 - 12/11/2026
+
+- [ai-chat] added a configurable guard that refreshed stale file state and stopped agent tool calls from failing repeatedly across model providers [#18084](https://github.com/eclipse-theia/theia/pull/18084)
+- [ai-chat] fixed chat session persistence so writes resumed after a failure and transient read errors no longer caused the saved session index to be overwritten [#18370](https://github.com/eclipse-theia/theia/pull/18370)
+- [ai-chat] fixed failed saves so change sets stayed pending and file-writing tools reported the error [#18480](https://github.com/eclipse-theia/theia/pull/18480) - Codex assisted in creating this PR
+- [ai-chat] fixed file labels in the chat context by resolving relative paths against the correct workspace root [#18281](https://github.com/eclipse-theia/theia/pull/18281)
+- [ai-chat] kept tool approval countdowns in sync when switching chats and added a countdown badge in AI Sessions [#18306](https://github.com/eclipse-theia/theia/pull/18306)
+- [ai-chatgpt] added official OpenAI OSS authentication with token sharing and kept Codex as the default [#18156](https://github.com/eclipse-theia/theia/pull/18156)
+- [ai-copilot] fixed how AI providers received images from MCP tool calls so models could interpret them during live calls and when replaying conversation history [#18474](https://github.com/eclipse-theia/theia/pull/18474) - contributed on behalf of MVTec Software GmbH
+- [ai-copilot] restored compatibility with current Copilot CLI versions by loading the matching SDK from the CLI's package cache [#18538](https://github.com/eclipse-theia/theia/pull/18538)
+- [ai-core] fixed discovery of default workspace and home skill directories created after startup [#18451](https://github.com/eclipse-theia/theia/pull/18451)
+- [ai-core] omitted restricted preferences, including AI preferences, from untrusted workspace and folder settings while preserving user and session values [#18391](https://github.com/eclipse-theia/theia/pull/18391) - contributed on behalf of CodeSignal
+- [ai-google] updated default model aliases to use GPT-6.2 Sol for OpenAI and Gemini 4 Neon and Hydrogen for Google [#18426](https://github.com/eclipse-theia/theia/pull/18426)
+- [ai-ide] added a model alias setup step to the AI walkthrough and made configuration links open beside it [#18511](https://github.com/eclipse-theia/theia/pull/18511)
+- [ai-ide] added Generic Editor as an experimental built-in AI Chat agent that loads relevant skills and delegates to specialist agents when needed, without changing the default agent [#18435](https://github.com/eclipse-theia/theia/pull/18435)
+- [ai-ide] fixed loading of files referenced by skills via relative paths, including for skills outside the workspace [#18525](https://github.com/eclipse-theia/theia/pull/18525)
+- [ai-ide] fixed task context summaries with the same title overwriting each other [#18406](https://github.com/eclipse-theia/theia/pull/18406)
+- [ai-ide] preserved focus when the SCM AI commit overlay appeared or disappeared by keeping the commit textarea mounted [#18390](https://github.com/eclipse-theia/theia/issues/18390)
+- [ai-ide] reported match counts when AI workspace searches exceeded the result limit [#18294](https://github.com/eclipse-theia/theia/pull/18294)
+- [ai-ide] restored agent tags and added a default agent badge in the AI Configuration view, with search support for both [#18536](https://github.com/eclipse-theia/theia/pull/18536)
+- [ai-mcp] sanitized server names in MCP tool IDs so names with spaces produce valid IDs [#18032](https://github.com/eclipse-theia/theia/pull/18032)
+- [ai-ollama] made request timeouts configurable and improved error messages [#18174](https://github.com/eclipse-theia/theia/pull/18174)
+- [application-manager] hid the title bar in secondary windows when empty [#18372](https://github.com/eclipse-theia/theia/pull/18372)
+- [bundle-plugin] fixed blank terminals on macOS after incremental builds by replacing bundled executables instead of overwriting them in place [#18412](https://github.com/eclipse-theia/theia/pull/18412)
+- [cli] published Theia v1.77.0 [#18327](https://github.com/eclipse-theia/theia/pull/18327)
+- [cli] upgraded build, test, and runtime dependencies, including ESLint 10 and Express 5 [#18453](https://github.com/eclipse-theia/theia/pull/18453) - Contributed on behalf of STMicroelectronics
+- [collaboration] enabled subclasses to customize how join requests are handled while retaining the host approval prompt by default [#18242](https://github.com/eclipse-theia/theia/pull/18242)
+- [collaboration] fixed a delay in removing departed guests’ cursors and ending sessions for guests when the host left [#18268](https://github.com/eclipse-theia/theia/pull/18268) - contributed on behalf of CodeSignal
+- [core] added a setting to shrink pinned editor tabs and keep them visible on the left side of the tab bar [#18042](https://github.com/eclipse-theia/theia/pull/18042)
+- [core] eliminated false memory leak warnings from logger listeners during frontend startup [#18471](https://github.com/eclipse-theia/theia/pull/18471)
+- [core] fixed an issue where horizontal tab bars scrolled past their last tab in Firefox [#18368](https://github.com/eclipse-theia/theia/pull/18368) - contributed on behalf of CodeSignal
+- [core] fixed content replacement to preserve indentation for exact matches and adjust it relative to the original text for trimmed and fuzzy matches [#18463](https://github.com/eclipse-theia/theia/pull/18463)
+- [core] fixed copy and cut in numeric input fields in Electron [#18450](https://github.com/eclipse-theia/theia/pull/18450)
+- [core] fixed folder encoding overrides so they applied to files inside the configured folders rather than to ancestor directories [#18305](https://github.com/eclipse-theia/theia/pull/18305)
+- [core] fixed indentation handling, overlapping fuzzy matches, and matching in files with CR-only line endings in the content replacer [#18465](https://github.com/eclipse-theia/theia/pull/18465)
+- [core] fixed missing styles and theme colors in apps that omit optional packages [#18394](https://github.com/eclipse-theia/theia/pull/18394)
+- [core] fixed perspective view placement after reload, eliminated perspective switching delays, and added an optional ID argument to the switch-perspective command [#18109](https://github.com/eclipse-theia/theia/pull/18109)
+- [core] fixed plugin commands to receive URI instances in array arguments [#18447](https://github.com/eclipse-theia/theia/pull/18447) - contributed on behalf of K2view
+- [core] fixed process tree cleanup on Linux and macOS by force-killing processes that survived SIGTERM [#18280](https://github.com/eclipse-theia/theia/pull/18280)
+- [core] fixed socket message loss on reconnect by flushing each buffered message separately [#18339](https://github.com/eclipse-theia/theia/pull/18339)
+- [core] fixed system proxy detection in Electron by resolving it via IPC [#18142](https://github.com/eclipse-theia/theia/pull/18142)
+- [core] fixed the log configuration file watcher to use the platform’s native backend without looking for Watchman [#18456](https://github.com/eclipse-theia/theia/pull/18456)
+- [core] fixed typing freezes after expanding large folders in the Explorer by balancing the ternary search tree used to cache file decorations [#18469](https://github.com/eclipse-theia/theia/pull/18469) - Contributed on behalf of STMicroelectronics
+- [core] preserved error codes when deserializing plain errors over RPC [#18376](https://github.com/eclipse-theia/theia/pull/18376)
+- [core] prevented superseded WebSocket disconnects from closing active frontend connections [#18338](https://github.com/eclipse-theia/theia/pull/18338)
+- [core] reduced frontend connection round trips by trying WebSocket before falling back to HTTP long-polling [#18203](https://github.com/eclipse-theia/theia/pull/18203) - contributed on behalf of STMicroelectronics
+- [core] removed the close button from non-closable, unpinned tabs [#18332](https://github.com/eclipse-theia/theia/pull/18332)
+- [core] replaced exported const enums with regular enums so downstream extensions could use them with single-file transpilers [#18307](https://github.com/eclipse-theia/theia/pull/18307)
+- [core] sped up Electron startup by loading the main window's content before the backend was ready [#18205](https://github.com/eclipse-theia/theia/pull/18205) - contributed on behalf of STMicroelectronics
+- [core] sped up Electron startup by resolving the login shell PATH without blocking the workbench [#18204](https://github.com/eclipse-theia/theia/pull/18204) - contributed on behalf of STMicroelectronics
+- [core] sped up frontend startup by making nonessential backend requests non-blocking and initializing preference providers in parallel [#18270](https://github.com/eclipse-theia/theia/pull/18270) - contributed on behalf of STMicroelectronics
+- [core] stabilized decorations service tests by replacing real-time waits with fake timers [#18458](https://github.com/eclipse-theia/theia/pull/18458)
+- [core] stopped logging SIGPIPE signals and EPIPE errors to avoid writing to closed output streams [#18379](https://github.com/eclipse-theia/theia/pull/18379)
+- [core] updated npm dependencies and overrides to address security vulnerabilities [#18420](https://github.com/eclipse-theia/theia/pull/18420) - contributed on behalf of STMicroelectronics
+- [core] updated translations for Theia 1.78.0 [#18545](https://github.com/eclipse-theia/theia/pull/18545)
+- [core] upgraded @lumino/widgets from 2.7.5 to 2.11.0, replaced Theia's secondary-window menu patch with upstream support, and enabled simultaneous resizing of side and bottom panels where their handles meet [#18454](https://github.com/eclipse-theia/theia/pull/18454)
+- [core] upgraded Electron from 44.9.1 to 45.4.1 [#18436](https://github.com/eclipse-theia/theia/pull/18436) - contributed on behalf of STMicroelectronics
+- [core] upgraded the Language Server Protocol package to 3.18.7 and added support for markup in diagnostic messages [#17822](https://github.com/eclipse-theia/theia/pull/17822)
+- [debug] added a Set Value action for watch expressions when supported by the debug adapter [#18393](https://github.com/eclipse-theia/theia/pull/18393)
+- [debug] fixed `runInTerminal` to report the shell PID as `shellProcessId`, keeping the terminal open for reuse after the debug session ended [#18373](https://github.com/eclipse-theia/theia/pull/18373)
+- [debug] fixed debug session disconnects so cleanup and postDebugTask still ran when the adapter connection closed before or during the disconnect request [#18452](https://github.com/eclipse-theia/theia/pull/18452) - Contributed by NikhByte.
+- [debug] fixed file URI conversion for debug sources when the frontend and backend run on different operating systems [#18424](https://github.com/eclipse-theia/theia/pull/18424)
+- [debug] fixed manual debug restarts to rerun the preLaunchTask and use the current launch configuration [#18277](https://github.com/eclipse-theia/theia/pull/18277) - contributed on behalf of CodeSignal
+- [debug] fixed the Breakpoints panel's Enable All and Disable All commands to affect every breakpoint instead of only the first [#18422](https://github.com/eclipse-theia/theia/pull/18422)
+- [debug] fixed unhandled promise rejections when clearing timeouts for failed or timed-out debug requests [#18388](https://github.com/eclipse-theia/theia/pull/18388)
+- [dev] documented pull request workflows with optional AI review and added automated welcome messages and check summaries for contributors [#18356](https://github.com/eclipse-theia/theia/pull/18356)
+- [file-search] fixed Quick Open to match recent files within the workspace by their workspace-relative paths [#18434](https://github.com/eclipse-theia/theia/pull/18434)
+- [filesystem] added flow control to limit backend memory use and cancelled remote file streams when clients disconnected [#18341](https://github.com/eclipse-theia/theia/pull/18341)
+- [filesystem] added support for opening local folders in the browser-only example via the File System Access API [#18110](https://github.com/eclipse-theia/theia/pull/18110)
+- [filesystem] adjusted Explorer folder tree indentation to more closely match VS Code [#18029](https://github.com/eclipse-theia/theia/pull/18029)
+- [filesystem] fixed flaky directory watcher tests by applying all file changes before firing events [#18444](https://github.com/eclipse-theia/theia/pull/18444)
+- [filesystem] fixed spurious file errors when accesses to the same OPFS file overlapped in browser-only builds [#18215](https://github.com/eclipse-theia/theia/pull/18215)
+- [filesystem] improved file tree performance by avoiding repeated decoration lookups for undecorated files [#18523](https://github.com/eclipse-theia/theia/pull/18523)
+- [getting-started] fixed flaky walkthrough detail and TypeScript rename API tests [#18522](https://github.com/eclipse-theia/theia/pull/18522) - contributed on behalf of STMicroelectronics
+- [monaco] fixed the editor context menu staying open when scrolling outside it with the mouse wheel [#18343](https://github.com/eclipse-theia/theia/pull/18343)
+- [monaco] updated `@theia/monaco-editor-core` to 1.144.1 and adapted Theia to Monaco's API and editor preference changes [#18366](https://github.com/eclipse-theia/theia/pull/18366) - Contributed on behalf of STMicroelectronics
+- [navigator] fixed `files.exclude` rules with `when` clauses to hide files only when the specified sibling exists [#18371](https://github.com/eclipse-theia/theia/pull/18371)
+- [output] made absolute workspace file paths in output channels clickable so they open in the editor at the reported line and column [#18377](https://github.com/eclipse-theia/theia/pull/18377)
+- [playwright] fixed flaky notebook kernel selection tests by waiting for Python interpreter discovery before reloading [#18460](https://github.com/eclipse-theia/theia/pull/18460)
+- [playwright] fixed tree node expansion and collapse by locating toggles by node ID and retrying clicks that had no effect [#18461](https://github.com/eclipse-theia/theia/pull/18461)
+- [plugin-ext] fixed CustomExecution tasks to match VS Code by preventing unintended shell execution, preserving plugin task and execution objects, and reporting exit codes [#18275](https://github.com/eclipse-theia/theia/pull/18275) - contributed on behalf of CodeSignal
+- [plugin-ext] fixed duplicate scrollbars when plugin tree views display a message and prevented item description updates from shifting the scroll position [#18363](https://github.com/eclipse-theia/theia/pull/18363)
+- [plugin-ext] fixed stale RPC connections interfering with plugin host replies after a frontend reconnect and prevented failed log requests from triggering a logging loop [#17925](https://github.com/eclipse-theia/theia/pull/17925)
+- [plugin-ext] fixed stalled navigation between source control changes and ensured quick diff requests settled [#18158](https://github.com/eclipse-theia/theia/pull/18158)
+- [plugin-ext] fixed VS Code web extension activation by loading extensions as CommonJS modules in the plugin worker and enabled in-memory secret storage in browser-only deployments [#18289](https://github.com/eclipse-theia/theia/pull/18289)
+- [plugin-ext] kept already-installed extension dependencies and applied deployment options only to directly requested extensions [#18183](https://github.com/eclipse-theia/theia/pull/18183)
+- [plugin-ext] optimized browser-only plugin startup by loading TextMate grammars on demand and reusing localized manifests [#18118](https://github.com/eclipse-theia/theia/pull/18118)
+- [plugin-ext] updated VS Code API compatibility and localization metadata to 1.146.0 and added support for the finalized Timeline API [#18497](https://github.com/eclipse-theia/theia/pull/18497) - contributed on behalf of STMicroelectronics
+- [plugin-ext-headless] applied plugin host log levels to headless extension logs [#17900](https://github.com/eclipse-theia/theia/pull/17900)
+- [preferences] enforced schema scopes in settings files by ignoring out-of-scope values and rejecting writes to them [#18532](https://github.com/eclipse-theia/theia/pull/18532)
+- [preferences] removed the dependency on Monaco and preserved settings file formatting when applying edits [#18362](https://github.com/eclipse-theia/theia/pull/18362)
+- [release] completed the 1.77.0 version bump in `lerna.json` and `package-lock.json` [#18328](https://github.com/eclipse-theia/theia/pull/18328)
+- [request] honored `http.systemCertificates` for backend requests and bypassed the proxy for loopback addresses [#18360](https://github.com/eclipse-theia/theia/pull/18360)
+- [scm] added file and change navigation and actions to collapse or expand all diffs in the multi-diff editor [#18226](https://github.com/eclipse-theia/theia/pull/18226)
+- [scm] disabled line wrapping in the merge editor to keep its panes aligned [#18490](https://github.com/eclipse-theia/theia/pull/18490)
+- [search-in-workspace] fixed Replace in Files to focus the replace field when the search term was not empty [#18333](https://github.com/eclipse-theia/theia/pull/18333)
+- [secondary-window] updated the "Move View to Secondary Window" action to use the `open-in-window` icon [#18366](https://github.com/eclipse-theia/theia/pull/18366) - Contributed on behalf of STMicroelectronics
+- [skills] added an agent skill for post-release and on-demand dependency updates [#18272](https://github.com/eclipse-theia/theia/pull/18272)
+- [task] added support for `${defaultBuildTask}` in launch configurations to run the default build task or prompt for a build task when there is no single default [#18358](https://github.com/eclipse-theia/theia/pull/18358)
+- [terminal] added experimental actions to copy content from completed terminal command blocks, jump to their start or end, and ask AI about the command and its output [#17308](https://github.com/eclipse-theia/theia/pull/17308)
+- [terminal] deferred starting the default terminal shell until the bottom panel was first opened [#18202](https://github.com/eclipse-theia/theia/pull/18202) - contributed on behalf of STMicroelectronics
+- [terminal] fixed `sendText` for pseudoterminals in the VS Code extension API [#18173](https://github.com/eclipse-theia/theia/pull/18173)
+- [terminal] fixed an issue that caused output from short-running tasks to be lost [#18466](https://github.com/eclipse-theia/theia/pull/18466)
+- [terminal] fixed incorrect line wrapping after a page reload by replaying terminal output at the dimensions it was originally produced at [#18486](https://github.com/eclipse-theia/theia/pull/18486)
+- [terminal] restricted workspace and folder settings for integrated shells, terminal profiles, and external terminal executables to trusted workspaces [#18440](https://github.com/eclipse-theia/theia/pull/18440)
+- [terminal-manager] added support for creating and splitting terminals with selected or default profiles [#18282](https://github.com/eclipse-theia/theia/pull/18282)
+- [vsx-registry] added a confirmation dialog before replacing an installed extension via Install from VSIX [#18291](https://github.com/eclipse-theia/theia/pull/18291)
+- [vsx-registry] added context menu actions in the Extensions view to add or remove workspace extension recommendations [#18340](https://github.com/eclipse-theia/theia/pull/18340)
+- [vsx-registry] fixed missing READMEs on installed extension detail pages after reloading Electron [#18441](https://github.com/eclipse-theia/theia/pull/18441)
+- [workflows] fixed creation of package update pull requests in the publish workflow [#18331](https://github.com/eclipse-theia/theia/pull/18331) - Contributed on behalf of STMicroelectronics
+- [workflows] fixed missing basic check comments on pull requests from first-time contributors [#18380](https://github.com/eclipse-theia/theia/pull/18380)
+- [workflows] updated welcome comments on external contributors’ draft PRs to explain that review begins once the PR is marked ready [#18398](https://github.com/eclipse-theia/theia/pull/18398)
+
+<a name="breaking_changes_1.78.0">[Breaking Changes:](#breaking_changes_1.78.0)</a>
+
+- [all] upgraded ESLint from 8 to 10 and migrated the shared ESLint configuration from `configs/*.eslintrc.json` to flat-config modules (`configs/*.eslint.mjs`) with a single root `eslint.config.mjs`, replacing `eslint-plugin-import` with `eslint-plugin-import-x` and removing the unused `configs/xss.eslintrc.json`, `eslint-plugin-react`, and `eslint-plugin-no-unsanitized`. Adopters extending `configs/*.eslintrc.json` must migrate to `configs/*.eslint.mjs`. See the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#eslint-10-and-flat-configuration) [#18453](https://github.com/eclipse-theia/theia/pull/18453)
+- [ai-chatgpt] split backend authentication into Codex and OSS modes with one signed-in account across both modes. Changing accounts requires signing out and back in; changing modes signs out. `ChatGptAuthServiceConfig` now configures OSS and requires `agentName`; move custom Codex `clientId` and callback overrides to `ChatGptCodexAuthServiceConfig`. Legacy OAuth constants and helpers moved from `chatgpt-oauth` to `chatgpt-codex-oauth`. Custom auth implementations must support login-ID-bound operations and backend mode selection; `ChatGptModel` takes mode-specific Responses utilities and passes credentials to its `initializeOpenAi` hook. See the [migration notes](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#chatgpt-authentication-modes-18156) [#18156](https://github.com/eclipse-theia/theia/pull/18156)
+- [ai-core] removed `TrustAwarePreferenceReader`. The AI preference schemas set `defaultRestricted: true` instead, so every reader of an AI preference, `PreferenceService` included, gets no workspace or folder value until the workspace is trusted. In a trusted workspace these values apply once the trust state is known, which is after `PreferenceService.ready`: startup code that needs them has to await `AiConfigurationService.ready` or listen for changes. `AiConfigurationChange.preferenceName` is always set, and a workspace trust change fires one `AiConfigurationChange` for each affected preference instead of a single one without a name [#18391](https://github.com/eclipse-theia/theia/pull/18391) - Contributed on behalf of CodeSignal
+- [ai-core-ui] `AiConfigurationTreeItem.tags` changed from `string[]` to `ReadonlyArray<string | AiConfigurationRowTag>`, so a tag can have a tooltip and be shown in the tree. Code that reads `tags` as `string[]` has to handle `AiConfigurationRowTag` entries [#18536](https://github.com/eclipse-theia/theia/pull/18536)
+- [ai-ide] moved the protected session-list rendering methods (`getSessionActions`, `renderSessionRow`, `renderSessionRowAtDepth`, `handleSessionItemAction`, `handleSessionItemClick`) from `ChatSessionsWelcomeMessageProvider` to the new injectable `ChatSessionListRenderer` service. Override `ChatSessionListRenderer` instead. CSS classes `theia-WelcomeMessage-Sessions*` renamed to `theia-ChatSessions-*` [#18109](https://github.com/eclipse-theia/theia/pull/18109)
+- [core, electron] the generated `electron-main.js` no longer blocks on `fix-path` before the Electron main process starts: the backend resolves the environment of the user's login shell itself and, until it is known, holds the channel of every backend service that a frontend opens, unless the service's `ConnectionHandler` declares `independentOfShellEnvironment`. Main-process code that spawns the user's tools has to resolve the `PATH` itself, backend code that spawns before a frontend connects has to await `ShellEnvironmentServer.whenResolved()`, and `RpcConnectionHandler`, `bindBackendService` and `MessagingService.registerChannelHandler` take an options argument. See the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#electron-the-backend-resolves-the-login-shell-environment-18204) [#18204](https://github.com/eclipse-theia/theia/pull/18204) - Contributed on behalf of STMicroelectronics
+- [core] upgraded `express` from 4.22.3 to 5.3.0 (`@types/express` 5.0.6) and `body-parser` from 1.20.9 to 2.4.0 (`@types/body-parser` 2.2.0). Adopters implementing `BackendApplicationContribution.configure(app)` or using `@theia/core/shared/express` must migrate Express 4 routes and removed APIs to Express 5 (e.g. `path-to-regexp` v8 syntax for wildcard routes, `res.sendStatus(status)` instead of `res.send(status)`, and `string | string[]` route parameter values). See the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#express-5) [#18453](https://github.com/eclipse-theia/theia/pull/18453)
+- [core] upgraded `yargs` from 17.7.3 to 18.2.0 and switched `@theia/core/shared/yargs` from a CommonJS (`index.cjs`) to an ES module (`index.js`) re-export; the removed `yargs` singleton API must be replaced by invoking the `yargs(argv)` factory function [#18453](https://github.com/eclipse-theia/theia/pull/18453)
+- [core] removed the unused `http-proxy-agent` and `https-proxy-agent` dependencies from `@theia/core` [#18453](https://github.com/eclipse-theia/theia/pull/18453)
+- [core] `SocketWriteBuffer` keeps the messages written while disconnected in a list and sends them one by one on reconnect. Its protected `disconnectedBuffer` and `bufferWritePosition` fields are replaced by `bufferedMessages` and `bufferedBytes` [#18339](https://github.com/eclipse-theia/theia/pull/18339) - Contributed on behalf of CodeSignal
+- [core] the Electron main window loads before the backend is listening: a custom preload script must expose `getBackendPort()` of `TheiaCoreAPI`, and `ElectronMainApplicationContribution.onStart` runs before the backend has started. See the [migration guide](doc/Migration.md) [#18205](https://github.com/eclipse-theia/theia/pull/18205) - Contributed on behalf of STMicroelectronics
+- [core] moved `JSONCEditor` from `@theia/preferences` to `@theia/core/lib/common/jsonc-editor` and made it an interface and symbol, bound by the core frontend and backend modules. Extend or construct `JSONCEditorImpl` instead, and do not bind it yourself. The old import path still works but is deprecated [#18362](https://github.com/eclipse-theia/theia/pull/18362)
+- [core] upgraded `vscode-languageserver-protocol` from 3.17.5 to 3.18.7 (`vscode-languageserver-types` 3.18.6, `vscode-jsonrpc` 10.0.2). `Diagnostic.message` is now `string | MarkupContent`; use `Diagnostic.getMessageString(diagnostic)` to obtain a plain string. See the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#lsp-upgraded-to-vscode-languageserver-protocol-3187) [#17822](https://github.com/eclipse-theia/theia/pull/17822)
+- [core, electron] upgraded `electron-store` from 8.2.0 to 12.0.0 and switched its `@theia/electron/shared/electron-store` and `@theia/core/electron-shared/electron-store` re-exports from CommonJS (`index.cjs`) to ES module (`index.js`) stubs [#18453](https://github.com/eclipse-theia/theia/pull/18453)
+- [editor, monaco] updated `@theia/monaco-editor-core` from 1.108.201 to 1.144.1. The regenerated `EditorConfiguration` no longer has `editor.experimentalEditContextEnabled` (now `editor.editContext`), `editor.suggest.maxVisibleSuggestions` and `editor.inlineSuggest.edits.experimental.*`, and replaces `editor.experimental.preferTreeSitter` with one boolean per language. `editor.hover.enabled` (`'on' | 'off' | 'onKeyboardModifier'`) and `editor.minimap.autohide` (`'none' | 'mouseover' | 'scroll'`) changed from booleans to string enums, and `editor.quickSuggestions` also accepts a boolean or a string. Monaco migrates old values in the settings at runtime. Code that imports Monaco internals (`@theia/monaco-editor-core/esm/vs/...`) may need to adapt to the upstream changes [#18366](https://github.com/eclipse-theia/theia/pull/18366) - Contributed on behalf of STMicroelectronics
+- [electron] upgraded Electron from 44.9.1 to 45.4.1. Downstream Electron applications must update their `electron` devDependency to `45.4.1`. In Electron 45, a `window.open()` child whose `sandbox` setting differs from its opener's opens in its own process, and `window.open()` returns `null`. Theia's secondary windows now inherit the `sandbox` setting of the main window. Applications that open their own child windows from an unsandboxed window via `setWindowOpenHandler` must set `sandbox: false` in `overrideBrowserWindowOptions.webPreferences`. Chromium no longer sends the security token cookie from the `file://` frontend to the backend, so the Electron main process adds the token to the backend requests of the frontend and to the same-origin requests of webviews and the mini-browser in a `session.defaultSession.webRequest.onBeforeSendHeaders` listener. Electron keeps one such listener per session: applications that register their own on the default session replace Theia's and the frontend cannot connect to the backend; they must override `ElectronSecurityTokenService.addElectronSecurityTokenHeader` and handle both in one listener. Webview and mini-browser host patterns outside `localhost` do not get the token. Sandboxed preload scripts no longer get `Buffer`, `setImmediate` or the `events`, `timers` and `url` shims. See the Electron [45.0 breaking changes](https://www.electronjs.org/docs/latest/breaking-changes#breaking-api-changes-450) [#18436](https://github.com/eclipse-theia/theia/pull/18436)
+- [filesystem] upgraded opfs-worker from 1.3.1 to 2.3.1. `OPFSFileSystemProvider.writeFile` now writes through opfs-worker's `writeFile` instead of `open`/`write`/`close`, and `OPFSInitialization.getBroadcastChannel()` is replaced by `getBroadcastChannelName()`, which returns the name of the channel instead of a `BroadcastChannel`. Implementations and subclasses that override `getBroadcastChannel()` must implement `getBroadcastChannelName()` instead [#18215](https://github.com/eclipse-theia/theia/pull/18215) - Contributed on behalf of CodeSignal
+- [filesystem] `RemoteFileSystemServer` has a new method, `notifyFileStreamDataReceived(handle, byteLength)`, which clients of `readFileStream` call to acknowledge received data. The server pauses a file stream while `fileStreamWindowSize` (8 MB) bytes are unacknowledged, so a custom client that does not acknowledge stalls. Custom implementations of `RemoteFileSystemServer` must add the method [#18341](https://github.com/eclipse-theia/theia/pull/18341)
+- [keymaps] `@theia/keymaps` no longer depends on `@theia/preferences` [#18362](https://github.com/eclipse-theia/theia/pull/18362)
+- [plugin, timeline] removed `theia.proposed.timeline.d.ts`, the timeline API is final in `theia.d.ts` with the VS Code 1.146.0 signatures: `workspace.registerTimelineProvider(id, label, scheme, provider)` replaces `registerTimelineProvider(scheme, provider)` and the `id` and `label` of `TimelineProvider`, `TimelineProvider.onDidChangeTimeline` replaces `onDidChange` and `Timeline.cursor` replaces `paging`. Plugins compiled against the proposed typings keep working at runtime. `TimelineItem.uri` of `@theia/timeline` is optional, it is `undefined` for the items of the workspace timeline [#18497](https://github.com/eclipse-theia/theia/pull/18497)
+- [plugin-ext, plugin-ext-headless, plugin-ext-vscode, plugin-utils] VS Code web extensions are loaded like in VS Code: the plugin web worker fetches the browser entry point and evaluates it as a CommonJS module with its own `module`, `exports` and `require`. `require('vscode')` returns the API of the extension, and requiring any other module throws `Cannot load module`. Removed the `plugin-vscode-init-fe.js` worker script, the `PluginLifecycle.frontendInitPath` property and the `VSCODE_FRONTEND_INIT` constant. A Content Security Policy that applies to the plugin worker must allow `'unsafe-eval'` [#18289](https://github.com/eclipse-theia/theia/pull/18289)
+- [plugin-ext] `TerminalServiceExt.$startProfile` takes a new `options: StartTerminalProfileOptions` argument before the cancellation token, carrying the ID of the terminal to split. Implementations of `TerminalServiceExt` must accept it [#18282](https://github.com/eclipse-theia/theia/pull/18282)
+- [plugin-ext] `TasksExtImpl.customExecutionIds` is keyed by the `CustomExecution` object instead of its callback, so provided tasks whose executions share a callback each keep their own execution [#18275](https://github.com/eclipse-theia/theia/pull/18275) - Contributed on behalf of CodeSignal
+- [plugin-ext] `fromTask` and `fromCustomExecution` in `type-converters.ts` put a custom execution on the task DTO as `customExecution`, the `CustomExecution` object, instead of putting its callback on `callback`, and `getCustomExecution` reads the callback from `customExecution`. Code that reads or sets `callback` on a task DTO has to use `customExecution.callback`. `TaskDto` has an index signature, so the compiler does not flag the old property [#18275](https://github.com/eclipse-theia/theia/pull/18275) - Contributed on behalf of CodeSignal
+- [plugin-ext] moved `LoggerMainImpl` from `@theia/plugin-ext/lib/main/browser/logger-main` to `@theia/plugin-ext/lib/main/common/logger-main` so the headless plugin host can use it [#17900](https://github.com/eclipse-theia/theia/pull/17900)
+- [preferences] `PreferenceTransaction` reads and writes the preference file through the `FileService` instead of a Monaco text model: its `reference` field and its `textModelService` and `jsoncEditor: MonacoJSONCEditor` injections were removed. `MonacoJSONCEditor` moved to `@theia/monaco/lib/browser/monaco-jsonc-editor`, and `@theia/preferences` no longer depends on `@theia/monaco` [#18362](https://github.com/eclipse-theia/theia/pull/18362)
+- [preferences] `AbstractResourcePreferenceProvider` injects the new `PreferenceExclusionService` and no longer keeps in `preferences` the values of its settings file that a `PreferenceExclusionPolicy` excludes; `fileContent` holds everything the file contains. Core's frontend and backend modules bind the service, so only a container that creates these providers without core's preference bindings has to bind it. `readPreferencesFromContent` no longer calls `handlePreferenceChanges` itself, `applyExclusions` does [#18391](https://github.com/eclipse-theia/theia/pull/18391) - Contributed on behalf of CodeSignal
+- [preferences] settings files no longer provide values of preferences whose schema scope excludes the file: workspace and folder settings ignore preferences declared with `scope: User`, folder settings of a multi-root workspace also ignore preferences declared with `scope: Workspace`, and user settings ignore preferences declared with `scope: Default`. `AbstractResourcePreferenceProvider.applyExclusions` leaves these values out of `preferences` and logs a warning. `setPreference` returns `false` for such a value, so `PreferenceService.set` rejects, but removing the value is still possible [#18532](https://github.com/eclipse-theia/theia/pull/18532)
+- [preferences, workspace] workspace and folder settings no longer apply to a preference that its schema marks `restricted` until the workspace is trusted. This also holds for a setting that a plugin contributes with `"restricted": true` [#18391](https://github.com/eclipse-theia/theia/pull/18391) - Contributed on behalf of CodeSignal
+- [terminal] replaced the protected `DefaultTerminalProfileService.defaultProfileIndex` with `defaultProfileId`; the first profile is the default while the default profile is not set or not available [#18282](https://github.com/eclipse-theia/theia/pull/18282)
+
+## 1.77.0 - 11/5/2026
+
+- [all] switched runtime packages from CommonJS to ES modules [#18216](https://github.com/eclipse-theia/theia/pull/18216)
+- [ai-anthropic] preserved signed empty thinking blocks when replaying requests to the official API [#18145](https://github.com/eclipse-theia/theia/pull/18145)
+- [ai-chat-ui] added support for canceling individual agent delegations [#18134](https://github.com/eclipse-theia/theia/pull/18134)
+- [ai-chat-ui] added support for collapsing and expanding messages in the chat view [#18159](https://github.com/eclipse-theia/theia/pull/18159)
+- [ai-chat-ui] fixed duplicate document errors by assigning unique URIs to chat code blocks [#18167](https://github.com/eclipse-theia/theia/pull/18167)
+- [ai-chat-ui] fixed tool call argument tooltips to appear next to the label [#18073](https://github.com/eclipse-theia/theia/pull/18073)
+- [ai-chat-ui] hid model selection for agents without language model requirements [#18117](https://github.com/eclipse-theia/theia/pull/18117) - Contributed on behalf of MVTec Software GmbH
+- [ai-chat-ui] prevented Ctrl/Cmd+F from opening Monaco's find widget in the AI Chat view [#18081](https://github.com/eclipse-theia/theia/pull/18081)
+- [ai-chat-ui] prevented typing and focus in the AI chat input when AI features were disabled [#18140](https://github.com/eclipse-theia/theia/pull/18140)
+- [ai-chat-ui] replaced date-fns with Intl.RelativeTimeFormat to improve relative timestamp localization [#18148](https://github.com/eclipse-theia/theia/pull/18148)
+- [ai-chat-ui] reused existing session summaries instead of regenerating them when opened [#18099](https://github.com/eclipse-theia/theia/pull/18099)
+- [ai-chat] improved network error messages with actionable explanations and underlying causes [#18088](https://github.com/eclipse-theia/theia/pull/18088)
+- [ai-chatgpt] added support for ChatGPT subscription models with account sign-in [#17911](https://github.com/eclipse-theia/theia/pull/17911)
+- [ai-core, ai-google] updated default model aliases to Claude 5.5, GPT-6.1 Sol and Gemini 4 and adjusted Gemini 4 reasoning levels [#18273](https://github.com/eclipse-theia/theia/pull/18273)
+- [ai-core] added editor state and support for non-text editors to the openEditors variable [#18128](https://github.com/eclipse-theia/theia/pull/18128)
+- [ai-core] added listSkills and listAgents tools with keyword filtering [#18086](https://github.com/eclipse-theia/theia/pull/18086)
+- [ai-core] added support for AGENTS.md as project context and migration from legacy project-info files [#18061](https://github.com/eclipse-theia/theia/pull/18061)
+- [ai-core] added support for JSON Schema union types in tool request parameters [#17788](https://github.com/eclipse-theia/theia/pull/17788)
+- [ai-core] expanded reasoning effort support with none, xhigh and max levels and model-specific presets [#18107](https://github.com/eclipse-theia/theia/pull/18107)
+- [ai-core] fixed session preference handling in AI configuration and prevented session overrides from being saved to settings [#18230](https://github.com/eclipse-theia/theia/pull/18230)
+- [ai-ide] added generic capability editing to the AI Configuration agent detail page [#18085](https://github.com/eclipse-theia/theia/pull/18085)
+- [ai-ide] enforced a configurable content size limit for whole-file write tools [#17976](https://github.com/eclipse-theia/theia/pull/17976)
+- [ai-ide] fixed flaky capabilities settings tests by waiting for checkbox state updates [#18151](https://github.com/eclipse-theia/theia/pull/18151)
+- [ai-ide] fixed inconsistent path handling across AI tools and chat variables in multi-root workspaces [#18103](https://github.com/eclipse-theia/theia/pull/18103) - Contributed on behalf of STMicroelectronics
+- [ai-ide] fixed task context summaries to use standard YAML frontmatter [#18101](https://github.com/eclipse-theia/theia/pull/18101)
+- [ai-ide] moved agent guidance into tool and agent descriptions and stabilized prompts for caching [#18074](https://github.com/eclipse-theia/theia/pull/18074)
+- [ai-ollama] fixed tool parameter conversion to preserve full JSON schemas [#18015](https://github.com/eclipse-theia/theia/pull/18015)
+- [ai-openai] ensured tool calls batched in a single model turn executed in parallel across providers [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [ai-openai] fixed retry handling for transient provider failures with cancellable backoff and consistent retry limits [#18224](https://github.com/eclipse-theia/theia/pull/18224)
+- [ai-openai] made the Responses API the default for official OpenAI models [#18094](https://github.com/eclipse-theia/theia/pull/18094)
+- [ai-openai] preserved complete native response output, including compaction and reasoning, across tool iterations [#18217](https://github.com/eclipse-theia/theia/pull/18217)
+- [ai-openai] preserved outputs for empty tool results in history and Responses API tool execution [#18144](https://github.com/eclipse-theia/theia/pull/18144)
+- [ai-openai] stopped sending the placeholder API key to Azure endpoints when no key was configured [#18258](https://github.com/eclipse-theia/theia/pull/18258) - Contributed on behalf of K2view
+- [ai-openai] updated the OpenAI SDK to 7.34 and handled response metadata from the ChatGPT subscriptions provider [#18169](https://github.com/eclipse-theia/theia/pull/18169)
+- [ai-registry] added MCP registry version display when approval and installed versions are unavailable [#18208](https://github.com/eclipse-theia/theia/pull/18208)
+- [ai-registry] replaced encoded preference override keys with explicit override identifiers [#17478](https://github.com/eclipse-theia/theia/pull/17478)
+- [ai-vercel-ai, scm-extra] removed deprecated @theia/ai-vercel-ai and @theia/scm-extra extension code [#18133](https://github.com/eclipse-theia/theia/pull/18133) - Contributed on behalf of STMicroelectronics
+- [api-tests] fixed a flaky explorer close assertion by using a read-only widget check [#18250](https://github.com/eclipse-theia/theia/pull/18250)
+- [application-manager] fixed empty webviews in browser-only apps by serving webview files from the frontend bundle [#18124](https://github.com/eclipse-theia/theia/pull/18124)
+- [ci] added retries for missing packages after failed publishes [#18155](https://github.com/eclipse-theia/theia/pull/18155) - Contributed on behalf of STMicroelectronics
+- [ci] made publishing resilient to npm malware scanning delays and preserved package-update PR creation after partial publishes [#18121](https://github.com/eclipse-theia/theia/pull/18121) - Contributed on behalf of STMicroelectronics
+- [collaboration] added periodic shared document resynchronization to recover missed updates [#18214](https://github.com/eclipse-theia/theia/pull/18214)
+- [collaboration] fixed incorrect remote Yjs delta offsets that caused text loss during concurrent editing [#18014](https://github.com/eclipse-theia/theia/pull/18014)
+- [collaboration] stopped sharing an editor's selection when it was closed [#18220](https://github.com/eclipse-theia/theia/pull/18220)
+- [core] accelerated frontend readiness by no longer waiting for the loading indicator fade-out [#18201](https://github.com/eclipse-theia/theia/pull/18201) - Contributed on behalf of STMicroelectronics
+- [core] added --vscode- CSS color variables alongside --theia- variables for VS Code extension compatibility [#18120](https://github.com/eclipse-theia/theia/pull/18120) - Contributed on behalf of STMicroelectronics
+- [core] added support for hiding side bar items while keeping their views accessible [#18138](https://github.com/eclipse-theia/theia/pull/18138) - Contributed on behalf of JuliaHub
+- [core] added the `toggle` option to `window.menuBarVisibility` to show and hide the menu bar with the Alt key [#17585](https://github.com/eclipse-theia/theia/pull/17585)
+- [core] fixed ArrowUp opening closed dropdown menus with the last option selected [#18082](https://github.com/eclipse-theia/theia/pull/18082)
+- [core] fixed fragmented header handling in BinaryMessagePipe to prevent payload truncation and frame corruption [#18097](https://github.com/eclipse-theia/theia/pull/18097)
+- [core, keymaps, monaco, plugin-ext] fixed logical-character keybindings on international keyboard layouts, e.g. `ctrl+[` on German layouts, and kept Latin-letter shortcuts working on non-Latin layouts [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core] fixed nested dispose bindings in DisposableCollection.push that caused progressive slowdowns and freezes [#18278](https://github.com/eclipse-theia/theia/pull/18278)
+- [core] fixed removal of default preference overrides when disposed [#18222](https://github.com/eclipse-theia/theia/pull/18222)
+- [core] fixed Shift+punctuation keybindings for synthetic base-character input [#18170](https://github.com/eclipse-theia/theia/pull/18170)
+- [core] fixed stale status bar items remaining after their widget was closed [#18178](https://github.com/eclipse-theia/theia/pull/18178)
+- [core] improved secondary window support with cross-window tab dragging, configurable close behavior, and layout restoration [#18211](https://github.com/eclipse-theia/theia/pull/18211)
+- [core] improved support for complex widgets in secondary windows [#18263](https://github.com/eclipse-theia/theia/pull/18263) - Contributed on behalf of STMicroelectronics
+- [core] made bundled resources accessible to external processes in ASAR-packaged applications [#18054](https://github.com/eclipse-theia/theia/pull/18054)
+- [core] preserved the backend exit code on Windows when terminating child processes [#18105](https://github.com/eclipse-theia/theia/pull/18105)
+- [core] removed unresolved placeholders from HTTP preference descriptions [#18055](https://github.com/eclipse-theia/theia/pull/18055)
+- [core] restored the original focus context when evaluating command states in the command palette [#18113](https://github.com/eclipse-theia/theia/pull/18113)
+- [core] restored tree scrolling to the focused node after a reload [#18092](https://github.com/eclipse-theia/theia/pull/18092)
+- [core] translation update for version 1.77.0 [#18325](https://github.com/eclipse-theia/theia/pull/18325)
+- [core] upgraded dependencies after 1.76.0 and overrode vulnerable dependency versions [#18149](https://github.com/eclipse-theia/theia/pull/18149) - Contributed on behalf of STMicroelectronics
+- [core] upgraded TypeScript to 6.0.3 and migrated lint tooling [#18100](https://github.com/eclipse-theia/theia/pull/18100) - Contributed on behalf of STMicroelectronics
+- [debug] evaluated variables and watch expressions before copying to retrieve complete values [#18132](https://github.com/eclipse-theia/theia/pull/18132)
+- [debug] released terminated debug sessions while preserving console output and added configurable console line limits [#18111](https://github.com/eclipse-theia/theia/pull/18111)
+- [debug] restricted Restart Frame availability to supported debug adapters and restartable stack frames [#18180](https://github.com/eclipse-theia/theia/pull/18180)
+- [docs] aligned dependency injection examples with the interface and symbol rule [#18125](https://github.com/eclipse-theia/theia/pull/18125)
+- [electron, ci] upgraded Electron from 42.8.1 to 44.4.5, made clipboard reads asynchronous, and required GCC 13+ or Clang for Linux native builds [#18150](https://github.com/eclipse-theia/theia/pull/18150) - Contributed on behalf of STMicroelectronics
+- [electron] fixed repeated handling of the initial Electron open-url after window reloads [#18225](https://github.com/eclipse-theia/theia/pull/18225)
+- [electron] upgraded Electron from 44.4.5 to 44.9.1 [#18244](https://github.com/eclipse-theia/theia/pull/18244) - Contributed on behalf of STMicroelectronics
+- [examples] restored browser example workspace settings to prevent Windows API test failures [#18324](https://github.com/eclipse-theia/theia/pull/18324)
+- [filesystem] corrected expiration time calculation for downloads [#18176](https://github.com/eclipse-theia/theia/pull/18176)
+- [filesystem] fixed folder tooltips showing the wrong path when compact folders were disabled [#18314](https://github.com/eclipse-theia/theia/pull/18314)
+- [filesystem] fixed move and copy validation to reject targets inside the source and prevent overwriting its parent [#18153](https://github.com/eclipse-theia/theia/pull/18153)
+- [filesystem] fixed opening files containing non-ASCII characters when `files.autoGuessEncoding` was enabled [#18157](https://github.com/eclipse-theia/theia/pull/18157)
+- [filesystem] fixed provider activation hanging after provider registration [#17625](https://github.com/eclipse-theia/theia/pull/17625)
+- [filesystem] handled rimraf cleanup errors to prevent unhandled promise rejections [#18126](https://github.com/eclipse-theia/theia/pull/18126)
+- [filesystem] honored non-recursive file watch requests and restored detection of deleted workspace folders [#17875](https://github.com/eclipse-theia/theia/pull/17875)
+- [filesystem] ignored folder drops onto themselves or their subfolders to prevent errors [#18317](https://github.com/eclipse-theia/theia/pull/18317)
+- [filesystem] replaced decompress with a hardened archive extractor that rejected path traversal and skipped links [#18207](https://github.com/eclipse-theia/theia/pull/18207) - Contributed on behalf of STMicroelectronics
+- [getting-started] prevented the Welcome page from opening over restored non-text editors [#18130](https://github.com/eclipse-theia/theia/pull/18130)
+- [metrics, telemetry] moved type definitions to telemetry-types.ts and fixed metrics header ordering and duplication [#18020](https://github.com/eclipse-theia/theia/pull/18020) - Contributed on behalf of STMicroelectronics
+- [metrics] prevented literal "undefined" output in the /metrics endpoint during startup [#18023](https://github.com/eclipse-theia/theia/pull/18023)
+- [mini-browser] fixed handler priority registration, asynchronous file read error handling, and image response MIME types [#18131](https://github.com/eclipse-theia/theia/pull/18131)
+- [monaco] added strikethrough styling for deprecated symbols in the outline view [#18154](https://github.com/eclipse-theia/theia/pull/18154)
+- [monaco] fixed editor models losing unsaved changes when edited during a save [#18298](https://github.com/eclipse-theia/theia/pull/18298) - Contributed on behalf of CodeSignal
+- [output] fixed focus stealing when revealing the Output view with preserveFocus enabled [#18141](https://github.com/eclipse-theia/theia/pull/18141)
+- [performance] added workbench visibility, application readiness, and Electron startup timing metrics and fixed browser performance reporting [#18200](https://github.com/eclipse-theia/theia/pull/18200) - Contributed on behalf of STMicroelectronics
+- [playwright] fixed browser page lifecycle and ownership handling in TheiaAppLoader [#18302](https://github.com/eclipse-theia/theia/pull/18302)
+- [playwright] fixed command palette triggering by filtering commands before selection [#18259](https://github.com/eclipse-theia/theia/pull/18259)
+- [playwright] fixed file tree node selection for paths containing special characters [#18116](https://github.com/eclipse-theia/theia/pull/18116)
+- [plugin-ext, application-package] updated VS Code API compatibility and localization metadata to 1.144.0 [#18318](https://github.com/eclipse-theia/theia/pull/18318)
+- [plugin-ext-vscode] preserved pinned editors in bulk close commands and fixed group close and save commands [#18235](https://github.com/eclipse-theia/theia/pull/18235)
+- [plugin-ext-vscode] treated installing an already installed extension by ID as a no-op [#18146](https://github.com/eclipse-theia/theia/pull/18146)
+- [plugin-ext] clarified plugin activation errors to mention disabled dependencies [#18177](https://github.com/eclipse-theia/theia/pull/18177)
+- [plugin-ext] deferred webview view resolution until views became visible [#18166](https://github.com/eclipse-theia/theia/pull/18166)
+- [plugin-ext] fixed Disposable callback collisions with subclass fields by using a JavaScript private field [#18315](https://github.com/eclipse-theia/theia/pull/18315)
+- [plugin-ext] fixed document synchronization errors by reporting closed documents to the plugin host synchronously [#18147](https://github.com/eclipse-theia/theia/pull/18147)
+- [plugin-ext] fixed findTextInFiles to reject when the search failed to start [#18232](https://github.com/eclipse-theia/theia/pull/18232)
+- [plugin-ext] fixed forwarding of DAP messages modified by debug adapter trackers [#18255](https://github.com/eclipse-theia/theia/pull/18255) - Contributed on behalf of CodeSignal
+- [plugin-ext] fixed missing welcome content in welcome-only views on first open and after reloading [#18143](https://github.com/eclipse-theia/theia/pull/18143)
+- [plugin-ext] fixed URI.from to return the correct subclass in the extension host [#18112](https://github.com/eclipse-theia/theia/pull/18112)
+- [plugin-ext] fixed webview resources not reloading when their query changed [#18265](https://github.com/eclipse-theia/theia/pull/18265) - Contributed on behalf of CodeSignal
+- [plugin-ext] fixed workspace folder resolution for debug sessions and task scopes [#18186](https://github.com/eclipse-theia/theia/pull/18186)
+- [plugin-ext] honored visibility and initial size settings for plugin-contributed views [#18269](https://github.com/eclipse-theia/theia/pull/18269)
+- [plugin-ext] moved browser-only plugin state from local storage to files [#18122](https://github.com/eclipse-theia/theia/pull/18122)
+- [plugin-ext] preserved the deployment path in web extension URIs [#18292](https://github.com/eclipse-theia/theia/pull/18292)
+- [plugin-ext] registered VS Code-compatible commands for extension views and corrected view container toggle behavior [#18114](https://github.com/eclipse-theia/theia/pull/18114)
+- [plugin-metrics] prevented metrics backend calls in browser-only applications [#18119](https://github.com/eclipse-theia/theia/pull/18119)
+- [remote] fixed Dev Container attach by copying the backend ES module marker [#18316](https://github.com/eclipse-theia/theia/pull/18316) - Contributed on behalf of STMicroelectronics
+- [request] fixed proxy authorization handling by passing credentials to ProxyAgent instead of request headers [#18237](https://github.com/eclipse-theia/theia/pull/18237)
+- [scm] added a multi-diff editor to display commit and SCM changes in a single tab [#17373](https://github.com/eclipse-theia/theia/pull/17373)
+- [task] kept input prompts open on focus loss and canceled tasks when input was dismissed [#17917](https://github.com/eclipse-theia/theia/pull/17917)
+- [terminal] fixed open terminals not updating when terminal colors changed [#18228](https://github.com/eclipse-theia/theia/pull/18228)
+- [terminal] restored the Ctrl/Cmd+V accelerator for Paste in the terminal context menu [#18218](https://github.com/eclipse-theia/theia/pull/18218)
+- [workspace] preserved configured workspace root names and used them in root labels and plugin APIs [#18168](https://github.com/eclipse-theia/theia/pull/18168)
+- [workspace] restricted workspace file dialogs to workspace file types [#18181](https://github.com/eclipse-theia/theia/pull/18181)
+
+<a name="breaking_changes_1.77.0">[Breaking Changes:](#breaking_changes_1.77.0)</a>
+
+- [all] the runtime packages are ES modules now, see the [migration guide](https://github.com/eclipse-theia/theia/blob/master/doc/Migration.md#v1770) [#13272](https://github.com/eclipse-theia/theia/issues/13272)
+- [ai-anthropic, ai-google, ai-ollama, ai-openai] `AnthropicModel`, `GoogleModel`, `OllamaModel` and `OpenAiModel` no longer take constructor arguments; they are `@injectable`, configured by an injected `<provider>ModelParams`, and created via `<provider>LanguageModelFactory` [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [ai-ollama, ai-openai] removed the unused `OllamaModelFactory` and `OpenAiModelFactory` symbols; use `OllamaLanguageModelFactory` and `OpenAiLanguageModelFactory` [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [ai-openai] moved `OpenAiModelUtils` from `openai-language-model.ts` to `openai-model-utils.ts` [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [ai-openai] replaced the SDK `runTools` runner: `OpenAiModel.createTools()` returns `ChatCompletionTool[]`, and `OpenAiModel.runnerOptions` and the `runnerOptions` parameter of `OpenAiResponseApiUtils.handleRequest` were removed [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [ai-openai] removed the `openAiModelUtils` and `responseApiUtils` fields of `OpenAiLanguageModelsManagerImpl` [#17623](https://github.com/eclipse-theia/theia/pull/17623)
+- [core] replaced `KeyboardLayout.key2KeyCode` with `candidatesByCharacter` and `candidatesByFoldedCharacter`. Consumers must select `KeyboardLayoutCandidate` values containing the physical key, logical character, and layout modifiers. The protected `KeyboardLayoutService.transformKeyCode()` and `getCharacterIndex()` extension points were removed; subclasses must move custom resolution logic to `resolveKeyCode()` and candidate lookup [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core] changed `KeyboardLayoutService.validateKeyCode` to require the normalized keyboard input as its second argument. Callers must pass the input used to create the `KeyCode` [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core] changed `KeyCode` identity and serialization for logical keybindings: `equals()` now requires the same physical key and `dispatchString()`, character-only values are no longer modifier-only, and `toString()` preserves authored spelling rather than exposing runtime identity. Consumers comparing or serializing `KeyCode` values must choose the appropriate method [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core] changed `KeybindingRegistry.matchKeybinding()` results from `match.binding` to `match.runtime`, which contains the binding and resolved sequence. Pass resolved sequences from `resolveKeybinding()` or runtime interpretations; raw `KeySequence.parse()` output is no longer guaranteed to match under `keyboard.dispatch: 'code'`. Protected chord handling now uses `keySequenceCandidates`, and keybinding-tree values are runtime records instead of `ScopedKeybinding[]`; subclasses consuming or overriding these members must adapt [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core, plugin-ext] changed `AcceleratorSource.getAccelerator` to require a `form: 'logical' | 'physical'` argument. Custom implementations must return logical labels for browser UI and physical accelerators for Electron native menus [#17892](https://github.com/eclipse-theia/theia/pull/17892)
+- [core] added `withContext(context: HTMLElement | Context, callback)` to the `ContextKeyService` interface [#18113](https://github.com/eclipse-theia/theia/pull/18113)
+- [core] upgraded to TypeScript 6.0.x: `configs/base.tsconfig.json` now enables `esModuleInterop`, uses `moduleResolution: bundler`, and declares global `types` explicitly. Published extensions that emit import helpers must declare `tslib`; consumers compiling Theia's declarations need `esModuleInterop`, `allowSyntheticDefaultImports`, or `skipLibCheck`. `TreeProps.viewProps` and `TreeWidget.ViewProps` no longer accept the inherited HTML `width`, `height`, or `rows` properties, and `@theia/localization-manager` now depends on TypeScript 6. See the [migration guide](doc/Migration.md) [#18100](https://github.com/eclipse-theia/theia/pull/18100)
+- [core] `TreeSelectionState` keeps the ids of the selected nodes rather than the nodes themselves, so that it does not retain nodes the tree has replaced. `selectionStack` became a getter that resolves those ids against the tree and leaves out the nodes it no longer holds, so it can no longer be redeclared as a property by a subclass [#18111](https://github.com/eclipse-theia/theia/pull/18111)
+- [core] added the required `restoreWidget` method to the `SecondaryWindowService` interface; implementations that don't extend `DefaultSecondaryWindowService` need to add it. Removed the unused `secondaryWindowHandler` field from `ColorApplicationContribution` and `StylingService` [#18211](https://github.com/eclipse-theia/theia/pull/18211)
+- [core] the tabs of `TheiaDockPanel`s with drag and drop enabled, e.g. the main and bottom areas, are dragged with native HTML drag and drop instead of Lumino's pointer-based drag. Their `ToolbarAwareTabBar`s set `tabsMovable` to `false`, so Lumino no longer emits `tabDetachRequested` for them, and `tabMoved` is only emitted when a tab is dropped within its tab bar. Drop targets for tabs keep receiving Lumino's `lm-*` drag events, translated by the new `NativeTabDragService` [#18211](https://github.com/eclipse-theia/theia/pull/18211)
+- [core] `FrontendApplication.start()` no longer waits for the loading indicator (`.theia-preload`) to fade out before reaching `ready`: `revealShell()` resolves when the fade-out starts and the indicator is removed in the background through the new `removeStartupIndicator()`. The default fade-out was shortened from 0.8 s to 0.15 s. Code that assumes `.theia-preload` is gone at `ready` must wait for its removal, see the [migration guide](doc/Migration.md) [#18201](https://github.com/eclipse-theia/theia/pull/18201)
+- [debug] removed the `copyValue`, `valueRef` and `setValueRef` members from `DebugVariable` and `DebugWatchExpression`; adopters that use these public members need to update their integrations [#18132](https://github.com/eclipse-theia/theia/pull/18132)
+- [debug] `DebugConsoleSession.debugSession` is now a read-only `DebugSession | undefined`, as the console releases the session once it terminates. The setter is replaced by `startFor(session)`, the new `label` and `configurationName` describe a session that has already ended, and `id` is now generated, so a console is no longer found by `ConsoleSessionManager.get(session.id)` [#18111](https://github.com/eclipse-theia/theia/pull/18111)
+- [electron] upgraded Electron from 42.8.1 to 44.4.5. Downstream Electron applications must update their `electron` devDependency to `44.4.5`. Electron 44 requires macOS 13 (Ventura) or later and ships only 64-bit (x64/arm64) builds, and its clipboard module was rearchitected to the async W3C Clipboard API and is no longer exposed to the renderer process. As a result the `TheiaCoreAPI` preload method `readClipboard()` now returns `Promise<string>` (backed by `ipcRenderer.invoke`/`ipcMain.handle` instead of synchronous IPC) and `ElectronClipboardService.readText()` now returns a `Promise<string>`; adopters with a custom Electron preload script must return a promise from `readClipboard()`. Rebuilding native modules for Electron 44 requires GCC 13 or later, or Clang; on Ubuntu 22.04, whose GCC is older, build with Clang, e.g. `CC=clang CXX=clang++`. See the Electron breaking changes for [43.0](https://www.electronjs.org/docs/latest/breaking-changes#planned-breaking-api-changes-430) and [44.0](https://www.electronjs.org/docs/latest/breaking-changes#planned-breaking-api-changes-440). [#18150](https://github.com/eclipse-theia/theia/pull/18150)
+- [filesystem] renamed `ParcelFileSystemWatcherService` to `FileSystemWatcherServiceImpl` and moved it to `node/filesystem-watcher-service-impl.ts`. Removed its `watchers` and `watcherHandles` maps and its `createWatcher`, `getWatcherKey`, `registerWatcher`, and `getLiveWatcher` methods; adopters overriding them should move that logic into a `RecursiveWatcherProvider` or `DirectoryWatcherProvider`. Moved `ParcelWatcher` to `node/parcel-watcher/parcel-watcher.ts`, renamed `ParcelWatcherOptions` to `ParcelWatcherExcludes`, and deprecated the `initialClientId` constructor argument of `ParcelWatcher`. `parcel-filesystem-service.ts` re-exports the old names and is deprecated [#17875](https://github.com/eclipse-theia/theia/pull/17875)
+- [plugin-ext] removed the `workspaceService` constructor parameter and the `shouldSkipWatch` method from `MainFileSystemEventService`. They implemented a mitigation that dropped non-recursive plugin watches rooted above a workspace root, which is obsolete now that the backend honors `recursive` [#17875](https://github.com/eclipse-theia/theia/pull/17875)
+- [plugin-ext] `PluginDebugAdapterTracker.create` and `DebugExtImpl.createDebugAdapterTracker` now resolve to `undefined` when no factory provides a tracker for the session. Callers must handle `undefined`, and `PluginDebugAdapterSession` now accepts an optional tracker [#18255](https://github.com/eclipse-theia/theia/pull/18255)
+- [plugin-ext] browser-only plugin `globalState` and `workspaceState` moved from localStorage to files and are not migrated. The protected API of `BrowserOnlyPluginServer` changed accordingly [#18122](https://github.com/eclipse-theia/theia/pull/18122)
+- [core] reworked the preference API to use explicit override identifiers instead of encoding them into preference names (e.g. `[typescript].editor.tabSize`). Adopters that read, write or listen to language-scoped preferences through `PreferenceService`, `PreferenceProvider` or the change events must migrate to the new signatures [#16046](https://github.com/eclipse-theia/theia/issues/16046). Preference change events for
+"override names" like `[typescript].editor.tabSize` will no longer be sent. Listen for the base name (`editor.tabSize`) and check whether the event `affects` your use case.
+The typed getters like `getBoolean(...)` in `PreferenceServiceImpl` have been removed in favor of typed overloads of `get(...)` in the `PreferenceService` interface.
+- [plugin-ext] the plugin host resolves the workspace folders of debug sessions and folder scoped tasks through `WorkspaceExtImpl` instead of creating them. `DebugExtImpl` injects `WorkspaceExtImpl`, `TasksExtImpl` takes it as a third constructor argument, and `TaskProviderAdapter` takes a function returning the workspace folder of a URI as a second constructor argument. The `toTask` type converter requires such a function and returns `undefined` for a task scoped to a folder that is not in a workspace folder; use the new `toTaskDefinition` to convert only the definition. `TasksMain.$executeTask` takes a request id as a second argument, which `TasksExtImpl` uses to give the execution reported by `$onDidStartTask` the task passed to `tasks.executeTask` [#18186](https://github.com/eclipse-theia/theia/pull/18186)
+- [task] made `TaskService.isEventForThisClient` public, so that the plugin system can tell whether a task event is for this client. Subclasses that override it have to make their override public as well [#18186](https://github.com/eclipse-theia/theia/pull/18186)
+- [telemetry] moved `TelemetryPrimitive`, `TelemetryValue`, `TelemetryData`, `isTelemetryData`, `snapshotTelemetryData`, `TelemetryEventKind`, `isTelemetryEventKind` and `TelemetryReportOptions` from `telemetry-service.ts` to `telemetry-types.ts`. They are still re-exported from `@theia/telemetry/lib/common`, so only deep imports of `telemetry-service` must be updated [#18020](https://github.com/eclipse-theia/theia/pull/18020)
+
+## 1.76.0 - 9/24/2026
+
+- [ai] added gpt-6-astra, claude-fable-5-1 and gemini-3.8-flash to the default models [#18033](https://github.com/eclipse-theia/theia/pull/18033)
+- [ai] clamped the reasoning level to the model's supported levels [#18048](https://github.com/eclipse-theia/theia/pull/18048)
+- [ai] surfaced reasoning summaries on OpenAI Responses and fixed non-streaming thinking handling [#18046](https://github.com/eclipse-theia/theia/pull/18046)
+- [ai] surfaced userInteraction calls from delegated sessions [#17984](https://github.com/eclipse-theia/theia/pull/17984)
+- [ai-anthropic, ai-openai] supported custom HTTP headers for custom model endpoints [#17907](https://github.com/eclipse-theia/theia/pull/17907) - Contributed on behalf of K2view
+- [ai-chat] supported resuming delegation sessions via sessionId [#17965](https://github.com/eclipse-theia/theia/pull/17965) - Contributed on behalf of K2view
+- [ai-chat-ui] added sticky response headers and a live thinking preview [#18069](https://github.com/eclipse-theia/theia/pull/18069)
+- [ai-chat-ui] kept chat input cursor visible on wrapped lines [#18013](https://github.com/eclipse-theia/theia/pull/18013)
+- [ai-chat-ui] labeled streaming tool calls from top-level fields only [#18026](https://github.com/eclipse-theia/theia/pull/18026)
+- [ai-chat-ui] skipped doomed JSON.parse on streaming tool arguments [#17975](https://github.com/eclipse-theia/theia/pull/17975)
+- [ai-chat-ui] supported searching text within a chat session [#18024](https://github.com/eclipse-theia/theia/pull/18024)
+- [ai-copilot] fixed visibility of "I have authorized" button when using the authorization dialog twice [#18034](https://github.com/eclipse-theia/theia/pull/18034) - Contributed on behalf of MVTec Software GmbH
+- [ai-copilot] supported images with copilot models [#17992](https://github.com/eclipse-theia/theia/pull/17992) - Contributed on behalf of MVTec Software GmbH
+- [ai-core, ai-openai] kept model discovery from throwing on the body-less models request [#18058](https://github.com/eclipse-theia/theia/pull/18058)
+- [ai-core-ui] fixed agent detail select font and truncated tool descriptions [#17987](https://github.com/eclipse-theia/theia/pull/17987)
+- [ai-google] fixed token usage showing incorrect values for Gemini models [#17991](https://github.com/eclipse-theia/theia/pull/17991)
+- [ai-ide] rejected malformed userInteraction arguments [#17964](https://github.com/eclipse-theia/theia/pull/17964)
+- [ai-ide] unclipped the AI configuration breadcrumb popup list scrollbar [#18028](https://github.com/eclipse-theia/theia/pull/18028)
+- [ai-ollama] accepted the `tool_calls` done reason [#17972](https://github.com/eclipse-theia/theia/pull/17972)
+- [ai-registry] resolved MCP entries via any approval with a usable install config [#17997](https://github.com/eclipse-theia/theia/pull/17997)
+- [ai-registry] routed AI settings links through the AI settings command [#18000](https://github.com/eclipse-theia/theia/pull/18000)
+- [ai-tool-sketchpad] made `SketchedToolServiceImpl.onStart` non-blocking (265.66ms → 0.56ms) [#17953](https://github.com/eclipse-theia/theia/pull/17953)
+- [bundle-plugin] resolved ripgrep from app.asar.unpacked in asar-packaged apps [#18018](https://github.com/eclipse-theia/theia/pull/18018)
+- [core] aligned icon and label in viewsWelcome buttons [#18004](https://github.com/eclipse-theia/theia/pull/18004)
+- [core] recovered file decorations dropped by large change events [#17766](https://github.com/eclipse-theia/theia/pull/17766) - Contributed on behalf of K2view
+- [core] rendered hovers in the document of their target element [#17934](https://github.com/eclipse-theia/theia/pull/17934)
+- [core] scrolled tree widgets to the focused node once per request [#18063](https://github.com/eclipse-theia/theia/pull/18063)
+- [core] stopped the dialog overlay retaining the first dialog [#18060](https://github.com/eclipse-theia/theia/pull/18060)
+- [core] translation update for version 1.76.0 [#18071](https://github.com/eclipse-theia/theia/pull/18071)
+- [core] upgraded npm dependencies after 1.75.0 [#18005](https://github.com/eclipse-theia/theia/pull/18005) - Contributed on behalf of STMicroelectronics
+- [docs] required a changelog entry only for breaking changes [#18056](https://github.com/eclipse-theia/theia/pull/18056)
+- [external-api] added contributable HTTP API for external tools [#17791](https://github.com/eclipse-theia/theia/pull/17791)
+- [getting-started] supported SVG rendering and interactive command links in walkthroughs [#17954](https://github.com/eclipse-theia/theia/pull/17954)
+- [monaco] kept the tokenizer state when a line exceeds the line limit [#18008](https://github.com/eclipse-theia/theia/pull/18008)
+- [plugin-ext] fixed saving editors that are not text editors [#17977](https://github.com/eclipse-theia/theia/pull/17977)
+- [plugin-ext] handled native Windows separators in relative() [#18035](https://github.com/eclipse-theia/theia/pull/18035) - Contributed on behalf of JuliaHub, Inc.
+- [plugin-ext] ignored OS metadata files when resolving a local plugin directory [#18009](https://github.com/eclipse-theia/theia/pull/18009)
+- [plugin-ext] routed setTextDocumentLanguage to the notebook cell model [#17990](https://github.com/eclipse-theia/theia/pull/17990)
+- [preferences] filtered settings editor by selected category [#17526](https://github.com/eclipse-theia/theia/pull/17526)
+- [preview] removed deprecated @theia/preview extension code [#18002](https://github.com/eclipse-theia/theia/pull/18002)
+- [private-eslint-plugin] added the `preload-localization-check` ESLint rule [#18017](https://github.com/eclipse-theia/theia/pull/18017) - Contributed on behalf of STMicroelectronics
+- [vscode] bumped the VS Code API compatibility and updated the nls metadata to 1.139.0 [#18068](https://github.com/eclipse-theia/theia/pull/18068) - Contributed on behalf of STMicroelectronics
+- [workflows] authenticated SBOM uploads with PIA [#18050](https://github.com/eclipse-theia/theia/pull/18050)
+
+<a name="breaking_changes_1.76.0">[Breaking Changes:](#breaking_changes_1.76.0)</a>
+
+- [ai-anthropic, ai-google, ai-openai] removed the curated model list preferences `ai-features.anthropic.AnthropicModels`, `ai-features.google.models` and `ai-features.openAiOfficial.officialOpenAiModels`; the models are discovered from the provider and can be pinned with the new `ai-features.<provider>.modelOverrides`. An API key found in the environment is no longer used until it has been confirmed once, per provider in `ai-features.<provider>.allowEnvironmentApiKey`. The `AnthropicLanguageModelsManager`, `GoogleLanguageModelsManager` and `OpenAiLanguageModelsManager` interfaces gained `fetchAvailableModels`, `getApiKeySource` and `setAllowEnvironmentApiKey`, and `CopilotLanguageModelsManager.fetchAvailableModelIds` was replaced by `fetchAvailableModels`. See the migration guide [#18011](https://github.com/eclipse-theia/theia/pull/18011)
+- [ai-copilot] removed the direct REST transport and its GitHub OAuth App sign-in; all requests are now served by the official GitHub Copilot CLI, which is signed in from within the application and needs to be reachable on the machine hosting the backend. Access to the Copilot models is granted per OAuth application, and the built-in application was never entitled for the current lineup, so the REST path only ever exposed a small legacy subset. Removed as a consequence: the `CopilotOAuthConfig` symbol and its `DEFAULT_COPILOT_OAUTH_CONFIG` value, the `CopilotLanguageModel` class, `getCopilotApiBaseUrl`, `COPILOT_API_BASE_URL`, and the `enableStreaming` and `supportsStructuredOutput` members of `CopilotModelDescription`. `CopilotAuthService.initiateDeviceFlow`, `pollForToken`, `getAccessToken` and `signOut` are replaced by `startSignIn`, `waitForSignIn` and `cancelSignIn`, since the CLI performs and polls the flow itself and owns the resulting token, and `setExecutablePath` has been added so that the frontend can hand the configured location of the CLI to the backend. Users have to sign in again: the sign-in of the previous version belongs to an OAuth app that is no longer used, so it is removed from the credential store on first start and a notification asks for a new sign-in. Adopters that rebound `CopilotOAuthConfig` to their own OAuth App no longer need to, and adopters relying on the REST transport should note that structured output is not available on the CLI path. See the migration guide [#17919](https://github.com/eclipse-theia/theia/pull/17919)
+- [ai-core, ai-ide] replaced `.prompts/project-info.prompttemplate` with a root `AGENTS.md`. On startup, every trusted workspace root that still has the legacy file gets an `AGENTS.md` written from it, the legacy file is renamed to `.prompts/project-info.prompttemplate.bak`, and a notification reports the result; the migration is idempotent, never overwrites an existing `AGENTS.md`, and can be repeated with the `AI: Re-run AGENTS.md migration` command. Other discovered `project-info` overrides, including shared and configured prompt locations, are left in place and reported with their active status and an action to open the source files. Dismissal is remembered per workspace until their sources or contents change. The built-in Coder, Architect, Explore, Code Reviewer, App Tester and PR Review prompts now reference the new `{{prompt:agents-md}}` fragment, which inlines the root file in a single-root workspace and otherwise advertises the discovered files so the model can read them with `getFileContent` on demand. Note that an `AGENTS.md` in a single-root workspace is therefore part of every request those agents make, uncapped, and that opening a second workspace root switches the same workspace to advertising rather than loading. `{{prompt:project-info}}` is deprecated but still resolves, now to the full `AGENTS.md` content, so code completion and customized prompts referencing it keep working. Note that content carried over from a prompt template is no longer resolved as one: `{{...}}` and `~{...}` references in `AGENTS.md` stay literal text, and the migration warns when it finds any [#17775](https://github.com/eclipse-theia/theia/issues/17775)
+- [ai-core-ui] replaced the `.ai-variant-action-button` and `.ai-configuration-value-row-copy` CSS classes with the shared `.ai-configuration-icon-button` of the new `AiConfigurationIconButton` component [#18011](https://github.com/eclipse-theia/theia/pull/18011)
+- [ai-ide] `IdeChatWelcomeMessageProvider` no longer renders the default-agent picker (`renderAgentSelectionScreen`) or the tool-confirmation explainer (`renderToolConfirmationAlert`), and no longer blocks the chat on a missing default chat agent; that content moved to the getting started walkthrough. `AiConfigurationDetailWidget.centerInBody()` became `revealInBody()` and scrolls a deep-linked row to the top of the page rather than its centre. `@theia/ai-ide` now depends on `@theia/getting-started` [#17969](https://github.com/eclipse-theia/theia/pull/17969)
+- [ai-ide] rebound `ScmCommitWidget` to `AiAwareScmCommitWidget`, which renders the stock SCM commit input plus an AI overlay. Adopters that rebind `ScmCommitWidget` themselves now override this binding and lose the commit-message button; they should extend `AiAwareScmCommitWidget` instead of `ScmCommitWidget` to keep it [#17669](https://github.com/eclipse-theia/theia/pull/17669)
+- [ai-ide] renamed the `ProjectInfo` agent to `AgentsMd`, along with its prompts `project-info-system` → `agents-md-system` and `project-info-template` → `agents-md-template` (default variants likewise). Existing user-scope `ai-features.agentSettings` entries are migrated to the new id automatically, including the prompt ids in `selectedVariants`; an entry stored in workspace or folder scope is left alone and goes stale, so that the migration never rewrites a settings file the workspace owns. Customizations of the two prompts are *not* renamed: a `.prompts/project-info-system.prompttemplate` becomes inert and has to be renamed by hand. Adopters referencing `ProjectInfoAgent`, `projectInfoSystemVariants`, `projectInfoTemplateVariants`, `PROJECT_INFO_SYSTEM_PROMPT_TEMPLATE_ID` or `PROJECT_INFO_TEMPLATE_PROMPT_ID` should use the `AgentsMd`-prefixed equivalents from `@theia/ai-ide/lib/browser/agents-md-agent` and `@theia/ai-ide/lib/common/agents-md-prompt-template` [#17775](https://github.com/eclipse-theia/theia/issues/17775)
+- [core] made the `contextMatcher` parameter of `TabBarToolbarItem.isVisible` mandatory, so that neither a caller nor an override that drops the argument can fall back to the context of the focused widget. Adopters calling `isVisible` themselves have to pass a matcher, and subclasses overriding it have to declare and forward the argument; passing the injected `ContextKeyService` reproduces the previous behavior [#17978](https://github.com/eclipse-theia/theia/pull/17978)
+- [core] changed the `CHANNEL_WC_METADATA` Electron channel to answer with the whole `TheiaCoreAPI.WindowMetadata` object (`{ webcontentId, launchArgs }`) instead of just the `webContents` id, so that a window also receives the parsed CLI options of a forwarded launch synchronously; adopters with a custom Electron preload script must return the object [#17801](https://github.com/eclipse-theia/theia/pull/17801)
+- [core] widened `DecorationsProvider.onDidChange` to `Event<URI[] | undefined>`, where `undefined` is a flush signalling that all decorations may have changed. `DecorationsService.onDidChangeDecorations` now fires batched payloads that never list removals: an empty map means an unspecified set changed, and clients must re-query the decorations they display on every event [#17766](https://github.com/eclipse-theia/theia/pull/17766)
+- [core] the browser-only `EnvVariablesServer` stub now returns `file:///.theia` from `getConfigDirUri()` and `file:///` from `getHomeDirUri()` instead of an empty string. Browser-only application state moves from the OPFS root to `/.theia` and is not migrated automatically, see `doc/Migration.md` [#17966](https://github.com/eclipse-theia/theia/pull/17966)
+- [dev-container] added an `electronMain` entry point to `@theia/dev-container` (`lib/electron-main/dev-container-electron-main-module`); Electron adopters that assemble their extension list manually must include it, otherwise a `--attach-container` launch into a running instance opens a regular window instead of attaching [#17801](https://github.com/eclipse-theia/theia/pull/17801)
+- [getting-started] `Walkthrough.pluginId` is now optional, since a walkthrough contributed by a Theia extension has no contributing plugin. `WalkthroughService.syncWalkthroughsFromPlugins()` became `syncWalkthroughs()`, `registerWalkthrough(contribution)` became `registerWalkthrough(id, definition, pluginId?, pluginIcon?)`. The hard-coded AI banner and news sections were removed from `GettingStartedWidget` (`renderAIBanner`, `renderNews`); the AI packages contribute a walkthrough instead [#17969](https://github.com/eclipse-theia/theia/pull/17969)
+- [plugin-ext] moved `PluginPaths` from `lib/main/node/paths/const` to `lib/main/common/paths/const` so the browser-only frontend can share it. The old module still re-exports it but is deprecated [#17966](https://github.com/eclipse-theia/theia/pull/17966)
+- [plugin-ext] `@theia/plugin-ext` now depends on `@theia/telemetry`. `createAPIFactory` takes a new trailing `telemetryExt` argument. `TelemetryExtImpl` tracks a `TelemetryLevel` instead of a boolean, its `isTelemetryEnabled` setter is replaced by `setLevel(level)`. `TelemetryLogger` takes the level and a level-change `Event` in its constructor, and its `telemetryEnabled` property is replaced by a `level` getter [#17963](https://github.com/eclipse-theia/theia/pull/17963)
+- [telemetry] `TelemetryConsentProvider` has a new required `ready` promise, which custom implementations must settle even when consent cannot be determined. `isKindAllowedByLevel`, `TelemetryEventKind` and `isTelemetryEventKind` moved to `telemetry-types`, deep imports need updating [#17963](https://github.com/eclipse-theia/theia/pull/17963)
+
+## 1.75.0 - 8/27/2026
+
+- [ai] added `gemini-3.7-flash` to the default models [#17947](https://github.com/eclipse-theia/theia/pull/17947) - Contributed on behalf of STMicroelectronics
+- [ai-anthropic] dropped thinking blocks without thinking text or signature when replaying a conversation, which Anthropic rejects with a 400 and which made every retry of an agent tool loop fail identically [#17905](https://github.com/eclipse-theia/theia/pull/17905)
+- [ai-chat] fixed a listener leak when streaming rebuilds response content, which leaked one listener per streamed token after a tool call [#17883](https://github.com/eclipse-theia/theia/pull/17883)
+- [ai-chat] guarded `getOrRestoreSession` against concurrent restores of the same session, which registered the session twice and made every `getActiveSession()` call throw until reload [#17916](https://github.com/eclipse-theia/theia/pull/17916) - Contributed on behalf of K2view
+- [ai-chat] notified agents about external file changes: the new per-session `FileReadTracker` records the content an agent was handed, `AbstractChatAgent.invoke` appends the list of files that changed since, and `writeFileContent` / `suggestFileContent` refuse to overwrite a file that changed since it was read [#17863](https://github.com/eclipse-theia/theia/pull/17863)
+- [ai-chat, ai-core] improved slash command parsing: `/word` is only treated as a command when it resolves to a command or prompt fragment, command names must be terminated by whitespace or end of input, and command arguments stop at the end of their own line [#17889](https://github.com/eclipse-theia/theia/pull/17889)
+- [ai-chat-ui] forced the chat input suggest widget to open upwards, so it is no longer hidden behind the bottom panel when the chat is in the main area [#17890](https://github.com/eclipse-theia/theia/pull/17890)
+- [ai-core] deferred the initial skill scan off the frontend startup blocking path, so `startContributions()` no longer waits for a full filesystem scan of the skill directories [#17843](https://github.com/eclipse-theia/theia/pull/17843)
+- [ai-core] waited for the preference service in addition to the workspace before the initial skill scan, so configured skill directories are included [#17929](https://github.com/eclipse-theia/theia/pull/17929)
+- [ai-ide] added an opt-in "Memory" prompt capability that lets agents maintain a wiki-style knowledge base per workspace, stored in the workspace metadata store and exposed to prompts via the new `{{memoryDirectory}}` variable [#17865](https://github.com/eclipse-theia/theia/pull/17865)
+- [ai-ide] clarified the skill file tool description for nested skill references [#17879](https://github.com/eclipse-theia/theia/pull/17879)
+- [ai-ide] fixed toggling an AI configuration category on single click [#17958](https://github.com/eclipse-theia/theia/pull/17958)
+- [ai-ide] improved support for accessing open editors in AI agents, via a prompt fragment referencing the `openEditors` variable (enabled by default in Universal, Architect and Coder) and a contribution that adds the open editors to the chat context, guarded by a user preference [#17755](https://github.com/eclipse-theia/theia/pull/17755)
+- [ai-ide] refined the coder agent system prompt [#17815](https://github.com/eclipse-theia/theia/pull/17815)
+- [ai-mcp, ai-chat-ui] added support for MCP apps, including HTML app results from tool calls and a CSP-hardened app iframe [#17489](https://github.com/eclipse-theia/theia/pull/17489)
+- [ai-ollama] resolved `anyOf` types in tool parameter schemas [#17489](https://github.com/eclipse-theia/theia/pull/17489)
+- [ai-registry] added Agent Plugins, artifacts that bundle skills and MCP servers and are endorsed as a unit in the AI registry: a new `Agent Plugins` section in the Extensions view (searchable with `@agent-plugins`), content-hash verified installation into `~/.agents/plugins`, per-spec handling of `plugin.json` and `mcp.json`, qualified skill names, and installation from `theia://install-plugin?id=<pluginId>` [#17931](https://github.com/eclipse-theia/theia/pull/17931)
+- [ai-registry] auto-updated installed skills and MCP servers: the registry is checked once per window load and updates are applied or offered following a user-scoped default preference with per-artifact overrides, set from a new gear context menu on the skill and MCP entry cards [#17887](https://github.com/eclipse-theia/theia/pull/17887)
+- [application-manager, bundle-plugin, cli] removed the webpack bundler; `theia build` now always bundles with esbuild, and the new `compressAssetsPlugin` of `@theia/bundle-plugin` emits the pre-compressed `.gz` frontend assets that webpack's `CompressionPlugin` used to produce [#17935](https://github.com/eclipse-theia/theia/pull/17935) - Contributed on behalf of STMicroelectronics
+- [cli] fixed `download:plugins` hard-exiting after fetching, so the command can be composed in build scripts [#17896](https://github.com/eclipse-theia/theia/pull/17896)
+- [core] added Node.js 26 support and dropped Node.js 22: `engines.node` is now `>=24`, the CI matrix runs Node 24 and 26, `node-gyp` was bumped to 13, `REMOTE_NODE_VERSION` and the native dependency workflow follow the Node version of the shipped Electron release, and `private-test-setup` moved from `module.register()` to `module.registerHooks()`. Node 24 stays the recommended default [#17936](https://github.com/eclipse-theia/theia/pull/17936) - Contributed on behalf of STMicroelectronics
+- [core] cancelled superseded activation checks in `ApplicationShell.assertActivated` by using matching `window.setTimeout` / `window.clearTimeout` APIs [#17895](https://github.com/eclipse-theia/theia/pull/17895) - Contributed by Alec Timison
+- [core] compiled all packages with React's automatic JSX runtime (`jsx: react-jsx`, `jsxImportSource: @theia/core/shared/react`), so `.tsx` files only need to import React when they use `React.*` types or APIs. Added the `@theia/core/shared/react/jsx-runtime` and `@theia/core/shared/react/jsx-dev-runtime` re-exports so the generated JSX calls resolve to  `@theia/core`'s shared React instance. Adopters are not required to switch [#17932](https://github.com/eclipse-theia/theia/pull/17932)
+- [core] dropped stale tree refreshes in `TreeImpl.refresh` when the node no longer belongs to the tree after `resolveChildren` resolved, which logged `Child node '<path>' does not belong to this tree` on every startup and could re-insert removed subtrees [#17886](https://github.com/eclipse-theia/theia/pull/17886)
+- [core] forced a full response when re-issuing the browser connection token: `If-None-Match` / `If-Modified-Since` are dropped when the presented token is missing or stale, so a `304` behind a reverse proxy no longer discards the fresh cookie and rejects every WebSocket handshake [#17762](https://github.com/eclipse-theia/theia/pull/17762)
+- [core] imported the third-party base styles (Lumino, perfect-scrollbar) before Theia's own styles, restoring the pre-1.72 cascade order. This fixes the tree search box never appearing when typing in a tree, and the `.lm-SplitPanel-handle` and `.lm-DockPanel-overlay` z-indexes [#17873](https://github.com/eclipse-theia/theia/pull/17873)
+- [core] kept hover tooltips stable and interactive: the hover host stays hidden while it is measured, and the chat session item no longer cancels the hover on mouse-leave, so the pointer can move onto the tooltip [#17958](https://github.com/eclipse-theia/theia/pull/17958)
+- [core] migrated the remaining `console` statements to the unified named `ILogger` [#17763](https://github.com/eclipse-theia/theia/pull/17763)
+- [core] re-exported `react-dom/server` as `@theia/core/shared/react-dom/server` [#17932](https://github.com/eclipse-theia/theia/pull/17932)
+- [core] replaced the deprecated `unload` event with `pagehide`, so the layout is saved on close where Chrome's permissions policy disables `unload`. The `WindowService.onUnload` API is unchanged [#17870](https://github.com/eclipse-theia/theia/pull/17870)
+- [core] translation update for version 1.75.0 [#17961](https://github.com/eclipse-theia/theia/pull/17961)
+- [core] upgraded npm dependencies after 1.74.1 [#17909](https://github.com/eclipse-theia/theia/pull/17909) - Contributed on behalf of STMicroelectronics
+- [core, monaco] fixed Monaco theme CSS, `SelectComponent` dropdown placement, and the OS font class in secondary windows [#17874](https://github.com/eclipse-theia/theia/pull/17874)
+- [core, toolbar] fixed toolbar areas being draggable/text-selectable, dragging through them into the underlying panel content or main toolbar sections [#17940](https://github.com/eclipse-theia/theia/pull/17940)
+- [electron] upgraded Electron from 42.3.0 to 42.8.1 [#17914](https://github.com/eclipse-theia/theia/pull/17914) - Contributed on behalf of STMicroelectronics
+- [filesystem] tolerated FSEvents reporting the watched root in the file watcher tests [#17943](https://github.com/eclipse-theia/theia/pull/17943)
+- [getting-started] added `Open Walkthrough` to the Help menu and removed the fixed height that always left the walkthrough view scrollable [#17958](https://github.com/eclipse-theia/theia/pull/17958)
+- [getting-started, plugin-ext, core] implemented the VS Code `contributes.walkthroughs` contribution point, so extensions can contribute guided walkthroughs to the Welcome page. Adds the new `WalkthroughService` owning registration, `when` evaluation, step completion and persisted progress, support for the `onCommand`, `onContext`, `onSettingChanged`, `extensionInstalled`, `onView` and `onLink` completion events, and `CommandRegistry.registerAlias` so executing a Theia command also fires the events of its VS Code alias [#17309](https://github.com/eclipse-theia/theia/pull/17309)
+- [monaco] fell back to the editor theme matching the color theme's declared `type` instead of always to the dark default, so light themes without their own `editorTheme` no longer render inverted [#17864](https://github.com/eclipse-theia/theia/pull/17864)
+- [plugin-ext] deployed backend, headless and frontend plugins concurrently [#17867](https://github.com/eclipse-theia/theia/pull/17867)
+- [plugin-ext] fixed unhandled `Unknown Webview` promise rejections in the plugin host: `$reveal`, `$setTitle`, `$setIconPath`, `$setHtml` and `$setOptions` now no-op when the webview has already been disposed, the same way VS Code's `MainThreadWebviews` does [#17956](https://github.com/eclipse-theia/theia/pull/17956)
+- [plugin-ext] moved scanner, manifest, and localization helpers to `@theia/plugin-utils` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext-vscode] added VS Code editor group navigation commands [#17742](https://github.com/eclipse-theia/theia/pull/17742)
+- [plugin-utils] added `@theia/plugin-utils` for shared plugin manifest utilities; browser-only builds prepare plugins into `hostedPlugin/` with `list.json` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-utils] kept the `hc-light` UI theme of a plugin theme [#17958](https://github.com/eclipse-theia/theia/pull/17958)
+- [preferences] deferred the construction of `PreferencesWidget` until it is needed, instead of on startup [#17877](https://github.com/eclipse-theia/theia/pull/17877)
+- [private-eslint-plugin] added the `named-logger-check` ESLint rule that enforces the named `ILogger` conventions [#17687](https://github.com/eclipse-theia/theia/pull/17687)
+- [scm] added `Go to Current History Item` and `View as List` / `View as Tree` actions to the history graph toolbar, matching VS Code's Source Control Graph [#17923](https://github.com/eclipse-theia/theia/pull/17923)
+- [scm] added a history item reference filter picker and a refresh action to the history graph toolbar, plus the `scm.graph.badges`, `scm.graph.pageOnScroll` and `scm.graph.pageSize` preferences [#17881](https://github.com/eclipse-theia/theia/pull/17881)
+- [scm] aligned the history graph with VS Code: ref-role lane and badge colors, a current-commit indicator, and a commit hover rendered from the content the history provider supplies [#17880](https://github.com/eclipse-theia/theia/pull/17880)
+- [scm] enabled the pull/push toolbar actions in the history graph by registering the `scmCurrentHistoryItemRefInFilter` context key in `ScmContextKeyService` and setting it from the graph widget [#17876](https://github.com/eclipse-theia/theia/pull/17876)
+- [scm-extra] deprecated `@theia/scm-extra` package [#17882](https://github.com/eclipse-theia/theia/pull/17882)
+- [task] updated the test-resources task examples with input variable and problem matcher examples [#17868](https://github.com/eclipse-theia/theia/pull/17868)
+- [terminal-manager] supported moving the Terminal Manager view to a secondary window; `ConfirmDialog` now forwards the optional `Widget.IOptions` of `AbstractDialog`, so the close confirmation opens in the secondary window [#17945](https://github.com/eclipse-theia/theia/pull/17945)
+- [vscode] bumped the VS Code API compatibility and updated the nls metadata to 1.134.0 [#17946](https://github.com/eclipse-theia/theia/pull/17946) - Contributed on behalf of STMicroelectronics
+- [vsx-registry] fixed missing counter badges in the Extensions view when no contribution changes after a section is created, for example when the application is started offline [#17887](https://github.com/eclipse-theia/theia/pull/17887)
+
+<a name="breaking_changes_1.75.0">[Breaking Changes:](#breaking_changes_1.75.0)</a>
+
+- [ai-core-ui, ai-ide, ai-mcp] reworked the AI Configuration view into a master-detail view driven by the new `AiConfigurationCategory` contribution point in `@theia/ai-core-ui`. The per-tab widgets and their `WidgetFactory` registrations were removed (`AIAgentConfigurationWidget`, `AIVariableConfigurationWidget`, `ModelAliasesConfigurationWidget`, `AIToolsConfigurationWidget`, `AISkillsConfigurationWidget`, `AITokenUsageConfigurationWidget`, `AIPromptFragmentsConfigurationWidget` and `AIMCPConfigurationWidget`), together with their base classes, the `ConfigurationSection`, `ExpandableSection` and `PromptVariantRenderer` components, and `MCPServerEditor.openEditServer`. `@theia/ai-ide` and `@theia/ai-mcp` now depend on `@theia/ai-core-ui`, which itself depends on `@theia/preferences`. Adopters that contributed their own AI configuration tabs should register an `AiConfigurationCategory` instead, and category/item navigation now routes through `AiConfigurationSelectionModel`; the `aiConfiguration:open` and `aiConfiguration:openTools` command ids and the chat toolbar button are unchanged. See `doc/Migration.md` for the full notes [#17820](https://github.com/eclipse-theia/theia/pull/17820)
+- [ai-ide] removed `WorkspaceFunctionScope.ensureWithinWorkspace(targetUri, workspaceRootUri)`. Every path-taking AI tool now resolves and checks its argument through `WorkspaceFunctionScope.resolveAccessiblePath(pathOrUri)`, which in addition to the workspace roots accepts locations covered by the `ai-features.workspaceFunctions.allowedExternalPaths` preference or contributed via the new `AccessibleRootContribution`. Adopters that called `ensureWithinWorkspace`, or `resolveRelativePath` followed by their own boundary check, should call `resolveAccessiblePath` instead [#17865](https://github.com/eclipse-theia/theia/pull/17865)
+- [application-manager, bundle-plugin, cli] removed webpack bundling support, announced for removal in 1.74.0. `theia build` no longer reads `webpack.config.js` and no longer generates `gen-webpack.config.js` / `gen-webpack.node.config.js`; `theia build [webpack-args...]` became `theia build [bundler-args...]` with `--webpack-help` kept as a deprecated alias of `--bundler-help`; `@theia/bundle-plugin` no longer exports `NativeWebpackPlugin` and `MonacoWebpackPlugin` (use `nativeDependenciesPlugin` and `monacoNlsPlugin`); `@theia/application-manager/lib/expose-loader` was removed (use `exposeModulePlugin`); and `webpack`, `webpack-cli` and the webpack loaders and plugins are no longer dependencies of `@theia/application-manager`. Static compression moved to `compressAssetsPlugin` and is now enabled for browser production builds only, overridable via `--static-compression` / `--no-static-compression`. See the migration guide for details [#17935](https://github.com/eclipse-theia/theia/pull/17935)
+- [core] added `onWindowLoaded` to the `SecondaryWindowService` interface; adopters implementing the interface from scratch (rather than extending `DefaultSecondaryWindowService`) must provide it [#17874](https://github.com/eclipse-theia/theia/pull/17874)
+- [core] dropped support for React 18; `react`, `react-dom`, `@types/react`, and `@types/react-dom` are now peer dependencies with a `^19.0.0` range, so adopters have to provide React 19 [#17932](https://github.com/eclipse-theia/theia/pull/17932)
+- [core] many classes now inject `ILogger` in place of their raw `console` calls, so every container resolving them must provide it. This mainly affects tests, which can add `bind(ILogger).to(MockLogger)` using `MockLogger` from `@theia/core/lib/common/test/mock-logger` [#17763](https://github.com/eclipse-theia/theia/pull/17763)
+- [monaco] removed the `protected secondaryWindowHandler` field from `MonacoFrontendApplicationContribution`; the Monaco theme stylesheet is now injected into every secondary window via `SecondaryWindowService.onWindowLoaded` [#17874](https://github.com/eclipse-theia/theia/pull/17874)
+- [plugin-ext] aliased `DebuggerContribution` to `PluginPackageDebuggersContribution` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext] changed `Keybinding.args` from `any` to `unknown` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext] changed plugin deployment to call `PluginDeployerHandler.deployFrontendPlugins` and `PluginDeployerHandler.deployBackendPlugins` concurrently. Adopter overrides must tolerate both calls running in parallel [#17867](https://github.com/eclipse-theia/theia/pull/17867)
+- [plugin-ext] encoded `toPluginUrl` path segments separately for static hosting [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext] moved `loadManifest` and `updateActivationEvents` to `@theia/plugin-utils` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext] rejected grammar paths outside the plugin directory [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [plugin-ext] removed `buildFrontendModuleName` from `plugin-protocol` [#17758](https://github.com/eclipse-theia/theia/pull/17758)
+- [preferences] removed the `protected scopeTracker` field from `PreferencesContribution`, so the Settings widget is no longer constructed on startup. Adopters should read the scope via the new `protected currentScope` getter [#17877](https://github.com/eclipse-theia/theia/pull/17877)
+- [scm] widened `ScmHistoryItem.tooltip` from `string` to `string | MarkdownString | readonly MarkdownString[]`, so that hovers supplied by a history provider keep their `isTrusted` command allow-list and their multi-section form; adopters reading the field as a string must narrow it [#17880](https://github.com/eclipse-theia/theia/pull/17880)
+- [scm-extra] deprecated the `@theia/scm-extra` extension and stopped publishing it on npm; it has also been removed from the example applications, which drops its `SCM History` view, the `History` context menu items in the navigator and editor, and the `alt+h` keybinding. The view has been non-functional in the default application since the removal of `@theia/git`, as nothing implements `ScmHistorySupport` anymore. Please use the SCM history graph in `@theia/scm` for branch history and the Timeline view in `@theia/timeline` for per-file history instead [#17882](https://github.com/eclipse-theia/theia/pull/17882)
+- [vsx-registry] `VSXExtensionsWidget.resolveCount()` is now synchronous (`number | undefined` instead of `Promise<number | undefined>`) and counts the resolved tree nodes instead of re-resolving the source's elements; adopters overriding it must adapt the signature [#17887](https://github.com/eclipse-theia/theia/pull/17887)
+
+## 1.74.0 - 7/31/2026
+
+- [ai] support for server-side compaction [#17746](https://github.com/eclipse-theia/theia/pull/17746)
+- [ai-anthropic] added configurable server-side compaction thresholds [#17795](https://github.com/eclipse-theia/theia/pull/17795)
+- [ai-anthropic] enabled server-side compaction for dateless major model ids [#17814](https://github.com/eclipse-theia/theia/pull/17814)
+- [ai-anthropic] surfaced deferred-tool search as a server tool call [#17753](https://github.com/eclipse-theia/theia/pull/17753)
+- [ai-chat] enhanced command parsing to support multiple slash commands and command disambiguation [#17661](https://github.com/eclipse-theia/theia/pull/17661)
+- [ai-chat] resolved hidden pinned agents in delegated sessions [#17850](https://github.com/eclipse-theia/theia/pull/17850) - Contributed on behalf of K2view
+- [ai-chat-ui] added per-session model selector and in-thread badge [#17786](https://github.com/eclipse-theia/theia/pull/17786)
+- [ai-chat-ui] blocked external resources in ai chat markdown [#17500](https://github.com/eclipse-theia/theia/pull/17500)
+- [ai-chat-ui] introduced a consolidated session state [#17764](https://github.com/eclipse-theia/theia/pull/17764)
+- [ai-chat-ui] relied on virtuoso's onAtBottomStateChange for scroll locking [#17728](https://github.com/eclipse-theia/theia/pull/17728)
+- [ai-chat, ai-chat-ui, ai-ide] rendered delegated sessions as children in session list [#17777](https://github.com/eclipse-theia/theia/pull/17777)
+- [ai-core] added AiConfigurationService for AI preferences [#17768](https://github.com/eclipse-theia/theia/pull/17768)
+- [ai-core] made custom-agent migration opt-in [#17744](https://github.com/eclipse-theia/theia/pull/17744)
+- [ai-ide] fixed an issue preventing searchInWorkspace tool from hanging [#17774](https://github.com/eclipse-theia/theia/pull/17774)
+- [ai-openai] added native web search support [#17782](https://github.com/eclipse-theia/theia/pull/17782)
+- [ai-openai] removed strict schema conversion for the OpenAI Response API [#17754](https://github.com/eclipse-theia/theia/pull/17754)
+- [ai-openai] updated model defaults [#17817](https://github.com/eclipse-theia/theia/pull/17817)
+- [ai-openai] updated openai-sdk to latest version to not throw on new heartbeat event [#17802](https://github.com/eclipse-theia/theia/pull/17802)
+- [ai-registry] fixed correct search query for mcp "from registry" link [#17740](https://github.com/eclipse-theia/theia/pull/17740)
+- [ai-registry] routed registry fetch through the backend [#17736](https://github.com/eclipse-theia/theia/pull/17736)
+- [ai-tool-sketchpad] introduced AI Tool Sketchpad for runtime tool prototyping in custom agents [#17225](https://github.com/eclipse-theia/theia/pull/17225)
+- [ai-vercel-ai] deprecated the `@theia/ai-vercel-ai` package [#17781](https://github.com/eclipse-theia/theia/pull/17781) - Contributed on behalf of STMicroelectronics
+- [core] fixed always show the bottom-panel toggle [#17749](https://github.com/eclipse-theia/theia/pull/17749)
+- [core] fixed an issue with logger promise always resolving [#17730](https://github.com/eclipse-theia/theia/pull/17730) - contributed on behalf of STMicroelectronics
+- [core] fixed browser-only to fail fast instead of hanging when backend services are unavailable [#17794](https://github.com/eclipse-theia/theia/pull/17794)
+- [core] fixed color list.activeSelectionBackground in light theme [#17778](https://github.com/eclipse-theia/theia/pull/17778)
+- [core] fixed issue with dead keys in key mappings for glyphs [#17683](https://github.com/eclipse-theia/theia/pull/17683)
+- [core] fixed preference values merging to ignore reserved keys [#17845](https://github.com/eclipse-theia/theia/pull/17845)
+- [core] fixed window control style on electron custom title bars [#17835](https://github.com/eclipse-theia/theia/pull/17835)
+- [core] implemented perspectives + AI First perspective [#17832](https://github.com/eclipse-theia/theia/pull/17832)
+- [core] improved SelectComponent keyboard navigation [#17785](https://github.com/eclipse-theia/theia/pull/17785) - Contributed on behalf of Texas Instruments
+- [core] improved composition check for keybindings [#17723](https://github.com/eclipse-theia/theia/pull/17723)
+- [core] npm upgrade, bumped dependencies to reduce vulnerabilities and added lockfile maintenance guide [#17741](https://github.com/eclipse-theia/theia/pull/17741) - Contributed on behalf of STMicroelectronics
+- [core] required connection token on file endpoints [#17806](https://github.com/eclipse-theia/theia/pull/17806)
+- [core] Theia v1.73.0 was released [#17716](https://github.com/eclipse-theia/theia/pull/17716)
+- [core] vscode API bumped and nls updated to 1.130.0 [#17819](https://github.com/eclipse-theia/theia/pull/17819) - contributed on behalf of STMicroelectronics
+- [core, ai-ide, ai-chat-ui, preferences, plugin-ext, monaco] added session-preference CLI overrides and AI Allow-All Mode banner [#17731](https://github.com/eclipse-theia/theia/pull/17731)
+- [doc] recommended interface + symbol over class tokens for services [#17792](https://github.com/eclipse-theia/theia/pull/17792)
+- [doc] updated developing.md [#17752](https://github.com/eclipse-theia/theia/pull/17752) - Contributed on behalf of STMicroelectronics
+- [doc] updated migration.md [#17827](https://github.com/eclipse-theia/theia/pull/17827)
+- [docs] updated SECURITY.md to Eclipse security-handbook template [#17803](https://github.com/eclipse-theia/theia/pull/17803)
+- [electron] updated to electron 42 [#17586](https://github.com/eclipse-theia/theia/pull/17586)
+- [filesystem] fixed file dialog location input navigation [#17665](https://github.com/eclipse-theia/theia/pull/17665) - contributed on behalf of STMicroelectronics
+- [markers] added copy as text, export, and keybinds [#17717](https://github.com/eclipse-theia/theia/pull/17717)
+- [mini-browser, plugin-ext, filesystem, application-manager] fixed some node 24 deprecation warnings [#17757](https://github.com/eclipse-theia/theia/pull/17757)
+- [navigator] fixed keeping the in-app file clipboard in sync and awaiting pastes [#17837](https://github.com/eclipse-theia/theia/pull/17837)
+- [navigator] fixed matching files.exclude relative to workspace [#17839](https://github.com/eclipse-theia/theia/pull/17839)
+- [navigator] fixed support for pasting files from the menu in browser apps [#17829](https://github.com/eclipse-theia/theia/pull/17829)
+- [plugin-ext] added tabinfo for customeditorwidget and viewcolumn from the tab bar's index [#17807](https://github.com/eclipse-theia/theia/pull/17807)
+- [plugin-ext] deferred plugin view initialization until layout restore completed [#17772](https://github.com/eclipse-theia/theia/pull/17772)
+- [plugin-ext] fixed sync telemetry logger enable states [#17693](https://github.com/eclipse-theia/theia/pull/17693)
+- [plugin-ext] scoped /hostedPlugin resource requests to the plugin directory [#17799](https://github.com/eclipse-theia/theia/pull/17799)
+- [plugin-ext] supported preview tabs for custom editors [#17800](https://github.com/eclipse-theia/theia/pull/17800)
+- [plugin-ext] tracked active custom editor in the selection service [#17748](https://github.com/eclipse-theia/theia/pull/17748)
+- [preview] scoped markdown preview header styles to .markdown-preview [#17824](https://github.com/eclipse-theia/theia/pull/17824)
+- [remote] expanded support for ssh config file with multiple hosts in the same line [#17838](https://github.com/eclipse-theia/theia/pull/17838) - AI was used, mostly in the tests creation
+- [scripts] build: allowed dependency install scripts for npm 12 [#17811](https://github.com/eclipse-theia/theia/pull/17811)
+- [scripts] moved dash-licenses workaround into a local script [#17718](https://github.com/eclipse-theia/theia/pull/17718)
+- [telemetry] added a native telemetry framework [#17809](https://github.com/eclipse-theia/theia/pull/17809) - contributed on behalf of STMicroelectronics
+- [terminal] allowed terminal paste without browser permission query [#17830](https://github.com/eclipse-theia/theia/pull/17830)
+- [terminal] linkified file:// URLs printed in the terminal [#17783](https://github.com/eclipse-theia/theia/pull/17783) - contributed on behalf of JuliaHub, Inc.
+- [terminal] stopped the file link provider from throwing on printed URLs [#17767](https://github.com/eclipse-theia/theia/pull/17767) - contributed on behalf of JuliaHub, Inc.
+- [toolbar] fixed update application toolbar enablement on widget and context changes [#17833](https://github.com/eclipse-theia/theia/pull/17833)
+- [vsx-registry] fixed deployment of Open VSX extensions under the versioned id [#17734](https://github.com/eclipse-theia/theia/pull/17734)
+- [workspace] created jump list with recent workspaces on Windows; the jump list is provided by a new `frontendElectron` entry point in `@theia/workspace` (`lib/electron-browser/electron-workspace-module`). Electron adopters that assemble their extension list manually must include it, and must set `theia.frontend.config.electron.appUserModelId` (matching the application `appId`) in their application `package.json` for the jump list to appear in the Windows Start menu [#17123](https://github.com/eclipse-theia/theia/pull/17123)
+- [workspace] fixed button order in untitled workspace exit dialog [#17787](https://github.com/eclipse-theia/theia/pull/17787)
+
+<a name="breaking_changes_1.74.0">[Breaking Changes:](#breaking_changes_1.74.0)</a>
+
+- [ai-chat-ui] `ChatViewTreeWidget` scroll-lock is now driven by Virtuoso's `atBottomStateChange` callback instead of scroll-direction heuristics; the following `protected` members have been removed: `handleScrollEvent()`, `getCurrentScrollTop()`, `isAtAbsoluteBottom()`, `updateScrollToBottomButtonState()`, `lastScrollTop`, `_scrollButtonDebounceTimer`, `SCROLL_BUTTON_GRACE_PERIOD`, and the `updateScrollToRow()` override. Subclasses that override any of these should use the new `handleAtBottomStateChange(isAtBottom: boolean)` method instead [#17728](https://github.com/eclipse-theia/theia/pull/17728)
+- [ai-vercel-ai] deprecated the `@theia/ai-vercel-ai` experimental extension and stopped publishing it on npm. Please use the dedicated `@theia/ai-openai` and `@theia/ai-anthropic` providers instead, which cover the same models with first-class support. [#17781](https://github.com/eclipse-theia/theia/pull/17781)
+- [bundle-plugin] upgraded `webpack` to `^5.108.3`, which no longer bundles the Terser minifier. Adopters that build their application with webpack must add `terser-webpack-plugin` as a `devDependency` in their application's `package.json`. Note that the webpack bundler is being phased out in favor of esbuild and will be removed in an upcoming release; see the migration guide for switching to esbuild [#17741](https://github.com/eclipse-theia/theia/pull/17741)
+- [core] removed `TreeWidget.onScroll`, `TreeWidget.onScrollEmitter`, `TreeWidget.getVirtualizedScrollState()`, `TreeWidget.isScrolledToBottom()`, the `TreeScrollEvent` interface, and the `TreeScrollState` interface. Use `TreeWidget.onAtBottomStateChange` to react to bottom-state changes instead [#17728](https://github.com/eclipse-theia/theia/pull/17728)
+- [editor] `EditorWidget` now tracks tab-bar moves through the shared `TabBarTracker`; the `protected` members `currentTabbar`, `toDisposeOnTabbarChange`, and `checkForTabbarChange()` have been removed. Subclasses that relied on them should use the `protected tabBarTracker` field (and its `reset()` / `check()`) instead [#17800](https://github.com/eclipse-theia/theia/pull/17800)
+- [editor-preview] `EditorPreviewWidget` no longer declares the `protected _isPreview` field or the `protected onDidChangePreviewStateEmitter`; the preview state is now held by a composed `PreviewTabSupport`. Use the unchanged public `isPreview` / `onDidChangePreviewState` accessors instead [#17800](https://github.com/eclipse-theia/theia/pull/17800)
+- [electron] upgraded Electron from 39.8.7 to 42.3.0. Downstream Electron applications must update their `electron` devDependency to `42.3.0`. Electron 42 bundles Node 24 (up from Node 22), which may affect native modules or Node APIs used by downstream applications. See the Electron breaking changes for [40.0](https://www.electronjs.org/docs/latest/breaking-changes#planned-breaking-api-changes-400), [41.0](https://www.electronjs.org/docs/latest/breaking-changes#planned-breaking-api-changes-410), and [42.0](https://www.electronjs.org/docs/latest/breaking-changes#planned-breaking-api-changes-420). [#17586](https://github.com/eclipse-theia/theia/pull/17586)
+- [metrics] removed `MeasurementNotificationService` (symbol and interface), `measurementNotificationServicePath`, the frontend proxy binding, the backend `RpcConnectionHandler` for `/services/measurement-notification`, `MetricsFrontendApplicationContribution.id` and `notificationService`, and `MeasurementMetricsBackendContribution.backendStopwatch`. Frontend stopwatch measurements are now reported through `TelemetryService` as `theia/measurement/result`; consumers should contribute a `TelemetrySink` from `@theia/telemetry` instead [#17809](https://github.com/eclipse-theia/theia/pull/17809)
+
+## 1.73.0 - 6/25/2026
+
+- [ai] supported deferred tool loading via provider tool search [#17449](https://github.com/eclipse-theia/theia/pull/17449)
+- [ai] supported provider-native server-side tools [#17707](https://github.com/eclipse-theia/theia/pull/17707)
+- [ai-chat] fixed filtering out thinking content from agent delegation tool result [#17642](https://github.com/eclipse-theia/theia/pull/17642) - contributed on behalf of Lonti.com Pty Ltd.
+- [ai-chat] surfaced when a chat is waiting for user input [#17676](https://github.com/eclipse-theia/theia/pull/17676)
+- [ai-chat] updated chat agent retrieval methods to optionally include hidden agents [#17640](https://github.com/eclipse-theia/theia/pull/17640) - contributed on behalf of Lonti.com Pty Ltd.
+- [ai-chat-ui] added shortcuts and bulk approve for tool confirmation [#17617](https://github.com/eclipse-theia/theia/pull/17617)
+- [ai-chat-ui] fixed guard tool-call result rendering against non-array content [#17602](https://github.com/eclipse-theia/theia/pull/17602)
+- [ai-chat-ui] rendered mermaid diagrams in the ai chat [#17686](https://github.com/eclipse-theia/theia/pull/17686)
+- [ai-core] discovered skills from .agents/skills directories [#17553](https://github.com/eclipse-theia/theia/pull/17553)
+- [ai-core] migrated raw console statements to unified ILogger across feature packages [#17541](https://github.com/eclipse-theia/theia/pull/17541)
+- [ai-core] reorganized custom agents into per-agent folders with frontmatter [#17523](https://github.com/eclipse-theia/theia/pull/17523)
+- [ai-core] updated default models and aliases [#17674](https://github.com/eclipse-theia/theia/pull/17674)
+- [ai-core, ai-ide] default custom agents to the .agents workspace folder [#17694](https://github.com/eclipse-theia/theia/pull/17694)
+- [ai-ide] fixed speed up workspace file tools and external-path matching issue [#17624](https://github.com/eclipse-theia/theia/pull/17624)
+- [ai-ide] guided reviewer in PR review walkthrough [#17678](https://github.com/eclipse-theia/theia/pull/17678)
+- [ai-ide] updated coder prompt next [#17652](https://github.com/eclipse-theia/theia/pull/17652)
+- [ai-mcp] added OAuth 2.1 support for remote MCP servers [#17638](https://github.com/eclipse-theia/theia/pull/17638)
+- [ai-mcp] fixed issue with preserving cursor when editing mcp server fields [#17712](https://github.com/eclipse-theia/theia/pull/17712)
+- [ai-mcp] focused window and revealed registry view on install link [#17594](https://github.com/eclipse-theia/theia/pull/17594)
+- [ai-registry] added skill registry support [#17635](https://github.com/eclipse-theia/theia/pull/17635)
+- [ai-registry] added support for AI Registry [#17546](https://github.com/eclipse-theia/theia/pull/17546)
+- [ai-registry] implemented review follow-ups on skill/MCP registry [#17703](https://github.com/eclipse-theia/theia/pull/17703)
+- [ai-registry] updated url for ai registry [#17711](https://github.com/eclipse-theia/theia/pull/17711)
+- [bundle-plugin] restored Linux trash file deletion in esbuild bundle [#17615](https://github.com/eclipse-theia/theia/pull/17615)
+- [cli] stabilized CI against the extract-zip race on Node.js 24 [#17575](https://github.com/eclipse-theia/theia/pull/17575)
+- [core] added wildcard support for logger configuration [#17627](https://github.com/eclipse-theia/theia/pull/17627)
+- [core] fixed issue 17621 [#17644](https://github.com/eclipse-theia/theia/pull/17644)
+- [core] hardened WebSocket and HTTP request validation [#17701](https://github.com/eclipse-theia/theia/pull/17701)
+- [core] kept specs compatible with React 19 [#17708](https://github.com/eclipse-theia/theia/pull/17708)
+- [core] merged changes from release branch [#17574](https://github.com/eclipse-theia/theia/pull/17574)
+- [core] npm upgrade [#17589](https://github.com/eclipse-theia/theia/pull/17589) - Contributed on behalf of STMicroelectronics
+- [core] preserved toolbar menu delegate arguments [#17672](https://github.com/eclipse-theia/theia/pull/17672)
+- [core] rendered codicons in viewswelcome button and link labels [#17690](https://github.com/eclipse-theia/theia/pull/17690)
+- [core] restored console.* in electron-main services [#17657](https://github.com/eclipse-theia/theia/pull/17657)
+- [core] supported React 19 [#17567](https://github.com/eclipse-theia/theia/pull/17567) - contributed on behalf of Bergauer AG
+- [core] translation update for version 1.73.0 [#17714](https://github.com/eclipse-theia/theia/pull/17714) - triggered by @ndoschek
+- [core] updated uuid to 11 [#17682](https://github.com/eclipse-theia/theia/pull/17682) - contributed on behalf of STMicroelectronics
+- [core, plugin] cleaned up two on-start logs [#17604](https://github.com/eclipse-theia/theia/pull/17604)
+- [debug] made DebugSession injectable [#17510](https://github.com/eclipse-theia/theia/pull/17510)
+- [doc] added factory usage coding guideline [#17520](https://github.com/eclipse-theia/theia/pull/17520)
+- [doc] updated logger coding guidelines [#15359](https://github.com/eclipse-theia/theia/pull/15359)
+- [docs] updated claude.md and project-info to match current codebase [#17613](https://github.com/eclipse-theia/theia/pull/17613)
+- [eslint-plugin] fixed ESLint configuration crash on MacOS [#17605](https://github.com/eclipse-theia/theia/pull/17605)
+- [filesystem] applied files.watcherExclude to all watchers [#17630](https://github.com/eclipse-theia/theia/pull/17630)
+- [filesystem] made parcel-watcher robust and survive log-dir rotation [#17609](https://github.com/eclipse-theia/theia/pull/17609)
+- [filesystem] respected files.watcherExclude to bound OS file watches [#17598](https://github.com/eclipse-theia/theia/pull/17598)
+- [github] replaced 3rd party action with native gh pages deployment [#17593](https://github.com/eclipse-theia/theia/pull/17593) - contributed on behalf of STMicroelectronics
+- [keymaps] captured physical keystrokes for keybindings [#17199](https://github.com/eclipse-theia/theia/pull/17199)
+- [markers] enabled multi select for problems view [#17684](https://github.com/eclipse-theia/theia/pull/17684)
+- [monaco] checked options.value when creating a quick pick modal with `MonacoQuickInputService` [#17688](https://github.com/eclipse-theia/theia/pull/17688)
+- [monaco] fixed incorrect colour ids in monacoquickinputservice [#17696](https://github.com/eclipse-theia/theia/pull/17696)
+- [monaco] Injected theme CSS variables at startup [#17608](https://github.com/eclipse-theia/theia/pull/17608)
+- [plugin] aligned icon, caption, id of custom editors with default editors [#17619](https://github.com/eclipse-theia/theia/pull/17619)
+- [plugin] registered tool via vscode registerTool function [#17396](https://github.com/eclipse-theia/theia/pull/17396) - Contributed on behalf of STMicroelectronics
+- [plugin-ext] disambiguated duplicate view entries [#17537](https://github.com/eclipse-theia/theia/pull/17537)
+- [plugin-ext] fixed plugin matching by folder boundary [#17512](https://github.com/eclipse-theia/theia/pull/17512)
+- [plugin-ext] fixed plugin watches rooted at an ancestor of the workspace [#17633](https://github.com/eclipse-theia/theia/pull/17633)
+- [plugin-ext] fixed rendering of viewsWelcome for views without a TreeDataProvider [#17689](https://github.com/eclipse-theia/theia/pull/17689)
+- [plugin-ext] fixed webviewView.show typeError and honored preserveFocus [#17543](https://github.com/eclipse-theia/theia/pull/17543)
+- [preview] deprecated `@theia/preview` package [#17680](https://github.com/eclipse-theia/theia/pull/17680)
+- [task] fixed emit onDidStartTaskProcess for created process tasks [#17663](https://github.com/eclipse-theia/theia/pull/17663)
+- [terminal] fixed pasting in terminals [#17603](https://github.com/eclipse-theia/theia/pull/17603)
+- [terminal] fixed task terminal history capture issue [#17401](https://github.com/eclipse-theia/theia/pull/17401)
+- [terminal] improved terminal creation handling and grouping in TerminalManager [#17587](https://github.com/eclipse-theia/theia/pull/17587)
+- [vscode] API bump and nls update to 1.125.0 and implement MultiDocumentHighlightProvider for hover verbosity [#17709](https://github.com/eclipse-theia/theia/pull/17709) - Contributed on behalf of STMicroelectronics
+- [vsx-registry] fixed 'Install Specific Version' for installed extensions [#17685](https://github.com/eclipse-theia/theia/pull/17685)
+
+<a name="breaking_changes_1.73.0">[Breaking Changes:](#breaking_changes_1.73.0)</a>
+
+- [ai-chat] `WELCOME_SCREEN_SESSIONS_PREF` (`ai-features.chat.welcomeScreenSessions`) now controls the maximum number of chat sessions (active + restored combined) shown on the chat overview, replacing the previous "grid rows" semantics. Default raised from `3` to `20`, maximum cap (was `6`) removed; set it to `0` to hide the inline list (sessions remain reachable via "Browse all chats..."); lower it if a higher editor zoom causes a scrollbar
+- [ai-chat-ui] removed `AIChatNavigationService` along with the `ai-chat-ui.navigate-back` and `ai-chat-ui.navigate-forward` commands; the chat view header now shows a single Home button: the command id was renamed from `ai-chat-ui.new-chat` to `ai-chat-ui.home` (exported constant `AI_CHAT_NEW_CHAT_WINDOW_COMMAND` renamed to `AI_CHAT_HOME`), its label changed from "New Chat" to "Home" and icon from `add` to `home`; the `ai-chat-ui.show-chats` command was relabeled from "Show Chats..." to "Browse all chats..."
+- [ai-core] `DefaultSkillService.getDefaultSkillsDirectoryPath()` has been renamed to `getDefaultSkillsDirectoryPaths()` and now returns `string[]` instead of `string` to include both the product configuration `skills` directory and the user's `~/.agents/skills` directory [#17553](https://github.com/eclipse-theia/theia/pull/17553)
+- [ai-core] `combineSkillDirectories` signature changed: `workspaceSkillsDir` and `defaultSkillsDir` parameters are now `string[]` (previously `string | undefined`), and the return type is now `SkillDirectoryEntry[]` (an array of `{ path, tier }` entries) instead of `string[]` [#17553](https://github.com/eclipse-theia/theia/pull/17553)
+- [ai-core] `PromptFragmentCustomizationService` gained the required methods `createCustomAgentFile`, `migrateCustomAgentsYaml` and `hasPendingCustomAgentMigration`; adopters implementing this interface directly must provide them. `migrateCustomAgentsYaml()` reports also carry a `corrected` count [#17523](https://github.com/eclipse-theia/theia/pull/17523)
+- [ai-core] `PromptFragmentCustomizationService.getCustomAgentsLocations()` now returns `CustomAgentsLocation[]`; each element gained a required `kind: 'agents-dir' | 'legacy-yaml'` field and the result mixes per-agent `agents/` directory entries with legacy `customAgents.yml` entries, so consumers must branch on `kind` instead of assuming yml-only results [#17523](https://github.com/eclipse-theia/theia/pull/17523)
+- [ai-core] renamed `AgentCompletionNotificationService` to `AgentNotificationService`, `CompletionNotificationOptions` to `AgentNotificationOptions`, and the `showCompletionNotification(agentId, options)` method to `showNotification(agentId, kind, options)`; `OSNotificationService.showAgentCompletionNotification(...)` was renamed to `showAgentNotification(agentName, kind, ...)`. These now cover both task-completion and input-needed notifications via a notification kind
+- [ai-ide] renamed `ChatSessionCardActionContribution` to `ChatSessionItemActionContribution` (and `DefaultChatSessionCardActionContribution` to `DefaultChatSessionItemActionContribution`, `ChatSessionCardAction` to `ChatSessionItemAction`); the symbol and file were renamed to reflect the new list-row UI
+- [ai-mcp] `MCPServerManager.removeServer` and `MCPServerManager.addOrUpdateServer` are now asynchronous (return `Promise<void>` instead of `void`); callers must await them to ensure lifecycle cleanup (e.g. OAuth cancellation, credential removal) and consistent manager state [#17638](https://github.com/eclipse-theia/theia/pull/17638)
+- [core] to support React 19, `react`, `react-dom`, `@types/react`, and `@types/react-dom` were moved to `peerDependencies` (widened to `^18.3.1 || ^19.0.0`). Adopters must now declare `react` and `react-dom` (and the corresponding `@types/*` as `devDependencies`) directly in their application's `package.json`; this was previously provided transitively [#17567](https://github.com/eclipse-theia/theia/pull/17567)
+- [core] `BackendRequestFacade` now enforces a URL allowlist on `request()`. Frontend code using the `RequestService` to make HTTP requests via the backend will be rejected unless the target URL matches a pattern contributed via `BackendRequestAllowedContribution`. Out of the box, no URLs are allowed. Theia extensions that need backend-proxied HTTP requests must register a `BackendRequestAllowedContribution` in their backend module to declare their allowed URL patterns. Direct browser XHR requests (for URLs with CORS support) are not affected.
+- [core] `BackendRequestFacade.configure()` is now a no-op by default. The new `configureProxyFromPreferences` option in the backend application config (`theia.backend.config` in `package.json`) must be set to `true` for proxy preferences to propagate to the backend. The Theia example apps (browser and Electron) opt in. Custom Theia applications that rely on `http.proxy` preferences affecting backend requests must add `"configureProxyFromPreferences": true` to their backend config. CLI flags (`--proxy-url`, `--proxy-authorization`, `--strict-ssl`) and environment variables (`HTTP_PROXY`, `HTTPS_PROXY`) continue to work regardless.
+- [core] WebSocket connections now enforce same-origin validation by default when `THEIA_HOSTS` is not set, and require a `SameSite=Strict` connection token cookie. The internal `fix-origin` header mechanism has been removed. Custom deployments that relied on `fix-origin` to pass origin validation must update accordingly. [#17701](https://github.com/eclipse-theia/theia/pull/17701)
+- [core] added `removeNode(node: TreeNode | undefined): void` to the `Tree` interface (and therefore `TreeModel`). The default `TreeImpl` implementation is now public (was `protected`). Downstream `Tree`/`TreeModel` implementations must add this method [#17587](https://github.com/eclipse-theia/theia/pull/17587)
+- [core] `CompositeTreeNode.removeChild` now clears `parent`, `previousSibling`, and `nextSibling` on the removed node (symmetric with `setParent`). It also accepts an optional `tree?: Tree` parameter; when provided, the detached subtree is purged from the tree's id-to-node index so `Tree.getNode` no longer returns orphans. Existing callers that read the removed node's `parent` after detachment must capture it before the call [#17587](https://github.com/eclipse-theia/theia/pull/17587)
+- [debug] Made DebugSession injectable [#17510](https://github.com/eclipse-theia/theia/pull/17510)
+  - removed public constructors from DebugSession and PluginDebugSession in favor of dependency injection
+  - added container parameter to DefaultDebugSessionFactory and PluginDebugSessionFactory constructors
+  - renamed DebugSessionFactory.get to DebugSessionFactory.createSession and removed the manager parameter
+- [preview] deprecated the `@theia/preview` extension and stopped publishing it on npm. Please use the built-in VS Code Markdown extension instead, which offers the same feature set. [#17680](https://github.com/eclipse-theia/theia/pull/17680)
+- [terminal] `TerminalWidget` gained a new abstract method `paste(text: string)`; downstream subclasses must implement it (consistent with `getSelection()` / `hasSelection()` added in [#17290](https://github.com/eclipse-theia/theia/pull/17290)) [#17603](https://github.com/eclipse-theia/theia/pull/17603)
+- [terminal] `TerminalWidgetFactoryOptions.created` is now produced by the exported `nextTerminalCreationToken()` helper and treated as an opaque, lifetime-unique identifier, consistent with its documentation. Downstream producers of terminal widgets should switch to `nextTerminalCreationToken()` to honor the uniqueness contract [#17587](https://github.com/eclipse-theia/theia/pull/17587)
+- [terminal] `TerminalService.open` now returns `Promise<void>` instead of `void`; callers that depend on the return type must be updated [#17587](https://github.com/eclipse-theia/theia/pull/17587)
+- [vsx-registry] `VSXExtensionsModel` no longer injects `RequestService` or `OVSXClientProvider`. It now uses `VSXRegistryService` for all OVSX operations. Extensions that subclass `VSXExtensionsModel` and relied on the `request` or `clientProvider` fields must migrate to `vsxRegistryService`.
+- [vsx-registry] `VSXExtensionsContribution` no longer injects `OVSXClientProvider` or `OVSXApiFilterProvider`. It now uses `VSXRegistryService`. Extensions that subclass `VSXExtensionsContribution` and relied on `clientProvider` or `vsxApiFilter` must migrate to `vsxRegistryService`.
+- [vsx-registry] `VSXLanguageQuickPickService` no longer injects `RequestService` or `OVSXClientProvider`. It now uses `VSXRegistryService`.
+- [vsx-registry] The `OVSXClientProvider` binding from `vsx-registry-common-module` is still available but no longer used on the frontend by any Theia code. On the frontend, `OVSXHttpClient` uses the browser `RequestService`, which falls back to `BackendRequestFacade` for CORS bypass — these requests will be rejected by the URL allowlist unless a `BackendRequestAllowedContribution` is registered. Frontend code that depends on `OVSXClientProvider` should migrate to `VSXRegistryService` or register an appropriate allowlist contribution.
+
+## 1.72.0 - 5/28/2026
+
+- [ai] continued ai white label [#17447](https://github.com/eclipse-theia/theia/pull/17447)
+- [ai] merged consecutive assistant messages to comply with strict role alternation [#17425](https://github.com/eclipse-theia/theia/pull/17425)
+- [ai-anthropic] removed old anthropic models and updated gemining flash [#17524](https://github.com/eclipse-theia/theia/pull/17524)
+- [ai-chat] drove token usage indicator from the active model's context window [#17443](https://github.com/eclipse-theia/theia/pull/17443)
+- [ai-chat] fixed synthesize result for unfinished tool calls on restore [#17496](https://github.com/eclipse-theia/theia/pull/17496)
+- [ai-chat] improved chat session card UI and provider error presentation in chat UI [#17502](https://github.com/eclipse-theia/theia/pull/17502)
+- [ai-chat] made tool confirmation default a dedicated preference [#17452](https://github.com/eclipse-theia/theia/pull/17452)
+- [ai-chat-ui] fixed chat capability selections resetting on refresh [#17480](https://github.com/eclipse-theia/theia/pull/17480)
+- [ai-chat-ui] fixed chat header reflow during "generating" animation [#17492](https://github.com/eclipse-theia/theia/pull/17492)
+- [ai-chat-ui] removed auto-generated groups from generic capabilities functions [#17470](https://github.com/eclipse-theia/theia/pull/17470)
+- [ai-chat-ui] showed description and arguments in tool confirmation [#17439](https://github.com/eclipse-theia/theia/pull/17439)
+- [ai-code-completion] fix(ai-code-completion): disable reasoning for inline completion [#17521](https://github.com/eclipse-theia/theia/pull/17521)
+- [ai-code-completion] fixed unit tests [#17527](https://github.com/eclipse-theia/theia/pull/17527)
+- [ai-core, ai-mcp] cleaned up tool registrations when MCP down [#17407](https://github.com/eclipse-theia/theia/pull/17407)
+- [ai-ide] allowed read tools to access user-allowlisted external paths [#17419](https://github.com/eclipse-theia/theia/pull/17419)
+- [ai-ide] improved pr-reviewer workflow [#17532](https://github.com/eclipse-theia/theia/pull/17532)
+- [ai-ide] improved user-interaction tool [#17530](https://github.com/eclipse-theia/theia/pull/17530)
+- [ai-ide] introduced new "fast" model alias for simpler agents [#17535](https://github.com/eclipse-theia/theia/pull/17535)
+- [ai-openai] fixed openAI responses API token usage aggregation [#17481](https://github.com/eclipse-theia/theia/pull/17481)
+- [ai-terminal] implemented terminal command AI variable [#17312](https://github.com/eclipse-theia/theia/pull/17312)
+- [application-manager] fixed issue with calling yargs as factory in esbuild ESM template [#17493](https://github.com/eclipse-theia/theia/pull/17493) - Contributed on behalf of STMicroelectronics
+- [application-manager] fixed parse process.argv in esbuild yargs setup [#17544](https://github.com/eclipse-theia/theia/pull/17544) - contributed on behalf of STMicroelectronics
+- [bundle-plugin] aligned webpack ripgrep resolution with esbuild [#17560](https://github.com/eclipse-theia/theia/pull/17560)
+- [bundle-plugin] fixed issue with esbuild source maps so breakpoints bind [#17517](https://github.com/eclipse-theia/theia/pull/17517) - Contributed on behalf of STMicroelectronics
+- [bundle-plugin, file-search, search-in-workspace] supported `@vscode/ripgrep>=1.18.0` [#17483](https://github.com/eclipse-theia/theia/pull/17483)
+- [ci] fixed set-milestone and check-new-package workflow for github-script v9 [#17463](https://github.com/eclipse-theia/theia/pull/17463) - Contributed on behalf of STMicroelectronics
+- [ci] updated GitHub Actions to Node.js 24 compatible versions [#17460](https://github.com/eclipse-theia/theia/pull/17460) - contributed on behalf of STMicroelectronics
+- [core] fixed escape backticks in markdownstringimpl.appendcodeblock [#17440](https://github.com/eclipse-theia/theia/pull/17440)
+- [core] fixed filesystem to show git decorations on every file when changes exceed the plugin-ext event cap [#17508](https://github.com/eclipse-theia/theia/pull/17508)
+- [core] fixed issue with unix process termination [#17563](https://github.com/eclipse-theia/theia/pull/17563)
+- [core] fixed node expansion when double-clicking checkbox [#17372](https://github.com/eclipse-theia/theia/pull/17372)
+- [core] fixed omission of '+' separator from menu shortcuts on macOS [#17423](https://github.com/eclipse-theia/theia/pull/17423) - contributed on behalf of STMicroelectronics
+- [core] fixed selectComponent dropdown z-index issue [#17472](https://github.com/eclipse-theia/theia/pull/17472)
+- [core] reverted "fix(filesystem): show git decorations on every file when changes exceed the plugin-ext event cap" [#17555](https://github.com/eclipse-theia/theia/pull/17555)
+- [core] supported bundling Theia with esbuild [#14414](https://github.com/eclipse-theia/theia/pull/14414)
+- [core] theia v1.71.0 merged [#17438](https://github.com/eclipse-theia/theia/pull/17438)
+- [core] Translation update for version 1.72.0 [#17572](https://github.com/eclipse-theia/theia/pull/17572)
+- [core] used MarkdownRendererImpl in HoverService to fix code block rendering in tool call tooltip [#17499](https://github.com/eclipse-theia/theia/pull/17499)
+- [core] wrapped long strings in hover popovers [#17548](https://github.com/eclipse-theia/theia/pull/17548)
+- [debug] added missing space between expression name and error/unavailable message [#17495](https://github.com/eclipse-theia/theia/pull/17495)
+- [debug] allowed the mouse to summon the context menu in editor gutter on macOS [#17422](https://github.com/eclipse-theia/theia/pull/17422) - Contributed on behalf of STMicroelectronics
+- [dev-container] implemented overrideCommand for non-compose containers [#17474](https://github.com/eclipse-theia/theia/pull/17474)
+- [dev-packages] ran npm upgrade after 1.71.x [#17446](https://github.com/eclipse-theia/theia/pull/17446) - Contributed on behalf of STMicroelectronics
+- [doc] added double-dashes so options are passed to npm run script [#17486](https://github.com/eclipse-theia/theia/pull/17486)
+- [doc] suggested using npm upgrade --save in publishing guide [#17511](https://github.com/eclipse-theia/theia/pull/17511)
+- [editor] improved navigation support in the merge editor [#17242](https://github.com/eclipse-theia/theia/pull/17242)
+- [ffmpeg] fixed fallback to package.json when electron dist/version is missing [#17569](https://github.com/eclipse-theia/theia/pull/17569)
+- [filesystem] bind filesystem proxy as singleton [#17424](https://github.com/eclipse-theia/theia/pull/17424)
+- [filesystem] replaced fixed sleep timeouts with event-driven waits in parcel watcher tests [#17273](https://github.com/eclipse-theia/theia/pull/17273)
+- [github] reverted using copilot and on-demand review agent until more mature [#17547](https://github.com/eclipse-theia/theia/pull/17547)
+- [localization-manager] re-translated changed source strings in update workflow [#17525](https://github.com/eclipse-theia/theia/pull/17525) - Contributed on behalf of STMicroelectronics
+- [output] used OutputChannelManager's state when available [#17550](https://github.com/eclipse-theia/theia/pull/17550)
+- [playwright] fix(playwright): stabilize output view tests [#17494](https://github.com/eclipse-theia/theia/pull/17494) - Contributed on behalf of STMicroelectronics
+- [plugin-ext] derived default for plugin config props like in vscode [#17459](https://github.com/eclipse-theia/theia/pull/17459)
+- [plugin-ext] fixed guarding tabs-main against untracked widget removal [#17434](https://github.com/eclipse-theia/theia/pull/17434)
+- [plugin-ext] fixed issue with undefined subject in history graph tooltip [#17436](https://github.com/eclipse-theia/theia/pull/17436)
+- [plugin-ext] honored 'when' clause on view containers [#17536](https://github.com/eclipse-theia/theia/pull/17536)
+- [plugin-ext] supported ESM VS Code extensions [#17503](https://github.com/eclipse-theia/theia/pull/17503)
+- [preferences] fixed disposal of preference storage and its provider [#17565](https://github.com/eclipse-theia/theia/pull/17565)
+- [sample-namespace] added browser-only plugin example [#17469](https://github.com/eclipse-theia/theia/pull/17469)
+- [vscode] API bump and nls update to 1.121.0 [#17571](https://github.com/eclipse-theia/theia/pull/17571) - contributed on behalf of STMicroelectronics
+- [vsx-registry] showed disabled extensions as installed [#17540](https://github.com/eclipse-theia/theia/pull/17540)
+- [workspace,core] workspace trust follow ups and made markdown hover tooltips interactive [#17518](https://github.com/eclipse-theia/theia/pull/17518)
+
+<a name="breaking_changes_1.72.0">[Breaking Changes:](#breaking_changes_1.72.0)</a>
+
+- [ai-chat] the `'*'` magic key inside `ai-features.chat.toolConfirmation` is no longer honored; migrate to the new `ai-features.chat.defaultToolConfirmation` preference [#17452](https://github.com/eclipse-theia/theia/pull/17452)
+- [ai-chat] removed `FileValidationState.INVALID_SECONDARY` enum member from `ContextFileValidationService`; all workspace roots are now treated equally so the "secondary root" concept no longer exists [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-core] `DefaultSkillService.getWorkspaceSkillsDirectoryPath()` has been renamed to `getWorkspaceSkillsDirectoryPaths()` and now returns `string[]` instead of `string | undefined` to scan all workspace roots [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-ide] `WorkspaceFunctionScope.getWorkspaceRoot()` has been removed; use `getRootMapping()`, `getContainingRoot(uri)`, or `resolveRelativePath(path)` instead [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-ide] `WorkspaceFunctionScope.resolveRelativePath()` is now synchronous (returns `URI` instead of `Promise<URI>`) and expects `<rootName>/<relativePath>` format in multi-root workspaces [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-ide] `WorkspaceFunctionScope.isInPrimaryWorkspace()` has been removed; use `isInWorkspace()` instead, which now checks all roots [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-ide] `optimizeSearchResults()` second parameter changed from `URI` to `WorkspacePathResolver` interface [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-ide] `ContextFileValidationServiceImpl.findInSecondaryWorkspaceRoots()` protected method has been removed [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-terminal] `ShellExecutionRequest.workspaceRoot` property has been removed; CWD is now resolved to an absolute path on the frontend before being sent to the backend [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [ai-terminal] `ShellExecutionServerImpl.resolveCwd()` protected method has been removed; CWD resolution now happens in `ShellExecutionTool` on the frontend [#17262](https://github.com/eclipse-theia/theia/pull/17262)
+- [native-webpack-plugin] The `@theia/native-webpack-plugin` package has been renamed to `@theia/bundle-plugin` [#14414](https://github.com/eclipse-theia/theia/pull/14414).
+- [core] `BackendApplicationContribution.onStop()` is now dispatched from `gracefulShutdown()` before the root Inversify container is unbound, instead of from `process.on('exit')`. Hooks are dispatched in parallel and may now return `Promise<void>` to participate in the (timeout-bounded) asynchronous shutdown; existing synchronous implementations remain valid. Contributions that somehow relied on a particular synchronous cross-contribution ordering will observe different behaviour (the new parallel contract matches `initialize`/`configure`). The synchronous `process.on('exit')` fallback still runs `onStop` for code paths that bypass `gracefulShutdown` and continues to discard any returned promise. [#17477](https://github.com/eclipse-theia/theia/pull/17477)
+- [dev-container] `RemoteContainerConnectionProvider` interface changes: `attachToContainer` now takes an `AttachContainerOptions` object instead of a plain `containerId` string; new methods added: `getWorkspaceCandidates()`, `scanForDevContainerConfig()`, `getAttachContainerArgs()` [#17515](https://github.com/eclipse-theia/theia/pull/17515)
+- [remote] `RemoteConnection.copy()` parameter type narrowed from `string | Buffer | NodeJS.ReadableStream` to `string` — no implementation or call site supported the broader type [#17515](https://github.com/eclipse-theia/theia/pull/17515)
+
+## 1.71.0 - 4/30/2026
+
+- [ai] replaced the per-model thinking-mode toggle with a provider-agnostic reasoning selector and `ReasoningSettings` abstraction; the chosen level can be persisted per agent via the chat capabilities save action [#17363](https://github.com/eclipse-theia/theia/pull/17363)
+- [ai-anthropic] added display: 'summarized' to adaptive thinking block [#17429](https://github.com/eclipse-theia/theia/pull/17429)
+- [ai-chat] added taskContextId parameter to delegateToAgent tool [#17244](https://github.com/eclipse-theia/theia/pull/17244)
+- [ai-chat] dropped incomplete thinking blocks from llm history [#17395](https://github.com/eclipse-theia/theia/pull/17395)
+- [ai-chat] fixed agent label casing in delegation renderer [#17234](https://github.com/eclipse-theia/theia/pull/17234)
+- [ai-chat-ui] added token usage indicator to chat view [#17028](https://github.com/eclipse-theia/theia/pull/17028)
+- [ai-chat-ui] fixed inverted expand/collapse in capabilities tree during search [#17248](https://github.com/eclipse-theia/theia/pull/17248)
+- [ai-chat-ui] fixed issue with preserving user-selected mode during agent delegation [#17307](https://github.com/eclipse-theia/theia/pull/17307)
+- [ai-chat-ui] integrated tool confirmation system into DelegationToolRenderer [#17293](https://github.com/eclipse-theia/theia/pull/17293)
+- [ai-chat-ui] show tool confirmation in collapsed delegation summary [#16926](https://github.com/eclipse-theia/theia/pull/16926)
+- [ai-chat-ui] used partial JSON extraction to prevent tool call label flicker [#17306](https://github.com/eclipse-theia/theia/pull/17306)
+- [ai-chat-ui] warned when chat session token usage crosses a threshold [#17387](https://github.com/eclipse-theia/theia/pull/17387)
+- [ai-core] prompt templates do not get modified only by opening them [#17277](https://github.com/eclipse-theia/theia/pull/17277)
+- [ai-core] provided ready promise for SkillService [#17317](https://github.com/eclipse-theia/theia/pull/17317)
+- [ai-core] updated default AI model versions for Anthropic and OpenAI [#17409](https://github.com/eclipse-theia/theia/pull/17409)
+- [ai-core] white label theia and theia ide [#17265](https://github.com/eclipse-theia/theia/pull/17265)
+- [ai-core, ai-chat-ui, ai-chat, ai-claude-code, ai-code-completion, ai-editor, ai-ide] hooked workspace trust into AI features [#17364](https://github.com/eclipse-theia/theia/pull/17364) - contributed on behalf of STMicroelectronics
+- [ai-ide] added PR Review Agent with UserInteractionTool [#17298](https://github.com/eclipse-theia/theia/pull/17298)
+- [ai-ide] fixed chat session canceling completed tasks [#17297](https://github.com/eclipse-theia/theia/pull/17297)
+- [ai-ide] improved agent mode confirmation UX and sync mode selector [#17271](https://github.com/eclipse-theia/theia/pull/17271)
+- [ai-ide] improved code prompt and tool descriptions [#17197](https://github.com/eclipse-theia/theia/pull/17197)
+- [ai-ide] improved todoWrite tool description [#17351](https://github.com/eclipse-theia/theia/pull/17351)
+- [ai-ide] provided proper icons for agents and fixed icons in ai config [#17336](https://github.com/eclipse-theia/theia/pull/17336)
+- [ai-ide] readded junior contributions after release [#17259](https://github.com/eclipse-theia/theia/pull/17259)
+- [ai-ide] removed junior contributions [#17418](https://github.com/eclipse-theia/theia/pull/17418)
+- [ai-terminal] added description field to shell execution tool [#17350](https://github.com/eclipse-theia/theia/pull/17350)
+- [ci] used a single rolling `next` git tag for npm next publishes [#17355](https://github.com/eclipse-theia/theia/pull/17355) - Contributed on behalf of STMicroelectronics
+- [collaboration] fixed resolving of auth endpoint paths for server urls with path [#16751](https://github.com/eclipse-theia/theia/pull/16751)
+- [core] added .tmp.cfg to top-level gitignore [#17377](https://github.com/eclipse-theia/theia/pull/17377)
+- [core] added `errorHandling` option to `Emitter` to control how listener exceptions are handled: `'log'` (default), `'propagate'` (collect and re-throw), or a custom callback [#17332](https://github.com/eclipse-theia/theia/pull/17332)
+- [core] API bump and nls update to 1.116.0 [#17367](https://github.com/eclipse-theia/theia/pull/17367) - Contributed on behalf of STMicroelectronics
+- [core] belated breaking changes for #17360 [#17410](https://github.com/eclipse-theia/theia/pull/17410)
+- [core] fixed accessibility issues in the AI chat view [#17260](https://github.com/eclipse-theia/theia/pull/17260)
+- [core] fixed copy in chat view not working without selection in Electron [#17300](https://github.com/eclipse-theia/theia/pull/17300) - contributed on behalf of STMicroelectronics
+- [core] fixed editor context menu filtering and Monaco widget styling [#17404](https://github.com/eclipse-theia/theia/pull/17404) - contributed on behalf of STMicroelectronics
+- [core] improved electron window close behavior on windows [#17296](https://github.com/eclipse-theia/theia/pull/17296) - contributed on behalf of STMicroelectronics
+- [core] improved start-up performance logging [#17368](https://github.com/eclipse-theia/theia/pull/17368) - contributed on behalf of STMicroelectronics
+- [core] limited imports of code in the preload section [#17281](https://github.com/eclipse-theia/theia/pull/17281)
+- [core] made socketWriteBuffer and reconnectableSocketChannel overridable via DI [#17249](https://github.com/eclipse-theia/theia/pull/17249)
+- [core] npm upgrade [#17282](https://github.com/eclipse-theia/theia/pull/17282) - contributed on behalf of STMicroelectronics
+- [core] onSaveChange: saved on changes of both tab and window focus [#17360](https://github.com/eclipse-theia/theia/pull/17360)
+- [core] removed stale beta labels from translation files [#17314](https://github.com/eclipse-theia/theia/pull/17314)
+- [core] showed empty base for both added conflicts in merge editor [#17274](https://github.com/eclipse-theia/theia/pull/17274)
+- [core] showed Linux env variable hint in API key preferences [#17337](https://github.com/eclipse-theia/theia/pull/17337)
+- [core] translation update for version 1.71.0 [#17433](https://github.com/eclipse-theia/theia/pull/17433)
+- [core] unbound all services in the backend in connection-scoped child containers on close. This allows clean-up methods annotated with `@preDestroy()` to run, releasing resources. Downstream applications should be aware that service instances deliberately shared between connection-scoped containers, and service instances obtained from the root container that are explicitly bound again in the connection-scoped module, will cause such shared services to be destroyed while still in use in other containers. Both of these scenarios are already Inversify anti-patterns, so are not expected to arise in practice. [#17384](https://github.com/eclipse-theia/theia/pull/17384)
+- [debug] listened to all breakpoint changes [#17291](https://github.com/eclipse-theia/theia/pull/17291)
+- [dev-container] improved dev container features [#17348](https://github.com/eclipse-theia/theia/pull/17348)
+- [dev-packages] merged the changes of the release branch [#17232](https://github.com/eclipse-theia/theia/pull/17232)
+- [doc] added human-in-the-loop PR policy [#17283](https://github.com/eclipse-theia/theia/pull/17283)
+- [editor] replaced the per-URI editor counter system in `EditorManager` with random counters [#17275](https://github.com/eclipse-theia/theia/pull/17275)
+- [electron] fixed skipped smoke test [#17335](https://github.com/eclipse-theia/theia/pull/17335)
+- [electron] upgraded electron from 39.7.0 to 39.8.7 [#17329](https://github.com/eclipse-theia/theia/pull/17329) - contributed on behalf of STMicroelectronics
+- [filesystem] file events avoid creating overlapping watchers (solution 2) [#17017](https://github.com/eclipse-theia/theia/pull/17017)
+- [github] removed stale CODEOWNERS file [#17359](https://github.com/eclipse-theia/theia/pull/17359)
+- [monaco] used withServices to detect early Monaco initialization [#17361](https://github.com/eclipse-theia/theia/pull/17361)
+- [navigator] improved navigator copy/paste handling [#17394](https://github.com/eclipse-theia/theia/pull/17394)
+- [notebook] fixed space key scrolling instead of typing in cell editors [#17284](https://github.com/eclipse-theia/theia/pull/17284)
+- [output] added ANSI escape code support to the output view [#17285](https://github.com/eclipse-theia/theia/pull/17285) - Contributed on behalf of STMicroelectronics
+- [playwright] fixed the menu shortcut assertion for macos [#17371](https://github.com/eclipse-theia/theia/pull/17371) - Contributed on behalf of STMicroelectronics
+- [plugin] disabled listener leak for ext host file watchers [#17240](https://github.com/eclipse-theia/theia/pull/17240)
+- [plugin] removed private modifier from themeicon declaration & implementation [#17325](https://github.com/eclipse-theia/theia/pull/17325)
+- [plugin-ext] ensured terminal API object identity and respected grouping mode for plugin-created terminals [#17340](https://github.com/eclipse-theia/theia/pull/17340)
+- [plugin-ext] supported watching files outside the workspace with `createFileSystemWatcher` [#17239](https://github.com/eclipse-theia/theia/pull/17239)
+- [plugin, scm] fixed repository context menus and worktree grouping [#17252](https://github.com/eclipse-theia/theia/pull/17252)
+- [remote] supported macOS arm64 and rolling `next` native dependencies [#17347](https://github.com/eclipse-theia/theia/pull/17347) - Contributed on behalf of STMicroelectronics
+- [request] used standard fetch API when using node >=18 [#17269](https://github.com/eclipse-theia/theia/pull/17269)
+- [scm] added SCM history graph with VS Code-compatible plugin API [#17263](https://github.com/eclipse-theia/theia/pull/17263)
+- [scm] enforced some options for child editors of the merge editor [#17303](https://github.com/eclipse-theia/theia/pull/17303)
+- [scm] ensured the dirty-diff widget always shows the heading [#17421](https://github.com/eclipse-theia/theia/pull/17421)
+- [scm] fixed detection of external worktree removal and related stale-state gaps [#17389](https://github.com/eclipse-theia/theia/pull/17389)
+- [terminal] copy via context menu does not work was fixed [#17290](https://github.com/eclipse-theia/theia/pull/17290) - Contributed on behalf of STMicroelectronics
+- [terminal-manager] terminal-manager: fix view not restored on startup [#17403](https://github.com/eclipse-theia/theia/pull/17403)
+- [test] fixed test extensions and improved test output UX [#17341](https://github.com/eclipse-theia/theia/pull/17341)
+- [toolbar] updated codicons set and script to updated mapping format [#17366](https://github.com/eclipse-theia/theia/pull/17366)
+- [workspace] fixed spurious restart dialog from preference change handler [#17354](https://github.com/eclipse-theia/theia/pull/17354)
+
+<a name="breaking_changes_1.71.0">[Breaking Changes:](#breaking_changes_1.71.0)</a>
+
+- [ai] removed `ThinkingModeSettings` and the `thinkingMode` field from `UserRequest` / `CommonChatSessionSettings` in favor of `ReasoningSettings { level }` and the `reasoning` field. Provider model descriptions now expose `reasoningSupport` / `reasoningApi`. Adopters consuming `@theia/ai-core` or `@theia/ai-chat` should migrate to the new request shape [#17363](https://github.com/eclipse-theia/theia/pull/17363)
+- [core] changed the visibility of `ChannelMultiplexer.pendingOpen` from `protected` to `private` [#17332](https://github.com/eclipse-theia/theia/pull/17332)
+- [core] `Uint8ArrayWriteBuffer`'s `onCommit` emitter now propagates exceptions from listeners instead of silently catching them. Code that relied on exceptions being swallowed should add its own error handling [#17332](https://github.com/eclipse-theia/theia/pull/17332)
+- [editor] replaced the per-URI editor counter system in `EditorManager` with random counters [#17275](https://github.com/eclipse-theia/theia/pull/17275):
+  - Removed protected field `editorCounters: Map<string, number>`
+  - Removed protected method `checkCounterForWidget(widget)`
+  - Removed protected method `removeFromCounter(widget)`
+  - Removed protected method `createCounterForUri(uri)` (replaced by `nextCounter()`)
+  - Removed protected method `getOrCreateCounterForUri(uri)`
+- [plugin-ext] changed the timing of plugin contribution loading: `beforeLoadContributions` now waits for `attached_shell` instead of `initialized_layout`. Overrides of `beforeLoadContributions` or `loadContributions` that assume the full layout is already initialized may need to adjust their logic [#17278](https://github.com/eclipse-theia/theia/pull/17278)
+- [core] disabled Lumino's overflow menu feature in the main menu bar by passing `overflowMenuOptions: { isVisible: false }` to the `MenuBarWidget` constructor. The feature was never functional in Theia and could cause a `RangeError` when toggling menu bar visibility. Adopters who need overflow menu support can override `BrowserMainMenuFactory.createMenuBar` to construct the `DynamicMenuBarWidget` with different options [#17362](https://github.com/eclipse-theia/theia/pull/17362)
+- [core] removed protected methods `addBlurListener(widget, saveable)` and `windowHasFocus(document)` from `SaveableService`. Window-level focus tracking is now handled by the new `WindowFocusService` [#17360](https://github.com/eclipse-theia/theia/pull/17360)
+
+## 1.70.0 - 3/26/2026
+
+- [ai] added proxy support to AI providers [#17085](https://github.com/eclipse-theia/theia/pull/17085)
+- [ai-chat] fixed forward change events for restored chat request models [#17171](https://github.com/eclipse-theia/theia/pull/17171)
+- [ai-chat] fixed undo/redo history preservation when applying AI suggestions [#17044](https://github.com/eclipse-theia/theia/pull/17044)
+- [ai-chat] multiple chat fixes [#17081](https://github.com/eclipse-theia/theia/pull/17081)
+- [ai-chat-ui] enhanced the UI and UX of the ClaudeCode AskUserQuestion tool [#17003](https://github.com/eclipse-theia/theia/pull/17003)
+- [ai-chat-ui] prevent Chat UI crash when tool call returns a primitive value [#17203](https://github.com/eclipse-theia/theia/pull/17203)
+- [ai-chat-ui] sorted capabilities items by name [#17092](https://github.com/eclipse-theia/theia/pull/17092)
+- [ai-chat-ui, ai-core, terminal, terminal-manager] added chat & terminal to default workbench & adapted custom agents default model [#17177](https://github.com/eclipse-theia/theia/pull/17177)
+- [ai-copilot] added model auto-discovery and migrated to OAuth App [#17198](https://github.com/eclipse-theia/theia/pull/17198)
+- [ai-core] improved the skill slash commands [#17182](https://github.com/eclipse-theia/theia/pull/17182)
+- [ai-core] persisted capability settings to preferences [#17109](https://github.com/eclipse-theia/theia/pull/17109)
+- [ai-core] updated default models for 1.70 [#17180](https://github.com/eclipse-theia/theia/pull/17180)
+- [ai-google] fixed token usage showing incorrect values for gemini models [#17173](https://github.com/eclipse-theia/theia/pull/17173)
+- [ai-ide] added first-use confirmation for agent mode and made it the default [#17209](https://github.com/eclipse-theia/theia/pull/17209)
+- [ai-ide] added size limit to getFileContent [#17130](https://github.com/eclipse-theia/theia/pull/17130)
+- [ai-ide] Alphabetically sorted the allowlist and denylist in the ai configuration tools view [#17095](https://github.com/eclipse-theia/theia/pull/17095)
+- [ai-ide] fixed delegation for capabilites [#17159](https://github.com/eclipse-theia/theia/pull/17159)
+- [ai-ide] improved task context prompt for plan execution [#17206](https://github.com/eclipse-theia/theia/pull/17206)
+- [ai-ide] provided multiple agents to allow for full software engineering flow [#17125](https://github.com/eclipse-theia/theia/pull/17125)
+- [ai-ide] removed beta labels from AI features [#17210](https://github.com/eclipse-theia/theia/pull/17210)
+- [ai-ide] removed junior contributions for release [#17222](https://github.com/eclipse-theia/theia/pull/17222)
+- [claude] updated CLAUDE.md file [#17093](https://github.com/eclipse-theia/theia/pull/17093)
+- [core] added precheck optimization to LoggerSanitizer rules [#17139](https://github.com/eclipse-theia/theia/pull/17139) - contributed on behalf of STMicroelectronics
+- [core] added window zoom status bar item and fixed secondary window zoom [#17164](https://github.com/eclipse-theia/theia/pull/17164)
+- [core] allowed clicking into hover tooltips to select and copy content [#17161](https://github.com/eclipse-theia/theia/pull/17161)
+- [core] fixed dependency ranges and updated @types/node [#17151](https://github.com/eclipse-theia/theia/pull/17151) - contributed on behalf of STMicroelectronics
+- [core] fixed dropdown issue [#17152](https://github.com/eclipse-theia/theia/pull/17152)
+- [core] fixed preference imports that refer to 'common' [#17121](https://github.com/eclipse-theia/theia/pull/17121)
+- [core] fixed refresh of tab-bar toolbar items on context key changes [#17106](https://github.com/eclipse-theia/theia/pull/17106)
+- [core] fixed title bar shift when opening *.md in preview [#17138](https://github.com/eclipse-theia/theia/pull/17138)
+- [core] hoisted @lumino/widgets and @lumino/dragdrop to root node_modules [#17116](https://github.com/eclipse-theia/theia/pull/17116)
+- [core] implemented files.autoSaveWhenNoErrors [#17089](https://github.com/eclipse-theia/theia/pull/17089)
+- [core] merged changes from release branch [#17074](https://github.com/eclipse-theia/theia/pull/17074)
+- [core] npm upgrade [#16920](https://github.com/eclipse-theia/theia/pull/16920)
+- [core] prioritized substring matches over characterwise fuzzy matches [#17136](https://github.com/eclipse-theia/theia/pull/17136)
+- [core] supported image paste and fixed clipboard in input fields [#17189](https://github.com/eclipse-theia/theia/pull/17189)
+- [core] translation update for version 1.70.0 [#17230](https://github.com/eclipse-theia/theia/pull/17230)
+- [core] updated built-in extension versions [#17221](https://github.com/eclipse-theia/theia/pull/17221)
+- [core] used macOS symbols for menu shortcut labels in browser [#17084](https://github.com/eclipse-theia/theia/pull/17084)
+- [debug] refactored breakpoint identity model so `BreakpointManager` is the sole owner of `DebugBreakpoint` instances, using a VSCode-style `sessionData` map for multi-session support [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [dev-container] supported for devcontainer workspacemount & workspacefolder [#15276](https://github.com/eclipse-theia/theia/pull/15276)
+- [filesystem] fixed file dialog path input on Windows [#17134](https://github.com/eclipse-theia/theia/pull/17134) - contributed on behalf of STMicroelectronics
+- [filesystem] fixed filesystem issue by normalizing Windows paths for OPFS compatibility [#17113](https://github.com/eclipse-theia/theia/pull/17113)
+- [git] removed `@theia/git` extension code entirely (deprecated since v1.58.0) [#17148](https://github.com/eclipse-theia/theia/pull/17148)
+- [github] improved usage of copilot features and introduced on-demand review agent [#17183](https://github.com/eclipse-theia/theia/pull/17183)
+- [github] used copilot instructions instead of custom agent [#17192](https://github.com/eclipse-theia/theia/pull/17192)
+- [github-actions] updated GitHub Actions to Node.js 24 compatible versions [#17147](https://github.com/eclipse-theia/theia/pull/17147) - contributed on behalf of STMicroelectronics
+- [license-check] worked around broken dash-licenses download URL temporarily [#17169](https://github.com/eclipse-theia/theia/pull/17169)
+- [monaco] restricted clipboard/selectAll Monaco handlers to editor text focus [#17204](https://github.com/eclipse-theia/theia/pull/17204)
+- [monaco] updated @theia/monaco-editor-core to 1.108.201 [#17140](https://github.com/eclipse-theia/theia/pull/17140) - Contributed on behalf of STMicroelectronics
+- [monaco, scm] fixed git actions and scm tree selection in diff editors [#17158](https://github.com/eclipse-theia/theia/pull/17158) - contributed on behalf of STMicroelectronics
+- [output] fixed 13588 output wordwrap [#17218](https://github.com/eclipse-theia/theia/pull/17218)
+- [plugin] enforced workspace trust in extension/plugin system [#17098](https://github.com/eclipse-theia/theia/pull/17098)
+- [plugin] implemented textEditorDiffInformation proposed API [#17175](https://github.com/eclipse-theia/theia/pull/17175) - Contributed on behalf of STMicroelectronics
+- [plugin-ext] handled multiple args to webview console [#17120](https://github.com/eclipse-theia/theia/pull/17120)
+- [plugin-ext] only unset editor if we are swapping models and not on hide [#17065](https://github.com/eclipse-theia/theia/pull/17065)
+- [plugin-ext-vscode] allowed reinstalling VSIX extension after uninstall [#17133](https://github.com/eclipse-theia/theia/pull/17133)
+- [plugin-ext-vscode] fixed: surface duplicate vsix installation error to user notification [#17129](https://github.com/eclipse-theia/theia/pull/17129)
+- [plugin-ext-vscode] prevented duplicate vsix installations by using package.json identifier [#16963](https://github.com/eclipse-theia/theia/pull/16963)
+- [process] updated node-pty to `1.2.0-beta.12` [#17207](https://github.com/eclipse-theia/theia/pull/17207)
+- [remote] opened local workspaces, files and folders in remote [#14607](https://github.com/eclipse-theia/theia/pull/14607)
+- [scm] added repositories widget for multi-root scm support [#17195](https://github.com/eclipse-theia/theia/pull/17195)
+- [scm] added viewsWelcome support for SCM view [#17086](https://github.com/eclipse-theia/theia/pull/17086)
+- [scripts] updated compile-references.js package as a reserved keyword [#16053](https://github.com/eclipse-theia/theia/pull/16053)
+- [terminal] added terminal history via OSC sequence shell injection [#16732](https://github.com/eclipse-theia/theia/pull/16732) - contributed under the supervision of @JonasHelming as part of the TUM Bachelor Thesis project "Enhancing Terminal Usability in Modern IDEs through AI-Assisted Interaction"
+- [terminal] cleaned terminal tab titles and preserved user renames [#17167](https://github.com/eclipse-theia/theia/pull/17167)
+- [terminal-manager] improved handling of tasks in terminal-manager [#17193](https://github.com/eclipse-theia/theia/pull/17193)
+- [terminal-manager] routed task terminals to dedicated tasks page in tree mode [#17105](https://github.com/eclipse-theia/theia/pull/17105)
+- [vscode] api evolution (public) and nls update to 1.110.1 [#17170](https://github.com/eclipse-theia/theia/pull/17170) - contributed on behalf of STMicroelectronics
+- [workflows] fixed pinned octokit request-action commit in translation workflow [#17229](https://github.com/eclipse-theia/theia/pull/17229)
+- [workspace] introduced `WorkspaceSearchFilterService` to centralize search exclusion globs [#16775](https://github.com/eclipse-theia/theia/pull/16775)
+- [workspace] set workspace root as most recently used on unload [#17162](https://github.com/eclipse-theia/theia/pull/17162)
+
+<a name="breaking_changes_1.70.0">[Breaking Changes:](#breaking_changes_1.70.0)</a>
+
+- [core] ended support for Node.js 20 [#17079](https://github.com/eclipse-theia/theia/pull/17079) - Contributed on behalf of STMicroelectronics
+- [core] extension host debugging in Electron [#15686](https://github.com/eclipse-theia/theia/pull/15686)
+- [debug] `BreakpointManager` no longer extends `MarkerManager`. Calls to `findMarkers()`, `setMarkers()`, `getMarkersByUri()`, `cleanAllMarkers()` must use the new direct methods (`getBreakpoints()`, `setBreakpoints()`, `getUris()`, `removeBreakpoints()`) [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `DebugSessionManager` breakpoint proxy methods removed. Callers must use `BreakpointManager` directly [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `DebugSession` no longer maintains breakpoint state (`_breakpoints`, `getSourceBreakpoints()`, `getFunctionBreakpoints()`, etc.). All breakpoint state lives in `BreakpointManager` [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `DebugBreakpoint.update()` signature changed from `update(data: DebugBreakpointData)` to `update(sessionId, data?)`. `DebugBreakpointData` type removed [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `BreakpointMarker`, `BREAKPOINT_KIND`, and the `Marker` import removed from `breakpoint-marker.ts` [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `getBreakpoints()` and `getFunctionBreakpoints()` now return `readonly` arrays [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [debug] `BreakpointsChangeEvent<T>` generic constraint changed from `T extends BaseBreakpoint` to `T extends object` [#17083](https://github.com/eclipse-theia/theia/pull/17083)
+- [plugin-ext] raised compatibility to webview content [#17117](https://github.com/eclipse-theia/theia/pull/17117)
+- [workspace] implemented user configurable search exclusion patterns preference [#17011](https://github.com/eclipse-theia/theia/pull/17011)
+- [workspace, search-in-workspace, file-search] refactored some protected fields that can break subclasses as part of [#16775](https://github.com/eclipse-theia/theia/pull/16775):
+  - `SearchInWorkspaceResultTreeWidget`: removed `filesystemPreferences` property (`FileSystemPreferences`), replaced by `searchFilterService` (`WorkspaceSearchFilterService`). The `getExcludeGlobs` method now accepts an additional `useExcludeSettings` parameter.
+  - `SearchInWorkspaceWidget`: renamed `includeIgnoredState` to `useExcludeSettingsState` with inverted semantics (now `enabled: true` means exclusions are applied). Removed `FileSystemPreferences` injection, replaced by `searchFilterService` (`WorkspaceSearchFilterService`).
+  - `QuickFileSelectService`: removed `fsPreferences` property (`FileSystemPreferences`), replaced by `searchFilterService` (`WorkspaceSearchFilterService`). Exclusion patterns are now provided via a new `getExcludePatterns` method.
+
+## 1.69.0 - 2/26/2026
+
+- [ai] declared agent-specific variable in claudeCode agent and improved agent specific variable status UX [#16967](https://github.com/eclipse-theia/theia/pull/16967)
+- [ai-anthropic] added support for custom anthropic models [#16673](https://github.com/eclipse-theia/theia/pull/16673)
+- [ai-anthropic] updated max tokens for opus 4.6 [#17051](https://github.com/eclipse-theia/theia/pull/17051)
+- [ai-anthropic, ai-core, ai-google, ai-openai] updated models [#17040](https://github.com/eclipse-theia/theia/pull/17040)
+- [ai-chat] added mode selector to ask AI input without session overhead or code duplication [#16914](https://github.com/eclipse-theia/theia/pull/16914) - contributed on behalf of EclipseSource
+- [ai-chat] added showInChat property to control agent visibility in chat [#16925](https://github.com/eclipse-theia/theia/pull/16925)
+- [ai-chat] do not open editor on apply change [#16986](https://github.com/eclipse-theia/theia/pull/16986)
+- [ai-chat] fixed cannot configure tool confirmation mode if default is configured in package.json preferences [#17068](https://github.com/eclipse-theia/theia/pull/17068) - Contributed on behalf of Lonti.com Pty Ltd.
+- [ai-chat] fixed: clear image context from chat input after sending [#16863](https://github.com/eclipse-theia/theia/pull/16863)
+- [ai-chat] improved usability of image file picker [#17018](https://github.com/eclipse-theia/theia/pull/17018)
+- [ai-chat] small ui improvements [#16952](https://github.com/eclipse-theia/theia/pull/16952)
+- [ai-chat-ui] added back/forward navigation between chats in the AI Chat View [#16894](https://github.com/eclipse-theia/theia/pull/16894)
+- [ai-chat-ui] added generic capabilities selection UI for chat requests [#17041](https://github.com/eclipse-theia/theia/pull/17041)
+- [ai-chat-ui] displayed images in chat request tree nodes [#17024](https://github.com/eclipse-theia/theia/pull/17024)
+- [ai-chat-ui] improved image variable semantics and behavior [#16902](https://github.com/eclipse-theia/theia/pull/16902) - contributed on behalf of STMicroelectronics
+- [ai-chat-ui] improved tool call hover behavior and argument rendering [#16990](https://github.com/eclipse-theia/theia/pull/16990)
+- [ai-chat-ui] improved tool call parameters rendering [#16844](https://github.com/eclipse-theia/theia/pull/16844)
+- [ai-chat-ui] used bindRootContributionProvider for GenericCapabilitiesContribution [#17070](https://github.com/eclipse-theia/theia/pull/17070)
+- [ai-claude-code] implemented session-based tool approval for claude code [#16961](https://github.com/eclipse-theia/theia/pull/16961)
+- [ai-claude-code] supported for the AskUserQuestion functionality [#16981](https://github.com/eclipse-theia/theia/pull/16981)
+- [ai-copilot] ux improvements for GitHub copilot integration [#17059](https://github.com/eclipse-theia/theia/pull/17059)
+- [ai-core] added ./prompts/skills default to preference description [#17008](https://github.com/eclipse-theia/theia/pull/17008)
+- [ai-core] added capability variable for conditional prompt fragments [#16985](https://github.com/eclipse-theia/theia/pull/16985)
+- [ai-core] improved AI agent completion notifications [#17029](https://github.com/eclipse-theia/theia/pull/17029) - contributed on behalf of STMicroelectronics
+- [ai-core] improved how to enable thinking mode [#17023](https://github.com/eclipse-theia/theia/pull/17023)
+- [ai-core] made opus 4.6 default in model aliases [#17066](https://github.com/eclipse-theia/theia/pull/17066)
+- [ai-core] passed toolCallId across RPC and normalized empty tool arguments [#16908](https://github.com/eclipse-theia/theia/pull/16908)
+- [ai-core] sorted the list by agent name and removed disabled agents [#16997](https://github.com/eclipse-theia/theia/pull/16997)
+- [ai-core] supported name and description for prompt fragments via frontmatter [#17048](https://github.com/eclipse-theia/theia/pull/17048)
+- [ai-core] watched parent directory for skills folder creation [#16927](https://github.com/eclipse-theia/theia/pull/16927)
+- [ai-history] showed prompt variant ID and edit state in history [#16876](https://github.com/eclipse-theia/theia/pull/16876)
+- [ai-ide] added cards for recent chat sessions to the Welcome screen [#16894](https://github.com/eclipse-theia/theia/pull/16894)
+- [ai-ide] added MCP server CRUD dialogs and slash commands to skills widget [#16991](https://github.com/eclipse-theia/theia/pull/16991)
+- [ai-ide] allowed Theia Coder Agent Mode to launch Apps [#17012](https://github.com/eclipse-theia/theia/pull/17012)
+- [ai-ide] consolidated coder prompts [#17004](https://github.com/eclipse-theia/theia/pull/17004)
+- [ai-ide] enhanced and refined capabilities [#17049](https://github.com/eclipse-theia/theia/pull/17049)
+- [ai-ide] fixed fileDiagnosticProvider to not open an editor [#17014](https://github.com/eclipse-theia/theia/pull/17014)
+- [ai-ide] fixed small improvements in AI agent config view [#16974](https://github.com/eclipse-theia/theia/pull/16974)
+- [ai-ide] fixed unread badge clearing all sessions when any chat is opened [#17045](https://github.com/eclipse-theia/theia/pull/17045)
+- [ai-ide] improved AI Chat welcome screen styling and UX [#17039](https://github.com/eclipse-theia/theia/pull/17039)
+- [ai-ide] made chrome dev App Tester default [#17042](https://github.com/eclipse-theia/theia/pull/17042)
+- [ai-ide] made new plan mode default [#17005](https://github.com/eclipse-theia/theia/pull/17005)
+- [ai-ide] Removed confusing escaping comment from function [#17006](https://github.com/eclipse-theia/theia/pull/17006)
+- [ai-ide] removed usage statistics from devtools mcp [#16943](https://github.com/eclipse-theia/theia/pull/16943)
+- [ai-ide] sorted agents alphabetically [#16979](https://github.com/eclipse-theia/theia/pull/16979)
+- [ai-ide] sorted alphabetically the MCP servers, variables, tools, and prompts lists [#16983](https://github.com/eclipse-theia/theia/pull/16983)
+- [ai-mcp] added roots support for mcp servers [#16911](https://github.com/eclipse-theia/theia/pull/16911)
+- [ai-ollama] yielded toolCallResponsePart before calling the tool handler [#16976](https://github.com/eclipse-theia/theia/pull/16976)
+- [ai-terminal] added shell command permission UI for AI terminal tool confirmation [#17054](https://github.com/eclipse-theia/theia/pull/17054)
+- [ai-terminal] added shell command whitelist for auto-approval [#16931](https://github.com/eclipse-theia/theia/pull/16931)
+- [ai-terminal] made shell command parser quote-aware [#17022](https://github.com/eclipse-theia/theia/pull/17022)
+- [api-samples] improved clarity of sample contributions [#16937](https://github.com/eclipse-theia/theia/pull/16937)
+- [ci] published next version on weekdays instead of only Mondays [#16989](https://github.com/eclipse-theia/theia/pull/16989)
+- [core] added a simple `Card` React component [#16894](https://github.com/eclipse-theia/theia/pull/16894)
+- [core] added locale and no-translate attributes to html element on startup [#16966](https://github.com/eclipse-theia/theia/pull/16966)
+- [core] changed 'no reply handler' from throw to console.warn [#16850](https://github.com/eclipse-theia/theia/pull/16850) - contributed on behalf of [es6kr](https://github.com/es6kr)
+- [core] fixed issue of preserving multiple consecutive spaces in theia ui elements [#16935](https://github.com/eclipse-theia/theia/pull/16935)
+- [core] fixed validation error messages in vscode.window.showInputBox and vscode.window.createInputBox [#17001](https://github.com/eclipse-theia/theia/pull/17001)
+- [core] fixed whitespace collapsing in explorer file/folder names [#16932](https://github.com/eclipse-theia/theia/pull/16932)
+- [core] improved containerBasedContributionProvider memory cleanup [#17021](https://github.com/eclipse-theia/theia/pull/17021)
+- [core] only set `window.titleBarStyle` preference if different from active value [#16425](https://github.com/eclipse-theia/theia/pull/16425)
+- [core] updated the dragdrop and widgets packages to the latest [#16970](https://github.com/eclipse-theia/theia/pull/16970)
+- [debug] prevented task execution and debug session creation without workspace trust [#16917](https://github.com/eclipse-theia/theia/pull/16917)
+- [debug] updated debug frame decoration logic [#16995](https://github.com/eclipse-theia/theia/pull/16995)
+- [dev-packages] merged the changes from the release branch to master [#16910](https://github.com/eclipse-theia/theia/pull/16910)
+- [editor] added formatter status bar with smart configuration management [#16829](https://github.com/eclipse-theia/theia/pull/16829)
+- [localization-manager] supported string concatenation and template literals in nls extraction and improved translation quality [#17035](https://github.com/eclipse-theia/theia/pull/17035)
+- [monaco] Called `handleVisibilityChanged` for embedded diff editor [#17009](https://github.com/eclipse-theia/theia/pull/17009)
+- [monaco] fixed search-in-workspace replace all failure for unopened files [#16945](https://github.com/eclipse-theia/theia/pull/16945)
+- [monaco] set model for embedded diff editors immediately [#16940](https://github.com/eclipse-theia/theia/pull/16940)
+- [plugin] fixed hostedPluginReader loads browser plugins relying on implicit .js resolution [#16886](https://github.com/eclipse-theia/theia/pull/16886)
+- [plugin-ext] fixed authentication session event chain [#16915](https://github.com/eclipse-theia/theia/pull/16915)
+- [plugin-ext] supported custom editors in the recently opened files list in files search quick pick [#16999](https://github.com/eclipse-theia/theia/pull/16999)
+- [preferences] scroll to focused item when search cleared [#16992](https://github.com/eclipse-theia/theia/pull/16992)
+- [prompts] mentioned npm and tasks in project info [#16973](https://github.com/eclipse-theia/theia/pull/16973)
+- [scm] improved merge conflict revealing [#16950](https://github.com/eclipse-theia/theia/pull/16950)
+- [scm] improved scroll state preservation [#16960](https://github.com/eclipse-theia/theia/pull/16960)
+- [scm] improved scroll sync implementation in merge editor [#16947](https://github.com/eclipse-theia/theia/pull/16947)
+- [scm] improved UX for merge conflict actions in special cases [#16980](https://github.com/eclipse-theia/theia/pull/16980)
+- [terminal] added optional `trimRight` parameter to `TerminalBuffer.getLines` to strip trailing whitespace used for terminal grid alignment [#16975](https://github.com/eclipse-theia/theia/pull/16975)
+- [terminal] synchronized onOutput with buffer updates using onWriteParsed [#16934](https://github.com/eclipse-theia/theia/pull/16934)
+- [ui] fixed debug console filter spellcheck and workspace trust dialog styles [#17015](https://github.com/eclipse-theia/theia/pull/17015)
+- [vscode] api evolution (public) and nls update to 1.109.4 [#17047](https://github.com/eclipse-theia/theia/pull/17047)
+- [vsx-registry] filtered versions for target platform in Extensions view [#17027](https://github.com/eclipse-theia/theia/pull/17027)
+- [workspace] ensured UNC paths are normalized correctly on Windows [#16712](https://github.com/eclipse-theia/theia/pull/16712)
+- [workspace] fixed minor css issues in workspace trust dialog and quick input list [#17063](https://github.com/eclipse-theia/theia/pull/17063)
+- [workspace] prevented restart dialog on startup for empty windows [#16924](https://github.com/eclipse-theia/theia/pull/16924)
+- [workspace] removed the seeding of workspace chat history from global history [#16933](https://github.com/eclipse-theia/theia/pull/16933)
+
+<a name="breaking_changes_1.69.0">[Breaking Changes:](#breaking_changes_1.69.0)</a>
+
+- [debug] reduced calls to provide dynamic debug configs [#16916](https://github.com/eclipse-theia/theia/pull/16916)
+- [terminal] fix `TerminalBuffer.getLines` to iterate in natural order instead of reversed order [#16975](https://github.com/eclipse-theia/theia/pull/16975)
+- [terminal] fix `TerminalBuffer.getLines` to use the start parameter instead of replacing it with 0 [#16975](https://github.com/eclipse-theia/theia/pull/16975)
+
+## 1.68.0 - 1/29/2026
+
+- [ai-chat] added mode selection for coder and architect agents [#16860](https://github.com/eclipse-theia/theia/pull/16860)
+- [ai-chat] fix: do not break chat when interrupting tool calls [#16806](https://github.com/eclipse-theia/theia/pull/16806)
+- [ai-chat] fixed refresh bug after manual task context change [#16816](https://github.com/eclipse-theia/theia/pull/16816)
+- [ai-chat] fixed respect for agentId in delegateToAgent when prompt contains @mentions [#16855](https://github.com/eclipse-theia/theia/pull/16855)
+- [ai-chat] fixed the failing test [#16897](https://github.com/eclipse-theia/theia/pull/16897)
+- [ai-chat] implemented preference for AI chat persisted session limit [#16776](https://github.com/eclipse-theia/theia/pull/16776)
+- [ai-chat] serialized and restored parsedChatRequest in chat sessions [#16736](https://github.com/eclipse-theia/theia/pull/16736)
+- [ai-chat] stored persistent chat sessions in the workspace by default [#16847](https://github.com/eclipse-theia/theia/pull/16847)
+- [ai-chat-ui] added toggle button to collapse changeset list [#16801](https://github.com/eclipse-theia/theia/pull/16801)
+- [ai-chat-ui] displayed prompt variant customization in chat view responses and agent config [#16749](https://github.com/eclipse-theia/theia/pull/16749)
+- [ai-chat-ui] enhanced chat accessibility (focus commands and ARIA) [#16835](https://github.com/eclipse-theia/theia/pull/16835)
+- [ai-chat-ui] highlighted referenced tools in users' chat messages [#16812](https://github.com/eclipse-theia/theia/pull/16812)
+- [ai-copilot] added GitHub Copilot language model integration [#16841](https://github.com/eclipse-theia/theia/pull/16841)
+- [ai-core] added agent skills support [#16810](https://github.com/eclipse-theia/theia/pull/16810)
+- [ai-core] updated default models [#16828](https://github.com/eclipse-theia/theia/pull/16828)
+- [ai-hugging-face] upgraded sdk to v4.x for new api endpoint [#16864](https://github.com/eclipse-theia/theia/pull/16864)
+- [ai-hugging-face] used patchLanguageModel to update model status [#16885](https://github.com/eclipse-theia/theia/pull/16885)
+- [ai-ide] added createSkill agent [#16903](https://github.com/eclipse-theia/theia/pull/16903)
+- [ai-ide] added Theia coder agent mode next prompt [#16799](https://github.com/eclipse-theia/theia/pull/16799)
+- [ai-ide] added todo tool function [#16859](https://github.com/eclipse-theia/theia/pull/16859)
+- [ai-ide] appTester improvements [#16898](https://github.com/eclipse-theia/theia/pull/16898)
+- [ai-ide] fixed misleading tool description for context_addFiles [#16778](https://github.com/eclipse-theia/theia/pull/16778)
+- [ai-ide] fixed model selection UI update for model alias [#16800](https://github.com/eclipse-theia/theia/pull/16800)
+- [ai-ide] fixed remote MCP server state and improved UX [#16822](https://github.com/eclipse-theia/theia/pull/16822)
+- [ai-ide] fixed selected item after model alias change [#16760](https://github.com/eclipse-theia/theia/pull/16760)
+- [ai-ide] improved architect planning mode - next prompt [#16843](https://github.com/eclipse-theia/theia/pull/16843)
+- [ai-ide] improved function descriptions [#16796](https://github.com/eclipse-theia/theia/pull/16796)
+- [ai-ide] improved task context variable description [#16817](https://github.com/eclipse-theia/theia/pull/16817)
+- [ai-ide] Reverted "Fixed #16795 (#16800)" [#16802](https://github.com/eclipse-theia/theia/pull/16802)
+- [ai-ide] switched writeFileReplacement to V2 replacer [#16815](https://github.com/eclipse-theia/theia/pull/16815)
+- [ai-mcp] blocked mcp server autostart in untrusted workspaces [#16891](https://github.com/eclipse-theia/theia/pull/16891)
+- [ai-mcp] updated MCP SDK to v1.25.1 and migrated to zod v4 [#16780](https://github.com/eclipse-theia/theia/pull/16780)
+- [core] added injectable LoggerSanitizer to mask sensitive data in logs [#16771](https://github.com/eclipse-theia/theia/pull/16771) - Contributed on behalf of STMicroelectronics
+- [core] fixed memory leaks from 'toDisposeOn' disposable collections [#16856](https://github.com/eclipse-theia/theia/pull/16856)
+- [core] improved keybinding lookup and prioritization [#16763](https://github.com/eclipse-theia/theia/pull/16763)
+- [core] postponed default override warning logging until builtin preferences registered [#16853](https://github.com/eclipse-theia/theia/pull/16853)
+- [core] refactored tree search box into react widget and enhanced ux and styling [#16761](https://github.com/eclipse-theia/theia/pull/16761)
+- [core] restored enhanced tab preview for all widgets [#16895](https://github.com/eclipse-theia/theia/pull/16895)
+- [core] theia v1.67.0 released [#16738](https://github.com/eclipse-theia/theia/pull/16738)
+- [core] translation update for version 1.68.0 [#16907](https://github.com/eclipse-theia/theia/pull/16907)
+- [debug] fixed deletion of disabled source breakpoints [#16794](https://github.com/eclipse-theia/theia/pull/16794)
+- [debug] improved debug console with output persistence and text filtering [#16882](https://github.com/eclipse-theia/theia/pull/16882)
+- [doc] updated publishing guide documentation [#16768](https://github.com/eclipse-theia/theia/pull/16768) - Contributed on behalf of STMicroelectronics
+- [examples] fixed clean script for the example applications [#16767](https://github.com/eclipse-theia/theia/pull/16767)
+- [github] added discussion auto-reply [#16746](https://github.com/eclipse-theia/theia/pull/16746)
+- [github] added sponsoring hint to discussion templates [#16745](https://github.com/eclipse-theia/theia/pull/16745)
+- [github] added sponsoring hint to gh ticket templates [#16744](https://github.com/eclipse-theia/theia/pull/16744)
+- [localization-manager] set deepl auth header [#16906](https://github.com/eclipse-theia/theia/pull/16906)
+- [messages] allowed copying messages from notifications and fixed copying of error messages in AI chat [#16830](https://github.com/eclipse-theia/theia/pull/16830) - Contributed on behalf of STMicroelectronics
+- [messages] handled notification timeout correctly when set to 0 [#16849](https://github.com/eclipse-theia/theia/pull/16849) - Contributed on behalf of STMicroelectronics
+- [monaco] updated built-in theme and color definitions [#16873](https://github.com/eclipse-theia/theia/pull/16873)
+- [output] fixed state restoration in outputWidget [#16851](https://github.com/eclipse-theia/theia/pull/16851)
+- [plugin] preserved lsp diagnostic.data in markers [#16766](https://github.com/eclipse-theia/theia/pull/16766)
+- [plugin] updated VS Code built-in extensions to 1.104.0 and Typescript to 5.9.3 [#16774](https://github.com/eclipse-theia/theia/pull/16774) - contributed on behalf of STMicroelectronics
+- [preferences] marked llmprovider as experimental [#16784](https://github.com/eclipse-theia/theia/pull/16784)
+- [preferences] supported preference tags in settings view [#16783](https://github.com/eclipse-theia/theia/pull/16783)
+- [scm] added action button (commit button) support to scm [#16803](https://github.com/eclipse-theia/theia/pull/16803) - contributed under the supervision of @JonasHelming as part of the TUM Bachelor Thesis project "Enhancing Terminal Usability in Modern IDEs through AI-Assisted Interaction"
+- [scm] fix manual resolution not detected in some cases [#16869](https://github.com/eclipse-theia/theia/pull/16869)
+- [scm] fixed `Go to Previous Unhandled Conflict` doing nothing [#16838](https://github.com/eclipse-theia/theia/pull/16838)
+- [scm] fixed `mark as handled` having no effect in some cases [#16858](https://github.com/eclipse-theia/theia/pull/16858)
+- [scm] ux: fixed styling for scm commit button for high contrast themes [#16905](https://github.com/eclipse-theia/theia/pull/16905)
+- [terminal-manager] improved handling of terminal manager preferences & element deletion [#16827](https://github.com/eclipse-theia/theia/pull/16827)
+- [terminal-manager] updated active page handling on terminal page deletion [#16807](https://github.com/eclipse-theia/theia/pull/16807)
+- [vscode] API evolution (public and proposed) and nls update to 1.108.0 [#16871](https://github.com/eclipse-theia/theia/pull/16871) - contributed on behalf of STMicroelectronics
+- [vsx-registry] fixed vsxExtensionsViewContainer onAfterAttach issue [#16862](https://github.com/eclipse-theia/theia/pull/16862)
+- [workspace] implemented workspace trust dialog and management [#16809](https://github.com/eclipse-theia/theia/pull/16809)
+- [workspace] improved computation of workspace trust for saved/multi-root workspaces [#16893](https://github.com/eclipse-theia/theia/pull/16893)
+- [workspace] updated dialog and status bar item styling and fixed command state handling [#16877](https://github.com/eclipse-theia/theia/pull/16877)
+
+<a name="breaking_changes_1.68.0">[Breaking Changes:](#breaking_changes_1.68.0)</a>
+
+- [monaco] refactored some of the fields in `MonacoEditor` and `MonacoDiffEditor` as part of [#16832](https://github.com/eclipse-theia/theia/pull/16832):
+  - changed the type of `MonacoEditor.savedViewState` from `monaco.editor.ICodeEditorViewState | null` to `monaco.editor.IEditorViewState | null` and also changed its visibility from public to protected
+  - removed protected field `MonacoEditor.model`
+  - removed protected fields `savedDiffState`, `originalTextModel`, and `modifiedTextModel` in `MonacoDiffEditor`
+- [preferences] Removed the optional 'knownCurrentValue' argument to `PreferenceLeadNodeRenderer#updateModificationStatus`. Renamed `isModifiedInScope` to `isSet` to reflect new semantics. [#16836](https://github.com/eclipse-theia/theia/pull/16836)
+- [core] removed `oldValue` and `newValue` fields from the `PreferenceChange` and the `PreferenceProxy`'s `PreferenceChangeEvent` interfaces. The `newValue` field was a common footgun, as it represented the value in the changed scope rather than the effective value. In particular, it could be `undefined` when a given scope was cleared even if another scope provided a defined value. Use `PreferenceService.get` or `PreferenceProxy.get` or indexing on a `PreferenceProxy` to retrieve the active value rather than using the `newValue` field. [#16832](https://github.com/eclipse-theia/theia/pull/16846)
+- [scm] refactored some of the methods pertaining to the 3-way Merge Editor implementation as part of [#16867](https://github.com/eclipse-theia/theia/pull/16867)
+  - removed the `MergeEditorModel.findMergeRanges` method
+  - renamed the `RangeUtils.isBeforeOrTouching` method to `isBefore`
+- [ai-chat, ai-core] refactored tool handler context types [#16899](https://github.com/eclipse-theia/theia/issues/16899): Tool handlers now receive `ToolInvocationContext` (with `cancellationToken`) instead of `MutableChatRequestModel`. Chat-bound tools should use `assertChatContext(ctx)` to access `ChatToolContext` with `request` and `response` properties.
+- [ai-chat] fixed: refactor tool handler context types for type safety [#16901](https://github.com/eclipse-theia/theia/pull/16901)
+- [ai-terminal] added shellExecutionTool for AI agents [#16878](https://github.com/eclipse-theia/theia/pull/16878)
+- [core] passed widget consistently to toolbar enablement handlers [#16826](https://github.com/eclipse-theia/theia/pull/16826)
+
+## 1.67.0 - 12/10/2025
+
+- [ai-anthropic] added opus 4.5 to default models [#16656](https://github.com/eclipse-theia/theia/pull/16656)
+- [ai-anthropic, ai-core, ai-google, ai-openai] updated default models [#16636](https://github.com/eclipse-theia/theia/pull/16636)
+- [ai-chat] clarified role of Orchestrator agent in Theia AI chat interactions [#16663](https://github.com/eclipse-theia/theia/pull/16663)
+- [ai-chat-ui] ensured active session is recreated after deletion [#16702](https://github.com/eclipse-theia/theia/pull/16702) - Contributed on behalf of [Lonti.com](http://lonti.com/) Pty Ltd
+- [ai-claude-code] added session forking support [#16667](https://github.com/eclipse-theia/theia/pull/16667)
+- [ai-claude-code] migrated Claude Code to Theia native slash commands and modes [#16541](https://github.com/eclipse-theia/theia/pull/16541)
+- [ai-codex] added codex as an agent [#16484](https://github.com/eclipse-theia/theia/pull/16484)
+- [ai-codex] correctly asserted path for windows and linux tests [#16620](https://github.com/eclipse-theia/theia/pull/16620)
+- [ai-core] enableAgent/disableAgent: added async/await [#16599](https://github.com/eclipse-theia/theia/pull/16599)
+- [ai-core] enabled markdown syntax for prompt template files [#16557](https://github.com/eclipse-theia/theia/pull/16557)
+- [ai-core] fixed duplicate command check [#16718](https://github.com/eclipse-theia/theia/pull/16718)
+- [ai-core] handled undefined parameters for prompt template discard command [#16706](https://github.com/eclipse-theia/theia/pull/16706)
+- [ai-core] made opus 4.5 default in model alliasses [#16734](https://github.com/eclipse-theia/theia/pull/16734)
+- [ai-core] returned command by name if not found by ID [#16614](https://github.com/eclipse-theia/theia/pull/16614)
+- [ai-google] updated @google/genai dependency, added thoughtSignature support and fixed content extraction [#16664](https://github.com/eclipse-theia/theia/pull/16664)
+- [ai-ide] added GitHub slash commands [#16704](https://github.com/eclipse-theia/theia/pull/16704)
+- [ai-ide] added remember command [#16639](https://github.com/eclipse-theia/theia/pull/16639)
+- [ai-ide] clicking on a file in ai context does not open file [#16468](https://github.com/eclipse-theia/theia/pull/16468)
+- [ai-ide] improved AI Agent Configuration view [#16698](https://github.com/eclipse-theia/theia/pull/16698)
+- [ai-ide] made next replacer function default [#16597](https://github.com/eclipse-theia/theia/pull/16597)
+- [ai-ide] updated command prompt template examples [#16608](https://github.com/eclipse-theia/theia/pull/16608)
+- [ai-llamafile] updated llamafile model status for agent availability [#16692](https://github.com/eclipse-theia/theia/pull/16692)
+- [ai-openai] recursively strictified tool call schemata [#16553](https://github.com/eclipse-theia/theia/pull/16553)
+- [ai-terminal] fixed unresponsiveness in ask AI terminal assistant [#16714](https://github.com/eclipse-theia/theia/pull/16714)
+- [application-package] bumped API compatibility to 1.106.1 [#16655](https://github.com/eclipse-theia/theia/pull/16655) - Contributed on behalf of STMicroelectronics
+- [ci] fixed check-new-packages workflow and checkPublish script [#16650](https://github.com/eclipse-theia/theia/pull/16650)
+- [ci] migrated to npm trusted publishing (OIDC) and updated publishing workflow [#16630](https://github.com/eclipse-theia/theia/pull/16630)
+- [ci] optimized test builds to avoid redundant executions [#16552](https://github.com/eclipse-theia/theia/pull/16552)
+- [ci] set default values for scheduled publish-ci runs [#16695](https://github.com/eclipse-theia/theia/pull/16695)
+- [core] added support for emojis in markdown renderers [#16548](https://github.com/eclipse-theia/theia/pull/16548)
+- [core] fixed electron startup crash on wayland [#16658](https://github.com/eclipse-theia/theia/pull/16658)
+- [core] fixed the issue with exclude pattern in user settings not merging with workspace settings [#16483](https://github.com/eclipse-theia/theia/pull/16483)
+- [core] fixed workbench.startupEditor and scm.defaultViewMode reset behavior [#16646](https://github.com/eclipse-theia/theia/pull/16646)
+- [core] improved error handling in catalog.json download script [#16579](https://github.com/eclipse-theia/theia/pull/16579) - contributed on behalf of STMicroelectronics
+- [core] improved menubar items active state handling on hover [#16586](https://github.com/eclipse-theia/theia/pull/16586) - contributed on behalf of STMicroelectronics
+- [core] improved typing related to `globalThis` object [#16603](https://github.com/eclipse-theia/theia/pull/16603)
+- [core] npm upgrade [#16516](https://github.com/eclipse-theia/theia/pull/16516)
+- [core] provided markdown and localizedMarkdown components [#16470](https://github.com/eclipse-theia/theia/pull/16470)
+- [core] removed references to gitpod (now ona) [#16610](https://github.com/eclipse-theia/theia/pull/16610)
+- [core] restored tree expansion state preservation in SourceTreeWidget [#16654](https://github.com/eclipse-theia/theia/pull/16654)
+- [core] reverted "fix(core): restore tree expansion state preservation in SourceTreeWidget" [#16672](https://github.com/eclipse-theia/theia/pull/16672)
+- [core] reverted to `scrollIntoView` [#16532](https://github.com/eclipse-theia/theia/pull/16532)
+- [core] theia v1.66.0 released [#16515](https://github.com/eclipse-theia/theia/pull/16515)
+- [core] updated nls.metadata for vscode API 1.106.1 and added update eslint localization check [#16728](https://github.com/eclipse-theia/theia/pull/16728) - contributed on behalf of STMicroelectronics
+- [core] updated package READMEs [#16631](https://github.com/eclipse-theia/theia/pull/16631)
+- [core] updated translations for 'applyAll' and 'finished' in Chinese locale [#16556](https://github.com/eclipse-theia/theia/pull/16556)
+- [core] used PreferenceService.get to merge agent settings from different scopes [#16612](https://github.com/eclipse-theia/theia/pull/16612)
+- [core] used undefined-safe deep equality check in preference updates [#16709](https://github.com/eclipse-theia/theia/pull/16709)
+- [customAgents] fixed default model for theia-dev [#16680](https://github.com/eclipse-theia/theia/pull/16680)
+- [debug] added breakpoint actions to debug view [#16700](https://github.com/eclipse-theia/theia/pull/16700)
+- [debug] added support for "lazy" debug variables [#16681](https://github.com/eclipse-theia/theia/pull/16681)
+- [debug] added support for adding the current editor selection to watch [#16567](https://github.com/eclipse-theia/theia/pull/16567)
+- [debug] added support for data breakpoints [#16505](https://github.com/eclipse-theia/theia/pull/16505)
+- [debug] opened stack frame editor on tap [#16519](https://github.com/eclipse-theia/theia/pull/16519)
+- [debug] variables made expandable when they should not [#16684](https://github.com/eclipse-theia/theia/pull/16684)
+- [dev-container] basic devcontainer docker compose support [#16577](https://github.com/eclipse-theia/theia/pull/16577)
+- [dev-container] fixed devContainer startup failure due to non-injectable logger [#16678](https://github.com/eclipse-theia/theia/pull/16678)
+- [doc] added coding guideline for localizing rich content [#16501](https://github.com/eclipse-theia/theia/pull/16501)
+- [doc] added i18n checklist item to PR template and review checklist [#16611](https://github.com/eclipse-theia/theia/pull/16611)
+- [doc] updated publishing guide [#16592](https://github.com/eclipse-theia/theia/pull/16592) - Contributed on behalf of STMicroelectronics
+- [examples] fixed script parameters [#16523](https://github.com/eclipse-theia/theia/pull/16523)
+- [filesystem] fixed undefined error on context menu upload files command [#16600](https://github.com/eclipse-theia/theia/pull/16600)
+- [getting-started] enhanced localization of the package [#16578](https://github.com/eclipse-theia/theia/pull/16578)
+- [metrics] fixed error after deleting node_modules folder - cannot resolve package @theia/<package> [#16602](https://github.com/eclipse-theia/theia/pull/16602)
+- [monaco] quick command panel not closing when pressing escape fixed [#16668](https://github.com/eclipse-theia/theia/pull/16668)
+- [notebook] "split editor" functionality for notebooks [#16507](https://github.com/eclipse-theia/theia/pull/16507)
+- [playwright] missing tslib import in @theia/playwright [#16670](https://github.com/eclipse-theia/theia/pull/16670)
+- [plugin] API evolution (proposed) to 1.106.1 [#16626](https://github.com/eclipse-theia/theia/pull/16626) - contributed on behalf of STMicroelectronics
+- [plugin] API evolution (public) to 1.106.1 [#16625](https://github.com/eclipse-theia/theia/pull/16625) - Contributed on behalf of STMicroelectronics
+- [plugin-ext] fixed incorrect argument passing to StatusBarEntry [#16694](https://github.com/eclipse-theia/theia/pull/16694)
+- [plugin-ext] fixed issue with creating proper type instances in toSymbolInformation [#16731](https://github.com/eclipse-theia/theia/pull/16731)
+- [preferences] fixed: align input heights in preferences UI [#16733](https://github.com/eclipse-theia/theia/pull/16733)
+- [preferences] preference UI: subscribed directly to provider changes [#16506](https://github.com/eclipse-theia/theia/pull/16506)
+- [prompts] added two agents that allow for an agentic flow [#16473](https://github.com/eclipse-theia/theia/pull/16473)
+- [prompts] moved TheiaDev and TheiaDevCoder prompts to customAgents.yml [#16711](https://github.com/eclipse-theia/theia/pull/16711)
+- [terminal] enhanced localization of the terminal package [#16587](https://github.com/eclipse-theia/theia/pull/16587)
+- [terminal] new terminals were created in the panel of the clicked button [#16538](https://github.com/eclipse-theia/theia/pull/16538)
+- [terminal] when the terminal was inputting with a Chinese input method, the text that had already been input was covered [#16605](https://github.com/eclipse-theia/theia/pull/16605)
+- [terminal-manager] Adds new package providing a terminal manager widget to have multiple terminals within one view. Adds setting `terminal.grouping.mode` to switch between the
+old behavior and the new view. Default is the old behavior. [#16604](https://github.com/eclipse-theia/theia/issues/16604)
+- [terminal-manager] enhanced localization of the terminal-manager package [#16717](https://github.com/eclipse-theia/theia/pull/16717)
+- [terminal-manager] removed terminal flash animation on selection and cleaned up unused css rules [#16715](https://github.com/eclipse-theia/theia/pull/16715)
+- [timeline] updated proposed.timeline API and theia timeline view implementation [#16627](https://github.com/eclipse-theia/theia/pull/16627) - Contributed on behalf of STMicroelectronics
+- [toolbar] improved icon picker dialog for adding toolbar items and updated @vscode/codicons [#16629](https://github.com/eclipse-theia/theia/pull/16629)
+- [vsx-registry] used versioned id's for (un)installed and deployed plugins [#16513](https://github.com/eclipse-theia/theia/pull/16513)
+- [workspace] do not copy preferences that are valid in folder scope [#16622](https://github.com/eclipse-theia/theia/pull/16622)
+- [workspace] enhanced localization of the workspace package [#16589](https://github.com/eclipse-theia/theia/pull/16589)
+
+<a name="breaking_changes_1.67.0">[Breaking Changes:](#breaking_changes_1.67.0)</a>
+
+- [ai-core] objects returned by `AiSettingsService` settings retrievals marked readonly. To mutate a settings object, make a copy. [#16612](https://github.com/eclipse-theia/theia/pull/16612)
+- [core] `CommonCommands` has been extracted from `common-frontend-contribution.ts` into its own file `common-commands.ts`. This only affects code using deep imports: imports of `CommonCommands` from `@theia/core/lib/browser/common-frontend-contribution` should be updated to use the standard barrel export `@theia/core/lib/browser` instead.
+- [core] `CommonMenus` has been extracted from `common-frontend-contribution.ts` into its own file `common-menus.ts`. This only affects code using deep imports: imports of `CommonMenus` from `@theia/core/lib/browser/common-frontend-contribution` should be updated to use the standard barrel export `@theia/core/lib/browser` instead.
+- [core] moved CommonCommands to separate file [#16522](https://github.com/eclipse-theia/theia/pull/16522)
+- [debug] `DebugSessionManager.getFunctionBreakpoints()`, `DebugSessionManager.getInstructionBreakpoints()`, and `DebugSessionManager.getBreakpoints()` no longer default to the current session when called without arguments. Callers that relied on the implicit default to `currentSession` must now pass `this.currentSession` explicitly. [#16537](https://github.com/eclipse-theia/theia/pull/16537)
+- [debug] refactored some of the debug model elements as part of [#16689](https://github.com/eclipse-theia/theia/pull/16689):
+  - added required `id` parameter to `DebugStackFrame` and `DebugScope` constructors
+  - changed type of keys in the `DebugThread._frames` map from `number` to `string`
+  - added required `startFrame` parameter to `DebugThread.doUpdateFrames` method
+- [debug] some of the fields and methods of `DebugToolBar` have been removed in [#16719](https://github.com/eclipse-theia/theia/pull/16719)
+- [debug] moved `Debug*Commands` and `DebugMenus` to separate file [#16700](https://github.com/eclipse-theia/theia/pull/16700)
+- [plugin-ext] `$setBadge` method removed from `WebviewsMain` interface and `WebviewsMainImpl`; badge-related fields removed from `WebviewView` interface and implementation; badge-related fields removed from `PluginViewWidget`; badge-related fields removed from `WebviewWidget`. Use the `BadgeService` instead of `BadgeWidget` interface implementation to show extension badges. [#16518](https://github.com/eclipse-theia/theia/pull/16518)
+- [scm] `ScmTabBarDecorator` and bindings removed. `ScmWidget` now contributes badge decorations via the `BadgeService`. [#16518](https://github.com/eclipse-theia/theia/pull/16518)
+
+## 1.66.0 - 10/30/2025
+
+- [ai-anthropic] allowed configuring proxy settings [#16453](https://github.com/eclipse-theia/theia/pull/16453)
+- [ai-anthropic] fixed Anthropic request errors when using parallel tool calls [#16359](https://github.com/eclipse-theia/theia/pull/16359)
+- [ai-chat] enhanced localization of the ai-chat package [#16409](https://github.com/eclipse-theia/theia/pull/16409)
+- [ai-chat] implemented chat session persistence [#16486](https://github.com/eclipse-theia/theia/pull/16486)
+- [ai-chat] refined the description of agent delegate tool [#16378](https://github.com/eclipse-theia/theia/pull/16378)
+- [ai-chat-ui] added mode support for chat agents [#16489](https://github.com/eclipse-theia/theia/pull/16489)
+- [ai-chat-ui] enhanced localization of the ai-chat-ui package [#16414](https://github.com/eclipse-theia/theia/pull/16414)
+- [ai-claude-code] added dedicated Claude Code API key preference [#16508](https://github.com/eclipse-theia/theia/pull/16508)
+- [ai-claude-code] enhanced localization of the ai-claude-code package [#16451](https://github.com/eclipse-theia/theia/pull/16451)
+- [ai-claude-code] migrated to claude agent sdk [#16500](https://github.com/eclipse-theia/theia/pull/16500)
+- [ai-code-completion] enhanced localization of ai-code-completion [#16416](https://github.com/eclipse-theia/theia/pull/16416)
+- [ai-core] added support for slash commands [#16444](https://github.com/eclipse-theia/theia/pull/16444)
+- [ai-core] enhanced localization of the ai-core package [#16350](https://github.com/eclipse-theia/theia/pull/16350)
+- [ai-editor] enhanced localization of ai-editor [#16416](https://github.com/eclipse-theia/theia/pull/16416)
+- [ai-google] conditionally included tools in GoogleModel based on functionDeclarations length [#16480](https://github.com/eclipse-theia/theia/pull/16480)
+- [ai-google] fixed google language model error for requests without tool functions [#16380](https://github.com/eclipse-theia/theia/pull/16380) - Contributed on behalf of Lonti.com Pty Ltd
+- [ai-ide] adapted workspace functions preferences [#16452](https://github.com/eclipse-theia/theia/pull/16452)
+- [ai-ide] added GitHub agent [#16374](https://github.com/eclipse-theia/theia/pull/16374)
+- [ai-ide] added initial project info agent (alpha) [#16462](https://github.com/eclipse-theia/theia/pull/16462)
+- [ai-ide] added new content replacer strategy for coder edit mode [#16322](https://github.com/eclipse-theia/theia/pull/16322)
+- [ai-ide] added orchestrator agent exclusion list [#16510](https://github.com/eclipse-theia/theia/pull/16510)
+- [ai-ide] added support to suggest terminal command [#16428](https://github.com/eclipse-theia/theia/pull/16428)
+- [ai-ide] enhanced localization of the ai-ide package [#16426](https://github.com/eclipse-theia/theia/pull/16426)
+- [ai-ide] extracted task context prompt into separate agent [#16393](https://github.com/eclipse-theia/theia/pull/16393)
+- [ai-ide] fixed two minor spelling/wording issues with the coder prompt [#16402](https://github.com/eclipse-theia/theia/pull/16402)
+- [ai-ide] forbade meta comments in coder prompt [#16331](https://github.com/eclipse-theia/theia/pull/16331)
+- [ai-ide] removed @theia/git dependency [#16465](https://github.com/eclipse-theia/theia/pull/16465)
+- [ai-mcp] added option to run a resolve operation on mcp server start [#16049](https://github.com/eclipse-theia/theia/pull/16049)
+- [ai-mcp] fixed preference categorization for MCP server preferences [#16346](https://github.com/eclipse-theia/theia/pull/16346)
+- [ai-mcp-server] added .js extension to imports for ESM to allow usage in commonjs [#16410](https://github.com/eclipse-theia/theia/pull/16410) - Contributed by STMicroelectronics
+- [ai-openai] allowed configuring proxy settings [#16453](https://github.com/eclipse-theia/theia/pull/16453)
+- [ai-openai] used OpenAI response API [#16394](https://github.com/eclipse-theia/theia/pull/16394)
+- [ai-scanoss] fixed SCANOSS dialog expansion with long JSON content [#16485](https://github.com/eclipse-theia/theia/pull/16485)
+- [ai-terminal] enhanced localization of ai-terminal [#16416](https://github.com/eclipse-theia/theia/pull/16416)
+- [application-manager] resolved `.node` files in webpack backend config [#16377](https://github.com/eclipse-theia/theia/pull/16377)
+- [application-package] bumped vscode API compatibility to 1.105.0 [#16495](https://github.com/eclipse-theia/theia/pull/16495)
+- [ci] optimized CI build to avoid redundant executions [#16457](https://github.com/eclipse-theia/theia/pull/16457)
+- [ci] updated license workflow and switched to nodejs wrapper [#16456](https://github.com/eclipse-theia/theia/pull/16456)
+- [ci] updated publish-release workflow for release automation [#16433](https://github.com/eclipse-theia/theia/pull/16433) - Contributed on behalf of STMicroelectronics
+- [core] added symbol icon default colors [#15860](https://github.com/eclipse-theia/theia/pull/15860)
+- [core] added z-index to dock layering style [#16375](https://github.com/eclipse-theia/theia/pull/16375)
+- [core] ensured reveal scrolls to selected tree row [#16463](https://github.com/eclipse-theia/theia/pull/16463)
+- [core] evaluated enablement and toggle state of command only once before showing context menu [#16325](https://github.com/eclipse-theia/theia/pull/16325) - Contributed on behalf of Lonti.com Pty Ltd
+- [core] evolved vscode API (public) to 1.105.0 [#16476](https://github.com/eclipse-theia/theia/pull/16476) - Contributed on behalf of STMicroelectronics
+- [core] fixed authentication service not reacting to session changes [#16252](https://github.com/eclipse-theia/theia/pull/16252)
+- [core] fixed tooltip/hover service mouseOut for non-chromium browsers [#16417](https://github.com/eclipse-theia/theia/pull/16417)
+- [core] fixed vscode plugin activation failed error when it uses an already existing key in its settings [#16481](https://github.com/eclipse-theia/theia/pull/16481)
+- [core] improved default value and reset handling for preferences [#16356](https://github.com/eclipse-theia/theia/pull/16356)
+- [core] prevented await identifiers [#16404](https://github.com/eclipse-theia/theia/pull/16404) - Contributed on behalf of STMicroelectronics
+- [core] showed hover tooltip immediately when clicking status bar item [#16385](https://github.com/eclipse-theia/theia/pull/16385)
+- [core] updated toggle developer tools keyboard shortcut to avoid overlap [#16488](https://github.com/eclipse-theia/theia/pull/16488)
+- [core] upgraded NPM [#16357](https://github.com/eclipse-theia/theia/pull/16357)
+- [debug] added check for valid debug session [#16330](https://github.com/eclipse-theia/theia/pull/16330)
+- [debug] added support for context menu in debug hover [#16366](https://github.com/eclipse-theia/theia/pull/16366)
+- [debug] fixed `Add to Watch` command [#16340](https://github.com/eclipse-theia/theia/pull/16340)
+- [debug] made reveal position smoother [#16311](https://github.com/eclipse-theia/theia/pull/16311) - Contributed on behalf of MVTec Software GmbH
+- [debug] retained session-bound metadata for disabled breakpoints [#16361](https://github.com/eclipse-theia/theia/pull/16361)
+- [docs] added CLAUDE.md file [#16458](https://github.com/eclipse-theia/theia/pull/16458)
+- [docs] published API documentation on GitHub Pages [#16422](https://github.com/eclipse-theia/theia/pull/16422)
+- [docs] updated README.md [#16353](https://github.com/eclipse-theia/theia/pull/16353)
+- [editor] fixed OutputWidget and MonacoEditor memory leak [#16487](https://github.com/eclipse-theia/theia/pull/16487) - Contributed by Hbb
+- [electron] updated electron to version 38.4.0 [#16477](https://github.com/eclipse-theia/theia/pull/16477)
+- [filesystem] avoided trying to use watchman for file system watcher [#16335](https://github.com/eclipse-theia/theia/pull/16335) - contributed on behalf of STMicroelectronics
+- [notebook] used shared lodash.debounce import in notebook-editor-widget [#16423](https://github.com/eclipse-theia/theia/pull/16423)
+- [playwright] added stability checks for TheiaMenuBar and TheiaMenu in Playwright tests [#16455](https://github.com/eclipse-theia/theia/pull/16455)
+- [plugin] aligned module declaration for proposed.statusBarItemTooltip.d.ts [#16396](https://github.com/eclipse-theia/theia/pull/16396)
+- [plugin] evolved vscode API (proposed) to 1.105.0 [#16475](https://github.com/eclipse-theia/theia/pull/16475) - Contributed on behalf of STMicroelectronics
+- [plugin] refactored local plugin readme resolution [#16382](https://github.com/eclipse-theia/theia/pull/16382)
+- [plugin] removed deprecated WMIC and unmaintained ps-tree usage [#16439](https://github.com/eclipse-theia/theia/pull/16439)
+- [plugin-ext] allowed VSCode extension to access files outside of the extension directory [#16195](https://github.com/eclipse-theia/theia/pull/16195)
+- [plugin-ext] ensured output channel methods stay within this context [#16420](https://github.com/eclipse-theia/theia/pull/16420)
+- [plugin-ext] implemented asynchronous tooltips [#16364](https://github.com/eclipse-theia/theia/pull/16364)
+- [plugin-ext] used unversioned IDs for disabled extensions [#16392](https://github.com/eclipse-theia/theia/pull/16392)
+- [preferences] avoided reporting misleading 'invalid scope' warning for excluded preferences [#16332](https://github.com/eclipse-theia/theia/pull/16332)
+- [preferences] debounced updateInMemoryResources to reduce startup times [#16440](https://github.com/eclipse-theia/theia/pull/16440)
+- [preferences] fixed missing commonly used settings section [#16344](https://github.com/eclipse-theia/theia/pull/16344)
+- [preferences] renamed await to awaitAll for esbuild compatibility [#16398](https://github.com/eclipse-theia/theia/pull/16398) - Contributed on behalf of STMicroelectronics
+- [scanoss] fixed preference categorization for SCANOSS preferences [#16346](https://github.com/eclipse-theia/theia/pull/16346)
+- [vsx-registry] fixed local plugin readme file resolution [#16376](https://github.com/eclipse-theia/theia/pull/16376)
+- [workspace] added filename attribute to localization function [#16482](https://github.com/eclipse-theia/theia/pull/16482)
+
+<a name="breaking_changes_1.66.0">[Breaking Changes:](#breaking_changes_1.66.0)</a>
+
+- [core] `Listener.await` has been renamed to `Listener.awaitAll` for better compatibility with esbuild. [#16398](https://github.com/eclipse-theia/theia/pull/16398) - Contributed on behalf of STMicroelectronics
+
+## 1.65.0 - 9/26/2025
+
+- [ai-chat] cancelled incomplete requests on new request [#16179](https://github.com/eclipse-theia/theia/pull/16179)
+- [ai-chat] deduplicated tools before sending llm request [#16229](https://github.com/eclipse-theia/theia/pull/16229)
+- [ai-chat] enabled specifying original state in change sets [#16067](https://github.com/eclipse-theia/theia/pull/16067)
+- [ai-chat] unified tool call result handling [#16106](https://github.com/eclipse-theia/theia/pull/16106)
+- [ai-chat-ui] added chat input history with arrow key navigation [#16174](https://github.com/eclipse-theia/theia/pull/16174) - Contributed on behalf of STMicroelectronics
+- [ai-chat-ui] cancelled tool execution confirm dialogs when request was cancelled [#16221](https://github.com/eclipse-theia/theia/pull/16221)
+- [ai-chat-ui] fix(chat): prevent prompt navigation when suggestion widget is visible [#16224](https://github.com/eclipse-theia/theia/pull/16224)
+- [ai-chat-ui] fixed #16129 [#16185](https://github.com/eclipse-theia/theia/pull/16185)
+- [ai-chat-ui] fixed arrow up/down only triggering prompt history if visual top/bottom line [#16265](https://github.com/eclipse-theia/theia/pull/16265)
+- [ai-claude-code] initial Claude Code agent integration [#16273](https://github.com/eclipse-theia/theia/pull/16273)
+- [ai-core] Also watch non-existent template directories [#16251](https://github.com/eclipse-theia/theia/pull/16251)
+- [ai-google] improved error reporting for Google GenAI connector [#16228](https://github.com/eclipse-theia/theia/pull/16228)
+- [ai-ide] added "find files" tool function [#16250](https://github.com/eclipse-theia/theia/pull/16250)
+- [ai-ide] collapsed prompt fragment list 1st level by default [#16202](https://github.com/eclipse-theia/theia/pull/16202)
+- [ai-ide] fixed show variables and functions only from selected prompt variants [#15519](https://github.com/eclipse-theia/theia/pull/15519)
+- [ai-ide] improved getWorkspaceList to mark sub directories [#16170](https://github.com/eclipse-theia/theia/pull/16170)
+- [ai-ide] refined app tester prompt [#16147](https://github.com/eclipse-theia/theia/pull/16147)
+- [ai-ide] removed workspace directory structure function from default prompts [#16171](https://github.com/eclipse-theia/theia/pull/16171)
+- [ai-mcp-server] added model context protocol server integration for theia [#15832](https://github.com/eclipse-theia/theia/pull/15832)
+- [ai-openai] added info on bearer token [#16307](https://github.com/eclipse-theia/theia/pull/16307)
+- [ai-openai] correctly handled reasoning output of openai/gpt-oss-120b [#16282](https://github.com/eclipse-theia/theia/pull/16282)
+- [ai-openai] deployment configuration for Azure hosted models was added [#16324](https://github.com/eclipse-theia/theia/pull/16324)
+- [ai-openai] updated OpenAI models, added gpt-5 [#16169](https://github.com/eclipse-theia/theia/pull/16169)
+- [changelog] fixed changelog for 1.64.0 [#16103](https://github.com/eclipse-theia/theia/pull/16103)
+- [changelog] updated changelog.md [#16217](https://github.com/eclipse-theia/theia/pull/16217)
+- [core] added coding guidelines to project info [#16318](https://github.com/eclipse-theia/theia/pull/16318)
+- [core] cleaned up emitters and dangling references when Theia DockPanel disposed [#16317](https://github.com/eclipse-theia/theia/pull/16317)
+- [core] ended support for Node 18 and upgraded to node-gyp 11.x [#16218](https://github.com/eclipse-theia/theia/pull/16218) - Contributed on behalf of STMicroelectronics
+- [core] fixed api tests on windows [#16050](https://github.com/eclipse-theia/theia/pull/16050)
+- [core] fixed missing filters in save as dialog [#16247](https://github.com/eclipse-theia/theia/pull/16247) - Contributed on behalf of MVTec Software GmbH
+- [core] fixed react warning for duplicate createroot calls on singleton reactdialogs [#16306](https://github.com/eclipse-theia/theia/pull/16306)
+- [core] fixed test failures on Ubuntu with Node 22 [#16272](https://github.com/eclipse-theia/theia/pull/16272)
+- [core] fixed: correctly handle plugin-icons during menu creation and use tooltip [#16181](https://github.com/eclipse-theia/theia/pull/16181)
+- [core] localized property tooltips for `tasks.json` [#16300](https://github.com/eclipse-theia/theia/pull/16300)
+- [core] new contribution point to modify the shell layout data [#16242](https://github.com/eclipse-theia/theia/pull/16242)
+- [core] npm upgrade [#16264](https://github.com/eclipse-theia/theia/pull/16264)
+- [core] Passed correct "effectiveMenuPath" to menu actions [#16148](https://github.com/eclipse-theia/theia/pull/16148) - Contributed on behalf of STMicroelectronics
+- [core] ran npm upgrade [#15688](https://github.com/eclipse-theia/theia/pull/15688)
+- [core] replaced links in status bar items which provide markdown with safe commands [#16182](https://github.com/eclipse-theia/theia/pull/16182)
+- [core] restored extracted widget to main window [#15871](https://github.com/eclipse-theia/theia/pull/15871) - contributed on behalf of STMicroelectronics
+- [core] Reverted "Ensure context menu arguments are propagated to submenus" [#16139](https://github.com/eclipse-theia/theia/pull/16139)
+- [core] theia v1.64.0 released [#16100](https://github.com/eclipse-theia/theia/pull/16100)
+- [core] translation update for version 1.65.0 [#16329](https://github.com/eclipse-theia/theia/pull/16329)
+- [core] updated colors for editor gutter [#16096](https://github.com/eclipse-theia/theia/pull/16096)
+- [debug] added `evaluate in debug console` command [#16289](https://github.com/eclipse-theia/theia/pull/16289)
+- [debug] added `Run to Cursor` and `Run to Line` commands [#16219](https://github.com/eclipse-theia/theia/pull/16219)
+- [debug] don't accept/cancel breakpoint editor while its suggest widget is visible [#16285](https://github.com/eclipse-theia/theia/pull/16285)
+- [debug] Don't show inline stackframe pointer when line is empty [#16308](https://github.com/eclipse-theia/theia/pull/16308) - Contributed on behalf of MVTec Software GmbH
+- [debug] enhanced localization of the debug package [#16305](https://github.com/eclipse-theia/theia/pull/16305)
+- [debug] fixed breakpoints being lost when editing source [#16154](https://github.com/eclipse-theia/theia/pull/16154)
+- [debug] fixed enabling continue command if the debugger is active for pressing F5 [#14641](https://github.com/eclipse-theia/theia/pull/14641) - Contributed by MVTec Software GmbH
+- [debug] fixed line breakpoints not shifting if lines are inserted above [#16183](https://github.com/eclipse-theia/theia/pull/16183)
+- [debug] fixed text misalignment caused by inline breakpoint decoration [#16160](https://github.com/eclipse-theia/theia/pull/16160)
+- [debug] removed excessive spacing in breakpoint list [#16173](https://github.com/eclipse-theia/theia/pull/16173) - Contributed on behalf of STMicroelectronics
+- [debug] showed the error message when setting a variable fails [#16235](https://github.com/eclipse-theia/theia/pull/16235)
+- [debug] supported `copy value`/`copy as expression` in debug console [#16310](https://github.com/eclipse-theia/theia/pull/16310)
+- [editor] stored/restored navigation locations without warning [#16207](https://github.com/eclipse-theia/theia/pull/16207) - Contributed on behalf of STMicroelectronics
+- [ffmpeg] fixed ffmpeg cache write promise [#16297](https://github.com/eclipse-theia/theia/pull/16297)
+- [getting-started] added a link to usage data & telemetry info [#16184](https://github.com/eclipse-theia/theia/pull/16184)
+- [github] added sbom generation and upload workflow [#16290](https://github.com/eclipse-theia/theia/pull/16290)
+- [monaco] fixed two dots in save as dialog [#16299](https://github.com/eclipse-theia/theia/pull/16299)
+- [notebook] added support for vscode-notebook-cell uri's [#16276](https://github.com/eclipse-theia/theia/pull/16276)
+- [plugin] added argument processor for plugin toolbar command arguments [#16230](https://github.com/eclipse-theia/theia/pull/16230)
+- [plugin] new jupyter support and non chromium rendering fix [#16243](https://github.com/eclipse-theia/theia/pull/16243)
+- [plugin-ext] added automatic `${viewId}.open` command [#16239](https://github.com/eclipse-theia/theia/pull/16239)
+- [plugin-ext] correctly supported shadow dom when forwarding links from webviews [#16213](https://github.com/eclipse-theia/theia/pull/16213)
+- [plugin-ext] fixed error in previous PR [#16178](https://github.com/eclipse-theia/theia/pull/16178)
+- [plugin-ext] fixed leak in status bar registry that caused memory leaks on item updates [#16168](https://github.com/eclipse-theia/theia/pull/16168)
+- [plugin-ext] fixed missing new file entries from vscode extensions [#16241](https://github.com/eclipse-theia/theia/pull/16241) - Contributed on behalf of MVTec Software GmbH
+- [preferences] improved preferenceWidget state restoration on start and scope change [#16078](https://github.com/eclipse-theia/theia/pull/16078)
+- [scripts] updated translation workflow to include common dirs [#16328](https://github.com/eclipse-theia/theia/pull/16328)
+- [search-in-workspace] search in workspace / find in files functionality fixed in browser-only environment [#16231](https://github.com/eclipse-theia/theia/pull/16231)
+- [task] enhanced localization of the task package [#16286](https://github.com/eclipse-theia/theia/pull/16286)
+- [vscode] API evolution (public and proposed) to 1.104.0 [#16281](https://github.com/eclipse-theia/theia/pull/16281) - Contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.65.0">[Breaking Changes:](#breaking_changes_1.65.0)</a>
+
+- [ai-ide]`TaskContextFileStorageService.getStorageLocation` and `TaskContextFileStorageService.watchStorage` modified to run synchronously, with corresponding change of signature. [#16063](https://github.com/eclipse-theia/theia/pull/16063)
+- [core] Make Preferences available in the back end [#16017](https://github.com/eclipse-theia/theia/pull/16017) - Contributed on behalf of STMicroelectronics\
+This PR allows to user default and user preferences in the back-end process. See [Migration.md](./doc/Migration.md) for breaking API changes
+- [workspace] `WorkspaceService.reloadWindow` now requires the workspace path string parameter [#16238](https://github.com/eclipse-theia/theia/pull/16238)
+- [filesystem] browser-only: fixed Safari compatibility issues, refactored implementation to use OPFS API with web workers, implemented file watching, folder copying, file/folder download and upload capabilities with streaming support. `OPFSFileSystemProvider` rewritten, `OPFSInitialization.getRootDirectory()` signature changed. `FileUploadService`/`FileDownloadService` moved/renamed. See [Migration.md](./doc/Migration.md) for migration steps. [#16187](https://github.com/eclipse-theia/theia/pull/16187)
+
+## 1.64.0 - 7/31/2025
+
+- [ai-chat] adapted the default of the summary agent to gtp-4o [#16042](https://github.com/eclipse-theia/theia/pull/16042)
+- [ai-chat] added session cleanup to `AgentDelegationTool` [#15996](https://github.com/eclipse-theia/theia/pull/15996)
+- [ai-chat] correctly handled stream responses [#15942](https://github.com/eclipse-theia/theia/pull/15942)
+- [ai-chat] preserved delegation content [#16066](https://github.com/eclipse-theia/theia/pull/16066)
+- [ai-chat] reduced formatter selection prompts for changeset elements [#16094](https://github.com/eclipse-theia/theia/pull/16094)
+- [ai-chat-ui] fixed cancel on escape in chat input [#16068](https://github.com/eclipse-theia/theia/pull/16068)
+- [ai-chat-ui] improved chatUI auto-scroll / scroll-lock consistency [#15936](https://github.com/eclipse-theia/theia/pull/15936)
+- [ai-chat-ui] improved delegated content part styling [#15956](https://github.com/eclipse-theia/theia/pull/15956)
+- [ai-chat-ui] renamed 'pin agent' to 'agent' to avoid confusion [#16072](https://github.com/eclipse-theia/theia/pull/16072)
+- [ai-core] added AI model aliases and default models [#15782](https://github.com/eclipse-theia/theia/pull/15782)
+- [ai-core] displayed warning when selected variant does not exist [#15974](https://github.com/eclipse-theia/theia/pull/15974)
+- [ai-core] fixed startup crash when 'ai-chat' was not included [#15902](https://github.com/eclipse-theia/theia/pull/15902)
+- [ai-ide] added functions for launch configuration [#15941](https://github.com/eclipse-theia/theia/pull/15941)
+- [ai-ide] introduced puppeteer to manage the browser instance [#15734](https://github.com/eclipse-theia/theia/pull/15734)
+- [ai-ide] put new prompt templates under MIT [#16051](https://github.com/eclipse-theia/theia/pull/16051)
+- [ai-ide] promoted AI IDE features to beta [#16058](https://github.com/eclipse-theia/theia/pull/16058)
+- [ai-ide] refined architect task context creation prompt [#16059](https://github.com/eclipse-theia/theia/pull/16059)
+- [ai-ide] showed selected prompted variant if configured, showed default otherwise [#15907](https://github.com/eclipse-theia/theia/pull/15907)
+- [ai-ide] updated toolProvider to handle cancellation [#15951](https://github.com/eclipse-theia/theia/pull/15951)
+- [ai-ide] used the agent name that requested the tool call in the change set title [#15952](https://github.com/eclipse-theia/theia/pull/15952) - Contributed on behalf of Lonti.com Pty Lt
+- [ai-ollama] fixed crash in ollama language model [#16091](https://github.com/eclipse-theia/theia/pull/16091)
+- [ai-ollama] used available parameter information from the provided tool description [#15575](https://github.com/eclipse-theia/theia/pull/15575)
+- [application-package] bumped vscode API compatibility to 1.102.3 [#16081](https://github.com/eclipse-theia/theia/pull/16081) - Contributed on behalf of STMicroelectronics
+- [core] bumped cookie to 1.0.2 [#16041](https://github.com/eclipse-theia/theia/pull/16041) - contributed by STMicroelectronics
+- [core] bumped nyc to 17.1.0 [#15989](https://github.com/eclipse-theia/theia/pull/15989) - contributed by STMicroelectronics
+- [core] correctly detached from DOM in DynamicMenuWidget [#16019](https://github.com/eclipse-theia/theia/pull/16019)
+- [core] enabled clicks inside interactive hover tooltips and opened tooltip on status-bar click [#15971](https://github.com/eclipse-theia/theia/pull/15971)
+- [core] ensured double click on tab maximizes area [#16079](https://github.com/eclipse-theia/theia/pull/16079)
+- [core] fix cannot drop explorer view files on AI chat input on Windows [#15979](https://github.com/eclipse-theia/theia/pull/15979) - contributed on behalf of Lonti.com Pty Ltd.
+- [core] fix: dynamicMenuWidget memory leak  [#15982](https://github.com/eclipse-theia/theia/pull/15982) - contributed by Hbb
+- [core] fixed default locale issue [#16093](https://github.com/eclipse-theia/theia/pull/16093)
+- [core] fixed memory leak in RenderedToolbarItemImpl [#15949](https://github.com/eclipse-theia/theia/pull/15949) - contributed on behalf of Lonti.com Pty Ltd
+- [core] fixed stale tree selection [#15928](https://github.com/eclipse-theia/theia/pull/15928)
+- [core] fixed typeError in updateAutoSaveMode [#15991](https://github.com/eclipse-theia/theia/pull/15991)
+- [core] reenabled deprecated paste command in electron [#15918](https://github.com/eclipse-theia/theia/pull/15918) - contributed on behalf of STMicroelectronics
+- [core] setting service gracefully handled ENOENT [#15803](https://github.com/eclipse-theia/theia/pull/15803)
+- [core] translation update for version 1.64.0 [#16099](https://github.com/eclipse-theia/theia/pull/16099)
+- [core] ui fixes (squashed) [#15953](https://github.com/eclipse-theia/theia/pull/15953)
+- [doc] updated publishing guide documentation [#15939](https://github.com/eclipse-theia/theia/pull/15939)
+- [editor] removed now unneeded EditorManager override [#15934](https://github.com/eclipse-theia/theia/pull/15934)
+- [electron] updated to Electron 37.2.1 [#15999](https://github.com/eclipse-theia/theia/pull/15999)
+- [monaco] ide cannot fully restore to the previous state after restarting [#15898](https://github.com/eclipse-theia/theia/pull/15898)
+- [navigator] removed double-click handler that caused folders to auto-open [#15869](https://github.com/eclipse-theia/theia/pull/15869)
+- [notebook] fixed usage of lodash debounce [#16045](https://github.com/eclipse-theia/theia/pull/16045)
+- [playwright] exported terminal, monaco and welcome-view playwright utilities [#16013](https://github.com/eclipse-theia/theia/pull/16013)
+- [playwright] made expectation independent from execution order [#16047](https://github.com/eclipse-theia/theia/pull/16047)
+- [plugin-ext] implemented support for remote MCP server [#16002](https://github.com/eclipse-theia/theia/pull/16002)
+- [remote] improved type safety of remote ssh config [#15671](https://github.com/eclipse-theia/theia/pull/15671)
+- [remote] used environment variable instead of wmic to get remote architecture [#16004](https://github.com/eclipse-theia/theia/pull/16004)
+- [remote] used node 22 for remote containers [#15937](https://github.com/eclipse-theia/theia/pull/15937)
+- [scm] added the 3-way merge editor [#15701](https://github.com/eclipse-theia/theia/pull/15701)
+- [scm] fixed minor issues with scroll sync [#16038](https://github.com/eclipse-theia/theia/pull/16038)
+- [scm] set relative sizes for horizontal split panel [#16036](https://github.com/eclipse-theia/theia/pull/16036)
+- [toolbar] fixed styling of main toolbar items so enabled items have a pointer cursor [#15948](https://github.com/eclipse-theia/theia/pull/15948) - contributed on behalf of Lonti.com Pty Ltd
+- [vsx-registry] disabled extension recommendations [#15830](https://github.com/eclipse-theia/theia/pull/15830)
+- [vsx-registry] restored location for the clear all actions in vsx extension view [#15923](https://github.com/eclipse-theia/theia/pull/15923) - contributed on behalf of STMicroelectronics
+- [workflows] published next version once a week [#15965](https://github.com/eclipse-theia/theia/pull/15965)
+
+<a name="breaking_changes_1.64.0">[Breaking Changes:](#breaking_changes_1.64.0)</a>
+
+- [ai-core] extracts UI from `@theia/ai-core` and `@theia/ai-mcp` to `@theia/ai-core-ui` and `@theia/ai-mcp-ui` [#16075](https://github.com/eclipse-theia/theia/pull/16075).\
+  Include these new packages to restore the old behavior. Also moves the AI Enable preference to `@theia/ai-ide` and enables the AI features by default if `@theia/ai-ide` is not included.
+
+## 1.63 - 6/26/2025
+
+- [ai-anthropic] implemented prompt caching for Anthropic [#15731](https://github.com/eclipse-theia/theia/pull/15731)
+- [ai-anthropic] removed tool results from subsequential requests [#15702](https://github.com/eclipse-theia/theia/pull/15702)
+- [ai-anthropic] reverted "fix: remove tool results from subsequential requests" [#15721](https://github.com/eclipse-theia/theia/pull/15721)
+- [ai-anthropic] set opus 4 to 32000 max tokens [#15788](https://github.com/eclipse-theia/theia/pull/15788)
+- [ai-chat] adapted all prompt ids to common schema [#15880](https://github.com/eclipse-theia/theia/pull/15880)
+- [ai-chat] added async initialization to changesetfileelement [#15761](https://github.com/eclipse-theia/theia/pull/15761)
+- [ai-chat] enabled agent-to-agent delegation via tool calls [#15736](https://github.com/eclipse-theia/theia/pull/15736)
+- [ai-chat] filtered out error messages from the messages sent to the llm [#15720](https://github.com/eclipse-theia/theia/pull/15720)
+- [ai-chat] fixed change set deletion [#15759](https://github.com/eclipse-theia/theia/pull/15759)
+- [ai-chat] fixed pinning of the last mentioned agent rather than the first one [#15777](https://github.com/eclipse-theia/theia/pull/15777)
+- [ai-chat] introduced tool call confirmation UI [#15714](https://github.com/eclipse-theia/theia/pull/15714)
+- [ai-chat] removed requirement that agent has to be mentioned first [#15854](https://github.com/eclipse-theia/theia/pull/15854)
+- [ai-chat] sanitized task context labels [#15762](https://github.com/eclipse-theia/theia/pull/15762)
+- [ai-chat] provided a task context management / agent [#15732](https://github.com/eclipse-theia/theia/pull/15732)
+- [ai-chat-ui] added chat retry button [#15779](https://github.com/eclipse-theia/theia/pull/15779)
+- [ai-chat-ui] fixed chat input widget not tracking branches and pending state [#15727](https://github.com/eclipse-theia/theia/pull/15727)
+- [ai-chat-ui] fixed difficulty to scroll up when auto scroll is enabled [#15748](https://github.com/eclipse-theia/theia/pull/15748)
+- [ai-chat-ui] fixed paste handling in chat input [#15766](https://github.com/eclipse-theia/theia/pull/15766)
+- [ai-chat-ui] fixed temporary scroll lock when user scrolls up in AI Chat [#15683](https://github.com/eclipse-theia/theia/pull/15683)
+- [ai-chat-ui] fixed toolcall spinner [#15757](https://github.com/eclipse-theia/theia/pull/15757)
+- [ai-chat-ui] showed active chat in chat dropdown [#15723](https://github.com/eclipse-theia/theia/pull/15723)
+- [ai-chat-ui] started chat from task context [#15700](https://github.com/eclipse-theia/theia/pull/15700)
+- [ai-chat-ui] supported instant request for chat initialized with task context and agent [#15778](https://github.com/eclipse-theia/theia/pull/15778)
+- [ai-chat-ui] replaced YOLO terminology with "Always Allow" [#15756](https://github.com/eclipse-theia/theia/pull/15756)
+- [ai-code-completion] added support for custom AI variables in code completion prompt [#15681](https://github.com/eclipse-theia/theia/pull/15681) - Contributed on behalf of Lonti.com Pty Ltd.
+- [ai-code-completion] fixed caching in code completion [#15855](https://github.com/eclipse-theia/theia/pull/15855)
+- [ai-code-completion] worked on improving code completion [#15715](https://github.com/eclipse-theia/theia/pull/15715)
+- [ai-core] added chat variable for all open editors [#15775](https://github.com/eclipse-theia/theia/pull/15775)
+- [ai-core] added fall back to default prompts if selected does not exist [#15879](https://github.com/eclipse-theia/theia/pull/15879)
+- [ai-core] AI features accessible when AI is not enabled [#15780](https://github.com/eclipse-theia/theia/pull/15780)
+- [ai-core] allowed to increase the number of retries before failing [#15730](https://github.com/eclipse-theia/theia/pull/15730)
+- [ai-core] allowed adding variants via files [#15815](https://github.com/eclipse-theia/theia/pull/15815)
+- [ai-core] fixed bug that customizations are treated as variants [#15846](https://github.com/eclipse-theia/theia/pull/15846)
+- [ai-core] handled toolCall errors gracefully instead of throwing [#15800](https://github.com/eclipse-theia/theia/pull/15800)
+- [ai-core] implemented theia-ai agent completion notification [#15816](https://github.com/eclipse-theia/theia/pull/15816)
+- [ai-core] improved image support for tool calls [#15765](https://github.com/eclipse-theia/theia/pull/15765)
+- [ai-core] fixed prompt fragment view resetting custom prompt fragments [#15852](https://github.com/eclipse-theia/theia/pull/15852)
+- [ai-editor] improved ask AI feature [#15725](https://github.com/eclipse-theia/theia/pull/15725)
+- [ai-editor] refined inline Ask AI chat input appearance [#15885](https://github.com/eclipse-theia/theia/pull/15885)
+- [ai-editor] started chat from editor context [#15712](https://github.com/eclipse-theia/theia/pull/15712)
+- [ai-editor] used chatInputWidget in AskAI Input and fixed keyboard scrolling [#15781](https://github.com/eclipse-theia/theia/pull/15781)
+- [ai-editor] streamlined ask AI commands and fixed send to AI chat error [#15839](https://github.com/eclipse-theia/theia/pull/15839)
+- [ai-google] updated the Google AI SDK [#15737](https://github.com/eclipse-theia/theia/pull/15737)
+- [ai-ide] added ai tools for write through file changes [#15717](https://github.com/eclipse-theia/theia/pull/15717)
+- [ai-ide] consolidated coder prompts [#15733](https://github.com/eclipse-theia/theia/pull/15733)
+- [ai-ide] fixed agent tree selection highlighting in AI configuration widget [#15850](https://github.com/eclipse-theia/theia/pull/15850)
+- [ai-ide] fixed AI Configuration widget tab bar overflow [#15739](https://github.com/eclipse-theia/theia/pull/15739)
+- [ai-ide] included the ai-ide stylesheet in the secondary window [#15752](https://github.com/eclipse-theia/theia/pull/15752)
+- [ai-ide] introduced appTester agent via browser automation [#15713](https://github.com/eclipse-theia/theia/pull/15713)
+- [ai-ide] made workspace functions token efficient [#15703](https://github.com/eclipse-theia/theia/pull/15703)
+- [ai-ide] made workspace search function more efficient / use less tokens [#15743](https://github.com/eclipse-theia/theia/pull/15743)
+- [ai-ide] moved AI configuration view to main [#15726](https://github.com/eclipse-theia/theia/pull/15726)
+- [ai-ide] refined coder prompt [#15774](https://github.com/eclipse-theia/theia/pull/15774)
+- [ai-ide] reminded coder to use file change functions [#15848](https://github.com/eclipse-theia/theia/pull/15848)
+- [ai-ide] reorganized architect prompts [#15859](https://github.com/eclipse-theia/theia/pull/15859)
+- [ai-ide] used relative path in search results in workspace function [#15704](https://github.com/eclipse-theia/theia/pull/15704)
+- [ai-ide] workspace search function allowed specifying file extensions [#15699](https://github.com/eclipse-theia/theia/pull/15699)
+- [ai-ollama] updated ollama version and supported newest features [#15795](https://github.com/eclipse-theia/theia/pull/15795)
+- [ai-openai] made sure to add openai stream options only in streaming models [#15706](https://github.com/eclipse-theia/theia/pull/15706)
+- [ai-openai] supported more than 10 tool calls via OpenAI SDK [#15696](https://github.com/eclipse-theia/theia/pull/15696)
+- [application-package] bumped vscode API compatibility to 1.101.1 [#15888](https://github.com/eclipse-theia/theia/pull/15888) - contributed on behalf of STMicroelectronics
+- [core] cancelled hover preview on right mouse click [#15826](https://github.com/eclipse-theia/theia/pull/15826)
+- [core] didn't focus window to reveal widget [#15760](https://github.com/eclipse-theia/theia/pull/15760)
+- [core] didn't steal global focus for widget activation [#15735](https://github.com/eclipse-theia/theia/pull/15735)
+- [core] fixed getMenuNode() for leaf nodes [#15845](https://github.com/eclipse-theia/theia/pull/15845) - contributed on behalf of STMicroelectronics
+- [core] fixed initial configuration of backend loggers [#15705](https://github.com/eclipse-theia/theia/pull/15705)
+- [core] fixed problems with menu item 15828_menu_visibility [#15856](https://github.com/eclipse-theia/theia/pull/15856) - Contributed on behalf of STMicroelectronics
+- [core] fixed revealTab [#15754](https://github.com/eclipse-theia/theia/pull/15754)
+- [core] listened for model will save events directly instead of registering a save participant [#15787](https://github.com/eclipse-theia/theia/pull/15787) - contributed on behalf of STMicroelectronics
+- [core] removed obsolete menu workaround [#15753](https://github.com/eclipse-theia/theia/pull/15753) - Contributed on behalf of STMicroelectronics
+- [core] returned undefined instead of throwing when getting non-existent menu [#15792](https://github.com/eclipse-theia/theia/pull/15792) - Contributed on behalf of STMicroelectronics
+- [core] sync selection if props change [#15784](https://github.com/eclipse-theia/theia/pull/15784)
+- [core] theia 1.62.0 released [#15679](https://github.com/eclipse-theia/theia/pull/15679)
+- [core] translation update for version 1.63.0 [#15892](https://github.com/eclipse-theia/theia/pull/15892)
+- [core] updated electron to version 36.4.0 [#15837](https://github.com/eclipse-theia/theia/pull/15837) - contributed on behalf of STMicroelectronics
+- [core] Updated translations for version 1.62.0 [#15678](https://github.com/eclipse-theia/theia/pull/15678)
+- [core] used Ctrl+Tab for tab switching on Mac [#15763](https://github.com/eclipse-theia/theia/pull/15763)
+- [debug] enabled multiSelect for the debugBreakpointsWidget [#15749](https://github.com/eclipse-theia/theia/pull/15749)
+- [doc] added (major) dependency update to publishing [#15674](https://github.com/eclipse-theia/theia/pull/15674)
+- [editor] added missing NLS template item for format on save [#15813](https://github.com/eclipse-theia/theia/pull/15813)
+- [electron-browser] fixed localization of files [#15677](https://github.com/eclipse-theia/theia/pull/15677)
+- [filesystem] bumped multer version to 2.0.1 [#15808](https://github.com/eclipse-theia/theia/pull/15808) - contributed on behalf of STMicroelectronics
+- [filesystem] bumped multer version to 2.0.1 [#15806](https://github.com/eclipse-theia/theia/pull/15806) - Contributed on behalf of STMicroelectronics
+- [filesystem] bumped tar-fs to 3.0.9 on 1.61.1 [#15805](https://github.com/eclipse-theia/theia/pull/15805)
+- [filesystem] deps: bumped tar-fs to 3.0.9 [#15719](https://github.com/eclipse-theia/theia/pull/15719) - contributed by STMicroelectronics
+- [general] updated project info with styling information [#15722](https://github.com/eclipse-theia/theia/pull/15722)
+- [monaco] enacted code actions when change set file was created [#15724](https://github.com/eclipse-theia/theia/pull/15724)
+- [monaco] fixed existence check when contributing monaco menu items [#15746](https://github.com/eclipse-theia/theia/pull/15746) - Contributed on behalf of STMicroelectronics
+- [playwright] avoided playwright tests depending on cwd [#15676](https://github.com/eclipse-theia/theia/pull/15676) - Contributed by MVTec Software GmbH
+- [playwright] fixed playwright tests on windows [#15684](https://github.com/eclipse-theia/theia/pull/15684) - Contributed by MVTec Software GmbH
+- [plugin] added support for the new vscode.lm.registerMcpServerDefinitionProvider API [#15755](https://github.com/eclipse-theia/theia/pull/15755)
+- [plugin] supported encoding/decoding from workspace and while opening text documents [#15873](https://github.com/eclipse-theia/theia/pull/15873) - Contributed on behalf of STMicroelectronics
+- [project-info] added widgets, commands and toolbar to project info [#15697](https://github.com/eclipse-theia/theia/pull/15697)
+- [scm] amended enablement/visibility checks for dirty diff widget toolbar actions [#15851](https://github.com/eclipse-theia/theia/pull/15851)
+- [search-in-workspace] fixed bug with incorrect height calculation of the search field [#15881](https://github.com/eclipse-theia/theia/pull/15881)
+- [toolbar] restored toolbar default items [#15878](https://github.com/eclipse-theia/theia/pull/15878)
+
+## 1.62.0 - 5/28/2025
+
+- [ai-anthropic] added Claude 4 models [#15640](https://github.com/eclipse-theia/theia/pull/15640)
+- [ai-chat] added logic to handle empty text response correctly [#15638](https://github.com/eclipse-theia/theia/pull/15638)
+- [ai-chat] overloaded ChatToolRequest.handler [#15655](https://github.com/eclipse-theia/theia/pull/15655)
+- [ai-chat-ui] added logic to hide suggestions from chat input for message editing [#15617](https://github.com/eclipse-theia/theia/pull/15617)
+- [ai-chat-ui] fixed chat input field to show a vertical scroll bar if content overflows [#15654](https://github.com/eclipse-theia/theia/pull/15654)
+- [ai-code-completion] introduced debounce for inline AI code completion [#15619](https://github.com/eclipse-theia/theia/pull/15619)
+- [ai-core] added check for a valid LanguageModelStreamResponsePart [#15653](https://github.com/eclipse-theia/theia/pull/15653)
+- [ai-core] added default context resolution for custom agents [#15571](https://github.com/eclipse-theia/theia/pull/15571)
+- [ai-core] added new generic AI communication model [#15409](https://github.com/eclipse-theia/theia/pull/15409) - Contributed on behalf of STMicroelectronics
+- [ai-ide] added initial prompt for coder agent mode [#15569](https://github.com/eclipse-theia/theia/pull/15569)
+- [ai-ide] added logic to open AI configuration view at bottom [#15637](https://github.com/eclipse-theia/theia/pull/15637)
+- [ai-ide] added next prompt for architect [#15649](https://github.com/eclipse-theia/theia/pull/15649)
+- [ai-ide] cleaned up next coder prompt [#15634](https://github.com/eclipse-theia/theia/pull/15634)
+- [ai-ide] clarified resolution of context files for coder an architect [#15579](https://github.com/eclipse-theia/theia/pull/15579)
+- [ai-ide] fixed a repetition in the coder prompt [#15650](https://github.com/eclipse-theia/theia/pull/15650)
+- [ai-ide] improved file change set functions [#15642](https://github.com/eclipse-theia/theia/pull/15642)
+- [ai-openai] added stream_options/include_usage only for openai models [#15615](https://github.com/eclipse-theia/theia/pull/15615)
+- [ai-vercel-ai] clarified API key description for Vercel AI keys [#15665](https://github.com/eclipse-theia/theia/pull/15665)
+- [ai-vercel-ai] introduced experimental generic LLM provider via Vercel AI [#15482](https://github.com/eclipse-theia/theia/pull/15482)
+- [collaboration] updated OCT integration to v0.3 [#15633](https://github.com/eclipse-theia/theia/pull/15633)
+- [core] added logic to close secondary windows on reload [#15591](https://github.com/eclipse-theia/theia/pull/15591) - Contributed on behalf of STMicroelectronics
+- [core] added logic to render groups correctly in "more" tab bar menu [#15647](https://github.com/eclipse-theia/theia/pull/15647) - Contributed on behalf of STMicroelectronics
+- [core] added logic to update tree upon becoming visible [#15595](https://github.com/eclipse-theia/theia/pull/15595) - Contributed on behalf of STMicroelectronics
+- [core] added logic to use pointer capture for split handle dragging [#15643](https://github.com/eclipse-theia/theia/pull/15643) - Contributed on behalf of STMicroelectronics
+- [core] added logic to use same autosave heuristic when closing widget [#15502](https://github.com/eclipse-theia/theia/pull/15502)
+- [core] bumped dompurify to 3.2.4 [#15564](https://github.com/eclipse-theia/theia/pull/15564) - Contributed by STMicroelectronics
+- [core] cleaned up handling of "toggle maximized" [#15547](https://github.com/eclipse-theia/theia/pull/15547) - Contributed on behalf of STMicroelectronics
+- [core] improved handling of logging with proxies [#15478](https://github.com/eclipse-theia/theia/pull/15478)
+- [core] made hover-service use platform showPopover() [#15452](https://github.com/eclipse-theia/theia/pull/15452)
+- [debug] added logic to subscribe to decoration changes at initialization [#15573](https://github.com/eclipse-theia/theia/pull/15573) - Contributed by MVTec Software GmbH
+- [debug] allowed to see editor hovers while debugging [#15609](https://github.com/eclipse-theia/theia/pull/15609) - Contributed by MVTec Software GmbH
+- [dev-packages] fixed ssh terminals [#15443](https://github.com/eclipse-theia/theia/pull/15443)
+- [editor] added logic to respect editor associations when opening diff-editors [#15422](https://github.com/eclipse-theia/theia/pull/15422)
+- [editor] fixed "Show all opened editors" dropdown display by using correct icon class type [#15624](https://github.com/eclipse-theia/theia/pull/15624)
+- [filesystem] bumped multer to 2.0.0 [#15614](https://github.com/eclipse-theia/theia/pull/15614) - Contributed by STMicroelectronics
+- [filesystem] bumped tar-fs to 3.0.8 [#15562](https://github.com/eclipse-theia/theia/pull/15562) - Contributed by STMicroelectronics
+- [notebook] made monaco commands available through command palette for notebook cells [#15538](https://github.com/eclipse-theia/theia/pull/15538)
+- [playwright] improved playwright tests reliability [#15446](https://github.com/eclipse-theia/theia/pull/15446)
+- [remote-wsl] added WSL remote support [#15543](https://github.com/eclipse-theia/theia/pull/15543)
+- [vscode] bumped vscode API compatibility to 1.99.3 [#15658](https://github.com/eclipse-theia/theia/pull/15658)
+- [vscode] added support for CommentAuthorInformation in CommentThread canreply [#15598](https://github.com/eclipse-theia/theia/pull/15598) - Contributed on behalf of STMicroelectronics
+- [vscode] added support for TerminalState shell property [#15514](https://github.com/eclipse-theia/theia/pull/15514) - Contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.62.0">[Breaking Changes:](#breaking_changes_1.62.0)</a>
+
+- [core] refactored menu nodes [#14676](https://github.com/eclipse-theia/theia/pull/14676) - Contributed on behalf of STMicroelectronics
+- [ai-core] refactored prompt management and the agent registration interface [#15632](https://github.com/eclipse-theia/theia/pull/15632)\
+  Check the PR for more information.
+- [ai-history]  updated logic to use communication model in AI history [#15540](https://github.com/eclipse-theia/theia/pull/15540) - Contributed by STMicroelectronics\
+  This refactoring removes the communication recording service. Manual recording is no longer needed. When using the `LanguageModelService`, LLM interactions are automatically recorded into a communication model, which can be inspected in the history view.
+- [monaco] implemented "code actions on save" [#15555](https://github.com/eclipse-theia/theia/pull/15555) - Contributed on behalf of STMicroelectronics\
+  Replaced `MonacoEditorModel.onWillSave` "wait until event" event with `registerWillSaveModelListener` for simpler semantics. Also removed the `EditorModelService.onWillSave`
+  as it's pure convenience and unused in framework code.
+
+## 1.61.0 - 4/29/2025
+
+- [ai-anthropic] fix: do not set anthropic tool choice without tools [#15329](https://github.com/eclipse-theia/theia/pull/15329)
+- [ai-chat] correctly returned tool input when creating the message [#15451](https://github.com/eclipse-theia/theia/pull/15451)
+- [ai-chat] enhanced streaming content parsing for incomplete response content matches [#15387](https://github.com/eclipse-theia/theia/pull/15387)
+- [ai-chat] added agent prompt suggestions & chat summary [#15427](https://github.com/eclipse-theia/theia/pull/15427)
+- [ai-chat] added customizable welcome message [#15316](https://github.com/eclipse-theia/theia/pull/15316)
+- [ai-chat] collapsed label from right & no printed &nbsp; [#15344](https://github.com/eclipse-theia/theia/pull/15344)
+- [ai-chat] fixed context menu paste [#15222](https://github.com/eclipse-theia/theia/pull/15222)
+- [ai-chat] fixed space issue after variables and agent label in chat view [#15491](https://github.com/eclipse-theia/theia/pull/15491)
+- [ai-chat] improved style of code blocks in modern theme [#15351](https://github.com/eclipse-theia/theia/pull/15351)
+- [ai-chat] introduced editable chat requests [#15479](https://github.com/eclipse-theia/theia/pull/15479)
+- [ai-chat] made private functions and injections protected in chatviewtreewidget to make them overridable [#15297](https://github.com/eclipse-theia/theia/pull/15297) - Contributed by MVTec Software GmbH
+- [ai-chat] removed outline in the chat session settings editor [#15356](https://github.com/eclipse-theia/theia/pull/15356)
+- [ai-chat] consolidated widget labels [#15304](https://github.com/eclipse-theia/theia/pull/15304)
+- [ai-chat] fixed communication recording in orchestrator [#15328](https://github.com/eclipse-theia/theia/pull/15328)
+- [ai-code-completion] fixed typo in code completion prompt [#15383](https://github.com/eclipse-theia/theia/pull/15383)
+- [ai-code-completion] provided range to completion item to allow for correct inline display [#15398](https://github.com/eclipse-theia/theia/pull/15398)
+- [ai-code-completion] turned automatic inline code completion off by default [#15333](https://github.com/eclipse-theia/theia/pull/15333)
+- [ai-core] added shortcut for adding the current file to the ai chat context [#15252](https://github.com/eclipse-theia/theia/pull/15252)
+- [ai-core] fixed response content in language model utility [#15377](https://github.com/eclipse-theia/theia/pull/15377)
+- [ai-core] made parameters in ToolRequest mandatory [#15288](https://github.com/eclipse-theia/theia/pull/15288)
+- [ai-core] resolved unresolved variables to empty string [#15463](https://github.com/eclipse-theia/theia/pull/15463)
+- [ai-core] white label prompt templates [#15322](https://github.com/eclipse-theia/theia/pull/15322) - Contributed by MVTec Software GmbH
+- [ai-core] added initial support for tracking token usage [#15378](https://github.com/eclipse-theia/theia/pull/15378)
+- [ai-core] allowed project specific prompt additions [#15236](https://github.com/eclipse-theia/theia/pull/15236)
+- [ai-core] allowed workspace specific custom agents [#15457](https://github.com/eclipse-theia/theia/pull/15457)
+- [ai-core] ensured all tool providers bound to self [#15330](https://github.com/eclipse-theia/theia/pull/15330)
+- [ai-google] added gemini flash 2.5 to default models [#15487](https://github.com/eclipse-theia/theia/pull/15487)
+- [ai-google] added native gemini provider [#15334](https://github.com/eclipse-theia/theia/pull/15334)
+- [ai-history] more legible history entries [#15483](https://github.com/eclipse-theia/theia/pull/15483)
+- [ai-ide] added a new tool which allows to list and run tasks [#15504](https://github.com/eclipse-theia/theia/pull/15504)
+- [ai-ide] added a suggestion to architect to summarize the current session and continue with coder [#15512](https://github.com/eclipse-theia/theia/pull/15512)
+- [ai-ide] added project info prompt fragment [#15449](https://github.com/eclipse-theia/theia/pull/15449)
+- [ai-ide] clarified replace function description [#15442](https://github.com/eclipse-theia/theia/pull/15442)
+- [ai-ide] fixed getFileDiagnostics waits forever [#15305](https://github.com/eclipse-theia/theia/pull/15305)
+- [ai-ide] minor improvements mcp view [#15364](https://github.com/eclipse-theia/theia/pull/15364)
+- [ai-ide] modified link in AI chat instructions to show AI settings directly [#15326](https://github.com/eclipse-theia/theia/pull/15326)
+- [ai-ide] refined ai setting descriptions [#15250](https://github.com/eclipse-theia/theia/pull/15250)
+- [ai-ide] refined coder prompt [#15358](https://github.com/eclipse-theia/theia/pull/15358)
+- [ai-ide] used camelCase in React SVG [#15367](https://github.com/eclipse-theia/theia/pull/15367)
+- [ai-ide, ai-mcp] added MCP Server config view to AI Configuration [#15280](https://github.com/eclipse-theia/theia/pull/15280)
+- [ai-mcp] allowed to add all MCP functions via prompt fragment [#15270](https://github.com/eclipse-theia/theia/pull/15270)
+- [ai-ollama] fixed Ollama regression in Theia 1.60 [#15476](https://github.com/eclipse-theia/theia/pull/15476)
+- [ai-openai] added gpt-4.1 models to the list of default models [#15465](https://github.com/eclipse-theia/theia/pull/15465)
+- [ai-scanoss] fixed scanoss button/icon in chat ui [#15339](https://github.com/eclipse-theia/theia/pull/15339)
+- [api-samples] used `ElectronConnectionHandler` to connect updater services [#15430](https://github.com/eclipse-theia/theia/pull/15430)
+- [application-package] bumped VS Code API version to 1.98.2 [#15341](https://github.com/eclipse-theia/theia/pull/15341) - Contributed on behalf of STMicroelectronics
+- [console] added missing `editor` dependency to `console` [#15354](https://github.com/eclipse-theia/theia/pull/15354)
+- [console] waited for async creation of debug console widget [#15388](https://github.com/eclipse-theia/theia/pull/15388) - Contributed on behalf of STMicroelectronics
+- [core] clarified error for multiple occurrences during replace [#15481](https://github.com/eclipse-theia/theia/pull/15481)
+- [core] did not re-export the configuration folder as env variable [#15376](https://github.com/eclipse-theia/theia/pull/15376)
+- [core] fixed resolve from root [#15331](https://github.com/eclipse-theia/theia/pull/15331)
+- [core] fixed switching the localization language back to the default [#15445](https://github.com/eclipse-theia/theia/pull/15445)
+- [core] hid overflow in view container headers [#15321](https://github.com/eclipse-theia/theia/pull/15321) - contributed on behalf of STMicroelectronics
+- [core] hide overflow on sidebar-toolbar [#15492](https://github.com/eclipse-theia/theia/pull/15492) - contributed on behalf of STMicroelectronics
+- [core] limited the width of tab-bar rows to 100% of parent [#15260](https://github.com/eclipse-theia/theia/pull/15260) - contributed on behalf of STMicroelectronics
+- [core] made icons right-aligned [#15373](https://github.com/eclipse-theia/theia/pull/15373) - contributed on behalf of STMicroelectronics
+- [core] made preventTabbingOutsideDialog more easily overridable [#15460](https://github.com/eclipse-theia/theia/pull/15460)
+- [core] relayout dock panel when breadcrumbs became active [#15342](https://github.com/eclipse-theia/theia/pull/15342) - contributed on behalf of STMicroelectronics
+- [core] removed es6-promise & setImmediate [#15436](https://github.com/eclipse-theia/theia/pull/15436) - webperf contribution
+- [core] reverted #15331 to fix webviews [#15421](https://github.com/eclipse-theia/theia/pull/15421) - Contributed on behalf of STMicroelectronics
+- [core] set selection upon editor navigation only after editor was fully visible [#15302](https://github.com/eclipse-theia/theia/pull/15302) - contributed on behalf of STMicroelectronics
+- [core] theia 1.60.0 release [#15385](https://github.com/eclipse-theia/theia/pull/15385)
+- [core] translation update for version 1.60.0 [#15382](https://github.com/eclipse-theia/theia/pull/15382) - triggered by @sgraband
+- [core] used fixed version 1.5.5 of perfect-scrollbar [#15279](https://github.com/eclipse-theia/theia/pull/15279) - contributed on behalf of STMicroelectronics
+- [debug] fixed breakpoint editor shrinking in size [#15515](https://github.com/eclipse-theia/theia/pull/15515)
+- [debug] reacted to editor model changing [#15509](https://github.com/eclipse-theia/theia/pull/15509)
+- [debug] used editor widget as key for debug editor models [#15516](https://github.com/eclipse-theia/theia/pull/15516) - contributed on behalf of STMicroelectronics
+- [dev-container] added DOCKER_HOST support to devcontainer [#15350](https://github.com/eclipse-theia/theia/pull/15350)
+- [docs] fixed broken links in documentation [#15454](https://github.com/eclipse-theia/theia/pull/15454)
+- [getting-started] added news section with AI to welcome page [#15269](https://github.com/eclipse-theia/theia/pull/15269)
+- [monaco] avoided double registration of sticky scroll toggle [#15366](https://github.com/eclipse-theia/theia/pull/15366)
+- [monaco] disposed of child instantiation services in MonacoEditor [#15246](https://github.com/eclipse-theia/theia/pull/15246)
+- [monaco] ensured valid editor was constructed before attempting to use editor services [#15238](https://github.com/eclipse-theia/theia/pull/15238)
+- [monaco] fixed autocomplete content in chat view [#15240](https://github.com/eclipse-theia/theia/pull/15240)
+- [monaco] fixed issue with dirty state not correctly set when save operation is canceled [#15310](https://github.com/eclipse-theia/theia/pull/15310)
+- [monaco] passed multiple classnames as array of strings [#15244](https://github.com/eclipse-theia/theia/pull/15244)
+- [monaco] show context menu for editor minimap [#15220](https://github.com/eclipse-theia/theia/pull/15220)
+- [monaco] used simpleMonacoEditor for most inline editors [#15389](https://github.com/eclipse-theia/theia/pull/15389)
+- [notebook] fixed cell editor and notebook output selection [#15384](https://github.com/eclipse-theia/theia/pull/15384)
+- [plugin] made diagnosticcollection iterable [#15361](https://github.com/eclipse-theia/theia/pull/15361) - contributed on behalf of STMicroelectronics
+- [plugin] removed proposed API createFileSystemWatcher [#15265](https://github.com/eclipse-theia/theia/pull/15265) - contributed on behalf of STMicroelectronics
+- [plugin] renamed authenticationForceNewSessionOptions [#15264](https://github.com/eclipse-theia/theia/pull/15264) - contributed on behalf of STMicroelectronics
+- [plugin] supported sourceControlResourceGroup optional contextValue [#15219](https://github.com/eclipse-theia/theia/pull/15219) - contributed on behalf of STMicroelectronics
+- [plugin-ext] implemented the registerDiffInformationCommand to address issue #14144 [#15406](https://github.com/eclipse-theia/theia/pull/15406)
+- [plugin-ext] prevented plugin localization errors [#15268](https://github.com/eclipse-theia/theia/pull/15268)
+- [preferences] explicitly set scrolling element to avoid document scroll [#15315](https://github.com/eclipse-theia/theia/pull/15315)
+- [preferences] fixed issue where minimums of 0 for number preferences were ignored [#15230](https://github.com/eclipse-theia/theia/pull/15230)
+- [remote] basic ssh_config support [#15499](https://github.com/eclipse-theia/theia/pull/15499)
+- [scm] updated dirty diff when editor became visible [#15505](https://github.com/eclipse-theia/theia/pull/15505) - Contributed on behalf of STMicroelectronics
+- [search-in-workspace] fixed SiW height mismatch [#15287](https://github.com/eclipse-theia/theia/pull/15287)
+- [task] only called resolve() on tasks that have no execution [#15480](https://github.com/eclipse-theia/theia/pull/15480) - contributed on behalf of STMicroelectronics
+- [terminal] added terminal via "+" in terminal tool bar [#15470](https://github.com/eclipse-theia/theia/pull/15470)
+- [test] updated deprecated xterm dependency [#15523](https://github.com/eclipse-theia/theia/pull/15523) - contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.61.0">[Breaking Changes:](#breaking_changes_1.61.0)</a>
+
+- [core] allow to disable plugins. The PR includes a couple of renamings: `HostedPluginDeployerHandler` => `PluginDeployerHandlerImpl` and
+`PluginServerHandler` => `PluginServerImpl`. Also removed the ability of `HostedPluginProcess` to add extra deployed plugins. [#15205](https://github.com/eclipse-theia/theia/pull/15205) - contributed on behalf of STMicroelectronics
+- [core] removed version fix of `@types/express-serve-static-core` to `5.0.4`. Adopters might need to do this as well if they run into typing issues. [#15415](https://github.com/eclipse-theia/theia/pull/15415)
+- [git] stop publishing the `@theia/git` extension. This extension has been deprecated for a long time. Please use the built-in VS Code Git extension instead, which offers the same feature set. [#15471](https://github.com/eclipse-theia/theia/pull/15471)
+
+## 1.60.0 - 04/03/2025
+
+- [ai] add dummy preference descriptions to open AI config widget [#15166](https://github.com/eclipse-theia/theia/pull/15166)
+- [ai] add function to retrieve diagnostics [#14974](https://github.com/eclipse-theia/theia/pull/14974)
+- [ai] add gpt-4.5-preview as a default model [#15090](https://github.com/eclipse-theia/theia/pull/15090)
+- [ai] add MCP Server config view to AI Configuration [#15280](https://github.com/eclipse-theia/theia/pull/15280)
+- [ai] add native gemini provider [#15334](https://github.com/eclipse-theia/theia/pull/15334)
+- [ai] add schema for agent settings [#15175](https://github.com/eclipse-theia/theia/pull/15175)
+- [ai] allow project specific prompt additions [#15236](https://github.com/eclipse-theia/theia/pull/15236)
+- [ai] allow to add all MCP functions via prompt fragment [#15270](https://github.com/eclipse-theia/theia/pull/15270)
+- [ai] chore(chat): minor chat style improvements [#15112](https://github.com/eclipse-theia/theia/pull/15112)
+- [ai] chore(chat): pass pinned agent in frontend chat service [#15070](https://github.com/eclipse-theia/theia/pull/15070)
+- [ai] chore: improve style of code blocks in modern theme [#15351](https://github.com/eclipse-theia/theia/pull/15351)
+- [ai] chore: remove outline in the chat session settings editor [#15356](https://github.com/eclipse-theia/theia/pull/15356)
+- [ai] consider TerminalLinkProvider contributions recursively [#15177](https://github.com/eclipse-theia/theia/pull/15177)
+- [ai] consolidate widget labels [#15304](https://github.com/eclipse-theia/theia/pull/15304)
+- [ai] fix(ai-chat): add space after all autocompletions in AI chat [#15052](https://github.com/eclipse-theia/theia/pull/15052)
+- [ai] fix: Pin node-abi version to 3.x due to Node.js 22+ requirement in 4.x [#15212](https://github.com/eclipse-theia/theia/pull/15212)
+- [ai] fix: autocomplete content in chat view [#15240](https://github.com/eclipse-theia/theia/pull/15240)
+- [ai] fix: communication recording in Orchestrator [#15328](https://github.com/eclipse-theia/theia/pull/15328)
+- [ai] fix: do not set anthropic tool choice without tools [#15329](https://github.com/eclipse-theia/theia/pull/15329)
+- [ai] fix: fix response content in language model utility [#15377](https://github.com/eclipse-theia/theia/pull/15377)
+- [ai] fix: getFileDiagnostics waits forever [#15305](https://github.com/eclipse-theia/theia/pull/15305)
+- [ai] fix: prevent autocompletion from triggering incorrectly within words [#15030](https://github.com/eclipse-theia/theia/pull/15030)
+- [ai] fix(chat): fix context menu paste [#15222](https://github.com/eclipse-theia/theia/pull/15222)
+- [ai] feat(chat): add customizable welcome message [#15316](https://github.com/eclipse-theia/theia/pull/15316)
+- [ai] feat(chat): introduce LLM-based chat naming and last interaction date [#15116](https://github.com/eclipse-theia/theia/pull/15116)
+- [ai] fix: ensure that the dirty state is correctly set even when the current save operation is canceled (#15308). [#15310](https://github.com/eclipse-theia/theia/pull/15310)
+- [ai] initialize AIActivationService from preferences [#15044](https://github.com/eclipse-theia/theia/pull/15044) - Contributed by MVTec Software GmbH
+- [ai] make parameters in ToolRequest mandatory [#15288](https://github.com/eclipse-theia/theia/pull/15288)
+- [ai] make private functions and injections protected in ChatViewTreeWidget to make them overridable [#15297](https://github.com/eclipse-theia/theia/pull/15297) - Contributed by MVTec Software GmbH
+- [ai] modify link in AI chat instructions to show AI settings directly [#15326](https://github.com/eclipse-theia/theia/pull/15326)
+- [ai] put all prompts under MIT license [#15159](https://github.com/eclipse-theia/theia/pull/15159)
+- [ai] refine AI setting descriptions [#15250](https://github.com/eclipse-theia/theia/pull/15250)
+- [ai] refine coder prompt [#15358](https://github.com/eclipse-theia/theia/pull/15358)
+- [ai] set correct defaults for max tokens for anthropic models [#15198](https://github.com/eclipse-theia/theia/pull/15198)
+- [ai] set z-index of hovers to 1000 [#15172](https://github.com/eclipse-theia/theia/pull/15172)
+- [ai] show news section with AI on welcome page [#15269](https://github.com/eclipse-theia/theia/pull/15269)
+- [ai] turn automatic inline code completion off by default [#15333](https://github.com/eclipse-theia/theia/pull/15333)
+- [ai] use camelCase in React SVG [#15367](https://github.com/eclipse-theia/theia/pull/15367)
+- [ai] add shortcut for adding the current file to the AI chat context [#15252](https://github.com/eclipse-theia/theia/pull/15252)
+- [ai] add variable completion for {{}} syntax in prompttemplate [#15026](https://github.com/eclipse-theia/theia/pull/15026)
+- [console] fix: add missing editor dependency to console [#15354](https://github.com/eclipse-theia/theia/pull/15354)
+- [core] do not re-export the configuration folder as env variable [#15376](https://github.com/eclipse-theia/theia/pull/15376)
+- [core] fix resolve from root [#15331](https://github.com/eclipse-theia/theia/pull/15331)
+- [core] fixed node-abi version to 3.x due to Node.js 22+ requirement in 4.x [#15212](https://github.com/eclipse-theia/theia/pull/15212)
+- [core] hide overflow in view container headers [#15321](https://github.com/eclipse-theia/theia/pull/15321) - Contributed on behalf of STMicroelectronics
+- [core] limit the width of tab-bar rows to 100% of parent [#15260](https://github.com/eclipse-theia/theia/pull/15260) - Contributed on behalf of STMicroelectronics
+- [core] made icons right-aligned [#15373](https://github.com/eclipse-theia/theia/pull/15373) - Contributed on behalf of STMicroelectronics
+- [core] relayout dock panel when breadcrumbs become active [#15342](https://github.com/eclipse-theia/theia/pull/15342) - Contributed on behalf of STMicroelectronics
+- [core] set z-index of hovers to 1000 [#15172](https://github.com/eclipse-theia/theia/pull/15172)
+- [core] sync theia dark/light theme with electron nativeTheme setting [#15037](https://github.com/eclipse-theia/theia/pull/15037) - Contributed by MVTec Software GmbH
+- [core] use fixed version 1.5.5 of perfect-scrollbar [#15279](https://github.com/eclipse-theia/theia/pull/15279) - Contributed on behalf of STMicroelectronics
+- [debug] expand local variables by default [#15017](https://github.com/eclipse-theia/theia/pull/15017) - Contributed by MVTec Software GmbH
+- [debug] fix: clipping issue in debug hover (#15086) [#15154](https://github.com/eclipse-theia/theia/pull/15154)
+- [debug] fix: store original handle of debug adapter config [#15149](https://github.com/eclipse-theia/theia/pull/15149)
+- [debug] improve displaying inline frame decorator [#15097](https://github.com/eclipse-theia/theia/pull/15097) - Contributed by MVTec Software GmbH
+- [dev] chore: use shared packages in src-gen [#15185](https://github.com/eclipse-theia/theia/pull/15185) - Contributed on behalf of STMicroelectronics
+- [dev] improve error handling on optional dependencies [#14943](https://github.com/eclipse-theia/theia/pull/14943)
+- [filesystem] don't stop watching folder because of dropped events. [#15111](https://github.com/eclipse-theia/theia/pull/15111) - Contributed on behalf of STMicroelectronics
+- [memory-inspector] style: inputselect of memory inspector ui enhanced [#15032](https://github.com/eclipse-theia/theia/pull/15032)
+- [monaco] dispose of child instantiation services in MonacoEditor [#15246](https://github.com/eclipse-theia/theia/pull/15246)
+- [monaco] ensure valid editor constructed before attempting to use editor services [#15238](https://github.com/eclipse-theia/theia/pull/15238)
+- [monaco] ensure word-wrap respected when diff editors side by side [#15161](https://github.com/eclipse-theia/theia/pull/15161)
+- [monaco] handle visibility changes for diff editors [#15189](https://github.com/eclipse-theia/theia/pull/15189)
+- [monaco] set selection upon editor navigation only after editor is fully visible [#15302](https://github.com/eclipse-theia/theia/pull/15302) - Contributed on behalf of STMicroelectronics
+- [monaco] show context menu for editor minimap [#15220](https://github.com/eclipse-theia/theia/pull/15220)
+- [monaco] workspace Symbols: pass multiple classnames as array of strings [#15244](https://github.com/eclipse-theia/theia/pull/15244)
+- [notebook] fix: ensure NOTEBOOK_CELL_TYPE context key is set during initialization [#15182](https://github.com/eclipse-theia/theia/pull/15182)
+- [playwright] don't open context menu on Playwright explorer selection [#15143](https://github.com/eclipse-theia/theia/pull/15143)
+- [playwright] suggestion to fix missing lib folder in playwright package [#15122](https://github.com/eclipse-theia/theia/pull/15122)
+- [plugin] improve plugin package localization [#15142](https://github.com/eclipse-theia/theia/pull/15142)
+- [plugin] prevent plugin localization errors [#15268](https://github.com/eclipse-theia/theia/pull/15268)
+- [plugin] support "Save As" for custom editors [#14972](https://github.com/eclipse-theia/theia/pull/14972)
+- [preferences] ensure correct node expansion with short trailing sections [#15005](https://github.com/eclipse-theia/theia/pull/15005)
+- [preferences] explicitely set scrolling element to avoid document scroll [#15315](https://github.com/eclipse-theia/theia/pull/15315)
+- [preferences] fix issue where minimums of 0 for number preferences are ignored [#15230](https://github.com/eclipse-theia/theia/pull/15230)
+- [output] fix: manage channel addition without show usage [#15101](https://github.com/eclipse-theia/theia/pull/15101) - Contributed by STMicroelectronics
+- [search] fix SiW height mismatch [#15287](https://github.com/eclipse-theia/theia/pull/15287)
+- [terminal] add commandsToSkipShell preference for plugin support [#15099](https://github.com/eclipse-theia/theia/pull/15099)
+- [vscode] bump VS Code API version to 1.98.2 [#15341](https://github.com/eclipse-theia/theia/pull/15341) - Contributed on behalf of STMicroelectronics
+- [vscode] make DiagnosticCollection iterable [#15361](https://github.com/eclipse-theia/theia/pull/15361) - Contributed on behalf of STMicroelectronics
+- [vscode] remove duplicate declaration for DocumentDropEdit [#15126](https://github.com/eclipse-theia/theia/pull/15126) - Contributed on behalf of STMicroelectronics
+- [vscode] rename AuthenticationForceNewSessionOptions [#15264](https://github.com/eclipse-theia/theia/pull/15264) - Contributed on behalf of STMicroelectronics
+- [vscode] selection properties are now readonly [#15141](https://github.com/eclipse-theia/theia/pull/15141) - Contributed on behalf of STMicroelectronics
+- [vscode] support keepWhitespace in SnippetTextEdit and insertSnippet [#15176](https://github.com/eclipse-theia/theia/pull/15176) - Contributed on behalf of STMicroelectronics
+- [vscode] support SourceControlResourceGroup optional contextValue [#15219](https://github.com/eclipse-theia/theia/pull/15219) - Contributed on behalf of STMicroelectronics
+- [vscode] support command workbench.extensions.command.installFromVSIX [#15179](https://github.com/eclipse-theia/theia/pull/15179) - Contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.60.0">[Breaking Changes:](#breaking_changes_1.60.0)</a>
+
+- [core] fixed version `@types/express` to `^4.17.21` and `@types/express-serve-static-core` to `5.0.4`. This might be required for adopters as well if they run into typing issues. [#15147](https://github.com/eclipse-theia/theia/pull/15147)
+- [core] migration from deprecated `phosphorJs` to actively maintained fork `Lumino` [#14320](https://github.com/eclipse-theia/theia/pull/14320) - Contributed on behalf of STMicroelectronics
+  Adopters importing `@phosphor` packages now need to import from `@lumino`. CSS selectors refering to `.p-` classes now need to refer to `.lm-` classes. There are also minor code adaptations, for example now using `iconClass` instead of `icon` in Lumino commands.
+- [core] Refactor menu nodes [#14676](https://github.com/eclipse-theia/theia/pull/14676) - Contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.60.0">[Breaking Changes:](#breaking_changes_1.60.0)</a>
+
+- [ai-chat] `ParsedChatRequest.variables` is now `ResolvedAIVariable[]` instead of a `Map<string, AIVariable>` [#15196](https://github.com/eclipse-theia/theia/pull/15196)
+- [ai-chat] `ChatRequestParser.parseChatRequest` is now asynchronous and expects an additional `ChatContext` parameter [#15196](https://github.com/eclipse-theia/theia/pull/15196)
+
+## 1.59.0 - 02/27/2025
+
+- [ai] added claude sonnet 3.7 to default models [#15023](https://github.com/eclipse-theia/theia/pull/15023)
+- [ai] added contextsummary variable to ai system [#14971](https://github.com/eclipse-theia/theia/pull/14971)
+- [ai] aligned ai chat toggle keybinding with vs code on macos [#14850](https://github.com/eclipse-theia/theia/pull/14850)
+- [ai] allowed multiple replacements in coder function [#14934](https://github.com/eclipse-theia/theia/pull/14934)
+- [ai] allowed to close chats again [#14992](https://github.com/eclipse-theia/theia/pull/14992)
+- [ai] chore: used fileservice.exist instead of trying to read the file [#14849](https://github.com/eclipse-theia/theia/pull/14849)
+- [ai] chore(chat): moved chat window to the right by default [#14970](https://github.com/eclipse-theia/theia/pull/14970)
+- [ai] consolidated the variables we provided in the chat [#15021](https://github.com/eclipse-theia/theia/pull/15021)
+- [ai] corrected description in workspace agent functions [#14898](https://github.com/eclipse-theia/theia/pull/14898)
+- [ai] correctly set the systempromptid in custom agents [#14988](https://github.com/eclipse-theia/theia/pull/14988)
+- [ai] feat(ai): enabled context variables for chat requests [#14787](https://github.com/eclipse-theia/theia/pull/14787)
+- [ai] fixed autocompletion for functions in chat input [#14838](https://github.com/eclipse-theia/theia/pull/14838)
+- [ai] fixed: provided open handler for quick file open [#15003](https://github.com/eclipse-theia/theia/pull/15003)
+- [ai] fixed(chat): avoided file suggestions on colons [#14965](https://github.com/eclipse-theia/theia/pull/14965)
+- [ai] fixed(chat): improved variable autocompletion [#15018](https://github.com/eclipse-theia/theia/pull/15018)
+- [ai] fixed(chat): prevented duplicate context element entries [#14979](https://github.com/eclipse-theia/theia/pull/14979)
+- [ai] fixed(chat): prevented focus outline color of ai chat [#15020](https://github.com/eclipse-theia/theia/pull/15020)
+- [ai] fixed closing changesets [#14994](https://github.com/eclipse-theia/theia/pull/14994)
+- [ai] fixed structured output dispatch and settings [#14811](https://github.com/eclipse-theia/theia/pull/14811)
+- [ai] fixed tool call prompt text replacement [#14830](https://github.com/eclipse-theia/theia/pull/14830)
+- [ai] fixed tool calling string in messages [#14906](https://github.com/eclipse-theia/theia/pull/14906)
+- [ai] fixed: quick input hover initialization [#15064](https://github.com/eclipse-theia/theia/pull/15064)
+- [ai] instructed coder to use replace when search and replace failed [#15061](https://github.com/eclipse-theia/theia/pull/15061)
+- [ai] implemented asynch iterator for open ai stream [#14920](https://github.com/eclipse-theia/theia/pull/14920)
+- [ai] improved integration between variableregistry and ai variableservice [#14827](https://github.com/eclipse-theia/theia/pull/14827)
+- [ai] introduced ai-ide package and moved ai configuration view [#14948](https://github.com/eclipse-theia/theia/pull/14948)
+- [ai] labeled ai as alpha [#14968](https://github.com/eclipse-theia/theia/pull/14968)
+- [ai] localized theia ai strings [#14857](https://github.com/eclipse-theia/theia/pull/14857)
+- [ai] made dependency on monaco explicit [#14907](https://github.com/eclipse-theia/theia/pull/14907)
+- [ai] made universal default prompt plain [#15007](https://github.com/eclipse-theia/theia/pull/15007)
+- [ai] made new code completion prompt default and turned on inline by default [#14822](https://github.com/eclipse-theia/theia/pull/14822)
+- [ai] pinned chat agent [#14716](https://github.com/eclipse-theia/theia/pull/14716)
+- [ai] refined coder prompt [#14887](https://github.com/eclipse-theia/theia/pull/14887)
+- [ai] refined search-replace prompt default of coder and made it default [#14870](https://github.com/eclipse-theia/theia/pull/14870)
+- [ai] refined system message settings [#14877](https://github.com/eclipse-theia/theia/pull/14877)
+- [ai] refactored chat agents into separate ide package [#14852](https://github.com/eclipse-theia/theia/pull/14852)
+- [ai] removed aieditormanager [#14912](https://github.com/eclipse-theia/theia/pull/14912)
+- [ai] renamed workspace agent to architect [#14963](https://github.com/eclipse-theia/theia/pull/14963)
+- [ai] set o1 to stream by default [#14947](https://github.com/eclipse-theia/theia/pull/14947)
+- [ai] streamlined the agent code [#14859](https://github.com/eclipse-theia/theia/pull/14859)
+- [ai] supported anyof in function parameters [#15012](https://github.com/eclipse-theia/theia/pull/15012)
+- [ai] updated chatmodel naming [#14913](https://github.com/eclipse-theia/theia/pull/14913)
+- [ai] updated default openai models [#14808](https://github.com/eclipse-theia/theia/pull/14808)
+- [ai] used content from monacoworkspaceservice for ai getfilecontent [#14885](https://github.com/eclipse-theia/theia/pull/14885)
+- [application-manager] used default import of fix-path package [#14812](https://github.com/eclipse-theia/theia/pull/14812)
+- [ci] fixed next build [#14981](https://github.com/eclipse-theia/theia/pull/14981)
+- [console] fixed: console text model used the language id [#14854](https://github.com/eclipse-theia/theia/pull/14854)
+- [core] added commands to toggle left and right panel [#15041](https://github.com/eclipse-theia/theia/pull/15041)
+- [core] fixed: removed files in editor tab when deleted [#14990](https://github.com/eclipse-theia/theia/pull/14990)
+- [core] fixed problems related with menu bar updates on focus change [#14959](https://github.com/eclipse-theia/theia/pull/14959) - Contributed on behalf of STMicroelectronics
+- [core] made context element mandatory when showing a context menu [#14982](https://github.com/eclipse-theia/theia/pull/14982) - Contributed on behalf of STMicroelectronics
+- [core] only sent visibility change notification when the visibility actually changed [#15040](https://github.com/eclipse-theia/theia/pull/15040) - Contributed by STMicroelectronics
+- [core] streamlined logging api [#14861](https://github.com/eclipse-theia/theia/pull/14861)
+- [core] supported manual override of text blocks [#14712](https://github.com/eclipse-theia/theia/pull/14712)
+- [debug] fixed: handled the breakpoint update event for id:0 [#14866](https://github.com/eclipse-theia/theia/pull/14866)
+- [debug] fixed: no watch evaluation if no current stack frame [#14874](https://github.com/eclipse-theia/theia/pull/14874)
+- [debug] fixed: warned user before starting the same debug session multiple times [#14862](https://github.com/eclipse-theia/theia/pull/14862)
+- [debug] handled the case where the editor model was set to null [#15013](https://github.com/eclipse-theia/theia/pull/15013) - Contributed on behalf of STMicroelectronics
+- [dev-container] devcontainer: added ability to use localenv for containerenv property [#14821](https://github.com/eclipse-theia/theia/pull/14821)
+- [dev-container] devcontainer: added simple containerenv contribution [#14816](https://github.com/eclipse-theia/theia/pull/14816)
+- [dev-container] fixed recent workspace tracking for devcontainer workspaces [#14925](https://github.com/eclipse-theia/theia/pull/14925)
+- [dev-packages] fixed webpack watching [#14844](https://github.com/eclipse-theia/theia/pull/14844)
+- [doc] updated build command in publishing.md [#14798](https://github.com/eclipse-theia/theia/pull/14798)
+- [doc] updated mcp readme with autostart option [#15046](https://github.com/eclipse-theia/theia/pull/15046)
+- [filesystem] deprioritized file resource resolver to avoid resolution delays [#14917](https://github.com/eclipse-theia/theia/pull/14917)
+- [monaco] chore: updated vscode-oniguruma+vscode-textmate [#14848](https://github.com/eclipse-theia/theia/pull/14848)
+- [monaco] did not create a model reference for inline editors [#14942](https://github.com/eclipse-theia/theia/pull/14942) - Contributed on behalf of STMicroelectronics
+- [monaco] emptied hidden editors [#14909](https://github.com/eclipse-theia/theia/pull/14909) - Contributed on behalf of STMicroelectronics
+- [monaco] fixed: contenthoverwidget respected theia styles [#14836](https://github.com/eclipse-theia/theia/pull/14836)
+- [monaco] fixed monaco editor localization [#15016](https://github.com/eclipse-theia/theia/pull/15016)
+- [monaco] fixed monaco model reference creation [#14957](https://github.com/eclipse-theia/theia/pull/14957)
+- [notebook] added an error for when a notebook editor was opened with a non existing file [#14891](https://github.com/eclipse-theia/theia/pull/14891)
+- [notebook] fixed new notebook cell editor outline and width with open right sidebar [#14800](https://github.com/eclipse-theia/theia/pull/14800)
+- [notebook] fixed notebook widget disposal [#14964](https://github.com/eclipse-theia/theia/pull/14964)
+- [plugin] added missing vs code json schemas [#14864](https://github.com/eclipse-theia/theia/pull/14864)
+- [plugin] passed code action provider metadata to editor [#14991](https://github.com/eclipse-theia/theia/pull/14991) - Contributed on behalf of STMicroelectronics
+- [plugin] refreshed root when change notification had no items [#14868](https://github.com/eclipse-theia/theia/pull/14868)
+- [plugin] sent plugin logs to the frontend [#14908](https://github.com/eclipse-theia/theia/pull/14908)
+- [plugin] supported snippet file edits [#15066](https://github.com/eclipse-theia/theia/pull/15066)
+- [scm] used diffeditor diffnavigator to navigate diffs [#14889](https://github.com/eclipse-theia/theia/pull/14889)
+- [terminal] fixed: exited shell process on terminal close [#14823](https://github.com/eclipse-theia/theia/pull/14823)
+- [vscode] bumped vs code api version [#15069](https://github.com/eclipse-theia/theia/pull/15069) - Contributed on behalf of STMicroelectronics
+- [vscode] introduced the commentingrange type [#15015](https://github.com/eclipse-theia/theia/pull/15015) - Contributed on behalf of STMicroelectronics
+- [vscode] made public the documentpaste proposed api [#14953](https://github.com/eclipse-theia/theia/pull/14953) - Contributed on behalf of STMicroelectronics
+- [vscode] shellexecution updated with undefined command [#15047](https://github.com/eclipse-theia/theia/pull/15047) - Contributed on behalf of STMicroelectronics
+
+<a name="breaking_changes_1.59.0">[Breaking Changes:](#breaking_changes_1.59.0)</a>
+
+- [ai] refined system message settings [#14877](https://github.com/eclipse-theia/theia/pull/14877)
+- [ai-chat] changed chat api by removing chatsetchangedeleteevent, updating changeset interface with added ondidchange event and dispose method (renamed accept to apply and discard to revert), modified changesetelement and changesetimpl accordingly [#14910](https://github.com/eclipse-theia/theia/pull/14910)
+- [ai-chat] abstractchatagent updated getsystemmessagedescription to require a context parameter [#14930](https://github.com/eclipse-theia/theia/pull/14930)
+- [ai-core] chatmodel interface was updated to include context and promptservice was updated with an optional context argument in getprompt [#14930](https://github.com/eclipse-theia/theia/pull/14930)
+- [ai-ide] content-replacer.ts moved from ai-ide/src/browser/ to core/src/common/ [#14930](https://github.com/eclipse-theia/theia/pull/14930)
+- [ai-scanoss] scanossdialog constructor accepted an array of results instead of a single result [#14930](https://github.com/eclipse-theia/theia/pull/14930)
+- [core] a context html element became mandatory when showing a context menu [#14982](https://github.com/eclipse-theia/theia/pull/14982) - Contributed on behalf of STMicroelectronics
+- [core] adjusted binding of named ilogger injections and instructed removal of duplicate ilogger bindings on ambiguous match errors
+- [core] streamlined logging api [#14861](https://github.com/eclipse-theia/theia/pull/14861)
+- [core] made context element mandatory when showing a context menu [#14982](https://github.com/eclipse-theia/theia/pull/14982) - Contributed on behalf of STMicroelectronics
+- [debug] fixed: handled the breakpoint update event for id:0 [#14866](https://github.com/eclipse-theia/theia/pull/14866)
+
+## 1.58.0 - 01/30/2025
+
+- [ai] added 'required' property to tool call parameters [#14673](https://github.com/eclipse-theia/theia/pull/14673)
+- [ai] added change set support in chat input and chat model [#14750](https://github.com/eclipse-theia/theia/pull/14750)
+- [ai] added logic to allow passing context to tool calls [#14751](https://github.com/eclipse-theia/theia/pull/14751)
+- [ai] added logic to allow to auto-start MCP servers on frontend start-up [#14736](https://github.com/eclipse-theia/theia/pull/14736)
+- [ai] added logic to override change elements on additional changes [#14792](https://github.com/eclipse-theia/theia/pull/14792)
+- [ai] added Ollama LLM provider tools support [#14623](https://github.com/eclipse-theia/theia/pull/14623)
+- [ai] added search and replace function to coder [#14774](https://github.com/eclipse-theia/theia/pull/14774)
+- [ai] added support for Azure OpenAI [#14722](https://github.com/eclipse-theia/theia/pull/14722)
+- [ai] added support for change sets via tool functions [#14715](https://github.com/eclipse-theia/theia/pull/14715)
+- [ai] added tool support for anthropic streaming [#14758](https://github.com/eclipse-theia/theia/pull/14758)
+- [ai] changed trigger of inline suggestion keybinding to Ctrl+Alt+Space [#14669](https://github.com/eclipse-theia/theia/pull/14669)
+- [ai] improved behavior of AI Changeset diff editor [#14786](https://github.com/eclipse-theia/theia/pull/14786) - Contributed on behalf of STMicroelectronics
+- [ai] improved cancel logic in openAi model [#14713](https://github.com/eclipse-theia/theia/pull/14713)
+- [ai] improved cancellation token handling in chat model [#14644](https://github.com/eclipse-theia/theia/pull/14644)
+- [ai] improved performance in AI request logging [#14769](https://github.com/eclipse-theia/theia/pull/14769)
+- [ai] updated logic to allow filerting backticks in AI code completion [#14777](https://github.com/eclipse-theia/theia/pull/14777)
+- [ai] updated logic to consistently handle OpenAI models not supporting system messages instead of using dedicated O1 chat agent [#14681](https://github.com/eclipse-theia/theia/pull/14681)
+- [ai] updated logic to manage AI bindings separately per connection [#14760](https://github.com/eclipse-theia/theia/pull/14760)
+- [ai] updated logic to not let ai chat submit empty messages [#14771](https://github.com/eclipse-theia/theia/pull/14771)
+- [ai] updated logic to register tool functions of mcp servers again after restart of the frontend [#14723](https://github.com/eclipse-theia/theia/pull/14723)
+- [ai] updated logic to show diff on click in ChangeSets [#14784](https://github.com/eclipse-theia/theia/pull/14784)
+- [application-manager] fixed error caused by bundling scanoss [#14650](https://github.com/eclipse-theia/theia/pull/14650)
+- [application-manager] improved bundling for hoisted dependencies [#14708](https://github.com/eclipse-theia/theia/pull/14708)
+- [console] fixed console scrolling [#14748](https://github.com/eclipse-theia/theia/pull/14748)
+- [core] added support for dragging files in browser [#14756](https://github.com/eclipse-theia/theia/pull/14756)
+- [core] fixed dragging file from outside the workspace [#14746](https://github.com/eclipse-theia/theia/pull/14746)
+- [core] fixed override of default key bindings [#14668](https://github.com/eclipse-theia/theia/pull/14668)
+- [core] fixed `workbench.action.files.newUntitledFile` command [#14754](https://github.com/eclipse-theia/theia/pull/14754)
+- [core] fixed z-index overlay issue in dock panels [#14695](https://github.com/eclipse-theia/theia/pull/14695)
+- [core] updated build scripts to use npm instead of yarn to build Theia [#14481](https://github.com/eclipse-theia/theia/pull/14481) - Contributed on behalf of STMicroelectronics
+- [core] updated keytar and drivelist [#14306](https://github.com/eclipse-theia/theia/pull/14306)
+- [core] updated logic to prevent tabbing outside of dialog overlay [#14647](https://github.com/eclipse-theia/theia/pull/14647)
+- [debug] added jump to cursor option to context menu [#14594](https://github.com/eclipse-theia/theia/pull/14594) - Contributed by MVTec Software GmbH
+- [debug] fixed updating breakpoints when debugging starts [#14645](https://github.com/eclipse-theia/theia/pull/14645) - Contributed by MVTec Software GmbH
+- [dev-container] updated logic to show more dev container info in title bar [#14571](https://github.com/eclipse-theia/theia/pull/14571)
+- [electron] bumped fix-path to ^4.0.0 to avoid cross-env <6.0.6 [#14781](https://github.com/eclipse-theia/theia/pull/14781) - Contributed on behalf of STMicroelectronics
+- [filesystem] added support for vscode file system provider scheme [#14778](https://github.com/eclipse-theia/theia/pull/14778)
+- [filesystem] fixed error handling in OPFSFileSystemProvider [#14790](https://github.com/eclipse-theia/theia/pull/14790)
+- [filesystem] fixed file data streaming for http polling [#14659](https://github.com/eclipse-theia/theia/pull/14659)
+- [getting-started] updated labels to mark DevContainers in recent workspaces [#14595](https://github.com/eclipse-theia/theia/pull/14595)
+- [git] added deprecation warning to theia/git readme [#14646](https://github.com/eclipse-theia/theia/pull/14646)
+- [monaco] updated monaco-editor-core to 1.96.3 [#14737](https://github.com/eclipse-theia/theia/pull/14737) - Contributed on behalf of STMicroelectronics
+- [notebook] fixed execute cell and below for last cell [#14795](https://github.com/eclipse-theia/theia/pull/14795)
+- [notebook] fixed issue with deleted cells when talking to output webview [#14649](https://github.com/eclipse-theia/theia/pull/14649)
+- [notebook] fixed race condition for outputs [#14789](https://github.com/eclipse-theia/theia/pull/14789)
+- [plugin] added support for property Text in DocumentDropOrPasteEditKind [#14605](https://github.com/eclipse-theia/theia/pull/14605) - Contributed on behalf of STMicroelectronics
+- [plugin] stubbed TerminalCompletionProvider proposed API [#14719](https://github.com/eclipse-theia/theia/pull/14719) - Contributed on behalf of STMicroelectronics
+- [plugin] updated code to properly mark chat and language model APIs as stubbed [#14734](https://github.com/eclipse-theia/theia/pull/14734) - Contributed on behalf of STMicroelectronics
+- [plugin] updated code to provide node-pty package for plugins [#14720](https://github.com/eclipse-theia/theia/pull/14720)
+- [plugin] updated logic to include ignored files in vscode.workspace.findFiles [#14365](https://github.com/eclipse-theia/theia/pull/14365)
+- [plugin] updated logic to only call refresh on given elements given by plugin [#14697](https://github.com/eclipse-theia/theia/pull/14697) - Contributed on behalf of STMicroelectronics
+- [process] updated node-pty to 1.1.0-beta27 [#14677](https://github.com/eclipse-theia/theia/pull/14677) - Contributed on behalf of STMicroelectronics
+- [scanoss] fixed scanoss error on Windows [#14653](https://github.com/eclipse-theia/theia/pull/14653)
+- [secondary-window] improved README of secondary window package [#14691](https://github.com/eclipse-theia/theia/pull/14691) - Contributed on behalf of STMicroelectronics
+- [task] added task related context keys [#14757](https://github.com/eclipse-theia/theia/pull/14757)
+- [vsx-registry] added logic to load plugin readme from file system [#14699](https://github.com/eclipse-theia/theia/pull/14699)
