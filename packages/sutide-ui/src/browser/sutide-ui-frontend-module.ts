@@ -1,0 +1,51 @@
+// *****************************************************************************
+// SutIDE UI: registers the SutIDE theme and the global layout polish.
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+// *****************************************************************************
+
+import { ContainerModule, injectable, inject } from '@theia/core/shared/inversify';
+import { FrontendApplicationContribution } from '@theia/core/lib/browser';
+import { MonacoThemingService } from '@theia/monaco/lib/browser/monaco-theming-service';
+import lightPlus from '@theia/monaco/data/monaco-themes/vscode/light_plus.json' with { type: 'json' };
+import lightVs from '@theia/monaco/data/monaco-themes/vscode/light_vs.json' with { type: 'json' };
+import { SUTIDE_LIGHT_THEME_ID, sutideLightThemeJson } from './sutide-light-theme.js';
+import '../../src/browser/style/index.css';
+
+@injectable()
+export class SutideThemeContribution implements FrontendApplicationContribution {
+
+    @inject(MonacoThemingService)
+    protected readonly themingService: MonacoThemingService;
+
+    initialize(): void {
+        document.body.classList.add('sutide');
+        this.registerTheme();
+    }
+
+    /**
+     * Register again once the layout is up: Monaco restores previously cached themes from
+     * IndexedDB asynchronously, which could otherwise overwrite a freshly changed theme.
+     */
+    onDidInitializeLayout(): void {
+        this.registerTheme();
+    }
+
+    protected registerTheme(): void {
+        this.themingService.registerParsedTheme({
+            id: SUTIDE_LIGHT_THEME_ID,
+            label: 'SutIDE Light',
+            uiTheme: 'vs',
+            json: sutideLightThemeJson,
+            includes: {
+                './light_plus.json': lightPlus,
+                './light_vs.json': lightVs
+            }
+        });
+    }
+}
+
+export default new ContainerModule(bind => {
+    bind(SutideThemeContribution).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(SutideThemeContribution);
+});

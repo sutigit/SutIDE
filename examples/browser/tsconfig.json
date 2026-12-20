@@ -198,6 +198,9 @@
       "path": "../../packages/secondary-window"
     },
     {
+      "path": "../../packages/sutide-ui"
+    },
+    {
       "path": "../../packages/task"
     },
     {
@@ -232,12 +235,6 @@
     },
     {
       "path": "../../packages/workspace"
-    },
-    {
-      "path": "../api-provider-sample"
-    },
-    {
-      "path": "../api-samples"
     }
   ]
 }

@@ -1,0 +1,364 @@
+/********************************************************************************
+ * SutIDE UI: airy, rounded, Apple-inspired layout polish.
+ *
+ * Colors come from the active theme (see sutide-light-theme.ts). This file only
+ * changes typography, spacing, radii and depth, so it works with any theme.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+ ********************************************************************************/
+
+:root {
+  --sutide-radius-lg: 14px;
+  --sutide-radius-md: 10px;
+  --sutide-radius-sm: 7px;
+  --sutide-gap: 10px;
+  --sutide-card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.05);
+  --sutide-float-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 40px rgba(0, 0, 0, 0.14);
+
+  --theia-ui-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", sans-serif;
+  --theia-code-font-family: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
+  --theia-ui-font-size1: 13px;
+  --theia-border-width: 0px;
+  --theia-panel-border-width: 0px;
+  --theia-statusBar-height: 28px;
+  --theia-scrollbar-width: 8px;
+  --theia-scrollbar-rail-width: 8px;
+}
+
+body.sutide {
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.005em;
+}
+
+/* ---------------------------------------------------------------- Top bar */
+
+body.sutide #theia-top-panel {
+  background: var(--theia-titleBar-activeBackground);
+  border: none;
+}
+
+body.sutide #theia\:icon {
+  display: none;
+}
+
+body.sutide .lm-MenuBar-content {
+  padding-left: 8px;
+}
+
+body.sutide .lm-MenuBar-item {
+  border-radius: var(--sutide-radius-sm);
+  padding: 0 10px;
+  margin: 0 1px;
+  color: var(--theia-descriptionForeground);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+body.sutide .lm-MenuBar-item.lm-mod-active,
+body.sutide .lm-MenuBar.lm-mod-active .lm-MenuBar-item.lm-mod-active {
+  color: var(--theia-foreground);
+}
+
+/* ------------------------------------------------------- Menus and popups */
+
+body.sutide .lm-Menu {
+  border-radius: var(--sutide-radius-md);
+  padding: 6px;
+  box-shadow: var(--sutide-float-shadow);
+  border: none;
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+body.sutide .lm-Menu-item {
+  border-radius: 6px;
+}
+
+body.sutide .lm-Menu-separator > div::after {
+  border-top-color: var(--theia-menu-separatorBackground);
+}
+
+body.sutide .quick-input-widget {
+  border-radius: var(--sutide-radius-lg) !important;
+  box-shadow: var(--sutide-float-shadow) !important;
+  border: none !important;
+  padding: 6px 4px;
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+body.sutide .quick-input-widget .monaco-list-row {
+  border-radius: var(--sutide-radius-sm);
+}
+
+body.sutide .monaco-hover,
+body.sutide .theia-hover,
+body.sutide .p-HoverBox,
+body.sutide .suggest-widget,
+body.sutide .monaco-editor .find-widget {
+  border-radius: var(--sutide-radius-md) !important;
+  box-shadow: var(--sutide-float-shadow) !important;
+  overflow: hidden;
+}
+
+body.sutide .dialogOverlay .dialogBlock {
+  border-radius: var(--sutide-radius-lg);
+  box-shadow: var(--sutide-float-shadow);
+  border: none;
+  overflow: hidden;
+}
+
+body.sutide .theia-notification-list-item-container,
+body.sutide .theia-notifications-container {
+  border-radius: var(--sutide-radius-md);
+}
+
+body.sutide .theia-notifications-container.theia-notification-toasts .theia-notification-list-item-container {
+  box-shadow: var(--sutide-float-shadow);
+  border: none;
+}
+
+/* ------------------------------------------------- Activity bar (icon rail) */
+
+body.sutide .lm-TabBar.theia-app-sides {
+  background: var(--theia-activityBar-background);
+}
+
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab {
+  background: transparent !important;
+  border: none !important;
+}
+
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab .lm-TabBar-tabIcon {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+  font-size: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--sutide-radius-md);
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab:hover .lm-TabBar-tabIcon {
+  background: var(--theia-list-hoverBackground);
+}
+
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab.lm-mod-current .lm-TabBar-tabIcon {
+  background: var(--theia-editor-background);
+  box-shadow: var(--sutide-card-shadow);
+  color: var(--theia-activityBar-foreground);
+}
+
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab::before,
+body.sutide .lm-TabBar.theia-app-sides .lm-TabBar-tab::after {
+  display: none;
+}
+
+body.sutide .theia-sidebar-menu > i,
+body.sutide .theia-sidebar-menu .codicon {
+  border-radius: var(--sutide-radius-md);
+}
+
+/* ------------------------------------------------------------ Side panels */
+
+body.sutide .theia-side-panel,
+body.sutide #theia-left-content-panel > .lm-Panel,
+body.sutide #theia-right-content-panel > .lm-Panel {
+  background: var(--theia-sideBar-background);
+  border: none;
+}
+
+body.sutide .theia-view-container-part-header {
+  border: none;
+  text-transform: none;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+body.sutide .theia-sidepanel-title {
+  text-transform: none;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+body.sutide .theia-TreeNode,
+body.sutide .theia-TreeNodeContent {
+  border-radius: var(--sutide-radius-sm);
+}
+
+body.sutide .theia-Tree .theia-TreeNode {
+  margin: 0 6px;
+}
+
+/* ------------------------------------------- Main area: tabs + floating card */
+
+body.sutide #theia-main-content-panel {
+  padding: 0 var(--sutide-gap) var(--sutide-gap) 2px;
+  background: var(--theia-editorGroupHeader-tabsBackground);
+}
+
+body.sutide #theia-main-content-panel > .lm-DockPanel-widget,
+body.sutide #theia-main-content-panel .lm-DockPanel-widget {
+  border-radius: var(--sutide-radius-lg);
+  box-shadow: var(--sutide-card-shadow);
+  overflow: hidden;
+  background: var(--theia-editor-background);
+}
+
+body.sutide .lm-TabBar.theia-app-centers {
+  --theia-private-horizontal-tab-height: 30px;
+  min-height: 42px;
+  padding: 6px 0 6px 0;
+  background: transparent;
+  border: none;
+}
+
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-content {
+  align-items: center;
+  border: none;
+}
+
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-tab {
+  border-radius: var(--sutide-radius-sm);
+  margin-right: 4px;
+  padding: 0 10px 0 12px;
+  border: none !important;
+  background: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-tab:hover {
+  background: var(--theia-tab-hoverBackground);
+}
+
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-tab.lm-mod-current {
+  background: var(--theia-tab-activeBackground);
+  box-shadow: var(--sutide-card-shadow);
+}
+
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-tab::before,
+body.sutide .lm-TabBar.theia-app-centers .lm-TabBar-tab::after {
+  display: none;
+}
+
+body.sutide .lm-TabBar-tabCloseIcon {
+  border-radius: 5px;
+}
+
+/* -------------------------------------------------------- Bottom panel */
+
+body.sutide #theia-bottom-content-panel {
+  padding: 0 var(--sutide-gap) var(--sutide-gap) 2px;
+  background: var(--theia-editorGroupHeader-tabsBackground);
+  border: none;
+}
+
+body.sutide #theia-bottom-content-panel .lm-DockPanel-widget {
+  border-radius: var(--sutide-radius-lg);
+  box-shadow: var(--sutide-card-shadow);
+  overflow: hidden;
+}
+
+body.sutide #theia-bottom-content-panel .lm-TabBar {
+  background: transparent;
+  border: none;
+}
+
+body.sutide #theia-bottom-content-panel .lm-TabBar-tab {
+  border-radius: var(--sutide-radius-sm);
+  border: none !important;
+}
+
+body.sutide #theia-bottom-content-panel .lm-TabBar-tab.lm-mod-current {
+  background: var(--theia-tab-activeBackground);
+  box-shadow: var(--sutide-card-shadow);
+}
+
+/* Split handles: invisible until hovered */
+body.sutide .lm-SplitPanel-handle,
+body.sutide .lm-DockPanel-handle {
+  background: transparent !important;
+}
+
+/* ------------------------------------------------------------- Status bar */
+
+body.sutide #theia-statusBar {
+  border: none;
+  padding: 0 8px 2px 8px;
+  font-size: 12px;
+}
+
+body.sutide #theia-statusBar .element {
+  border-radius: 6px;
+  margin: 3px 1px;
+  padding: 0 7px;
+}
+
+/* --------------------------------------------------------------- Controls */
+
+body.sutide .theia-button {
+  border-radius: var(--sutide-radius-sm);
+  font-weight: 500;
+  padding: 5px 14px;
+}
+
+body.sutide .theia-input,
+body.sutide .theia-select,
+body.sutide select,
+body.sutide .monaco-inputbox {
+  border-radius: var(--sutide-radius-sm);
+}
+
+body.sutide .monaco-list .monaco-list-row {
+  border-radius: var(--sutide-radius-sm);
+}
+
+/* Scrollbars: thin, rounded, quiet */
+body.sutide .ps__thumb-y,
+body.sutide .ps__thumb-x,
+body.sutide .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: 99px !important;
+}
+
+/* ------------------------------------------------------- Welcome page */
+
+body.sutide .gs-container {
+  padding: 56px 64px !important;
+}
+
+body.sutide .gs-header h1 {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+body.sutide .gs-header h1 .gs-sub-header {
+  color: var(--theia-descriptionForeground);
+  font-weight: 400;
+}
+
+body.sutide .gs-section {
+  padding: 4px 0 18px 0;
+}
+
+body.sutide .gs-section-header {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+body.sutide .gs-section-header .codicon {
+  display: none;
+}
+
+body.sutide .gs-action-container {
+  line-height: 26px;
+}
+
+body.sutide .gs-hr {
+  border-color: var(--theia-widget-border);
+}
+
+/* ------------------------------------------------------------ Terminal */
+
+body.sutide .terminal-container .terminal {
+  padding: 10px 14px;
+}
