@@ -9,7 +9,9 @@ import { FrontendApplicationContribution } from '@theia/core/lib/browser';
 import { MonacoThemingService } from '@theia/monaco/lib/browser/monaco-theming-service';
 import lightPlus from '@theia/monaco/data/monaco-themes/vscode/light_plus.json' with { type: 'json' };
 import lightVs from '@theia/monaco/data/monaco-themes/vscode/light_vs.json' with { type: 'json' };
-import { SUTIDE_LIGHT_THEME_ID, sutideLightThemeJson } from './sutide-light-theme.js';
+import darkPlus from '@theia/monaco/data/monaco-themes/vscode/dark_plus.json' with { type: 'json' };
+import darkVs from '@theia/monaco/data/monaco-themes/vscode/dark_vs.json' with { type: 'json' };
+import { SUTIDE_DARK_THEME_ID, SUTIDE_LIGHT_THEME_ID, sutideDarkThemeJson, sutideLightThemeJson } from './sutide-themes.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -32,15 +34,25 @@ export class SutideThemeContribution implements FrontendApplicationContribution 
     }
 
     protected registerTheme(): void {
+        const includes = {
+            './light_plus.json': lightPlus,
+            './light_vs.json': lightVs,
+            './dark_plus.json': darkPlus,
+            './dark_vs.json': darkVs
+        };
+        this.themingService.registerParsedTheme({
+            id: SUTIDE_DARK_THEME_ID,
+            label: 'SutIDE Dark',
+            uiTheme: 'vs-dark',
+            json: sutideDarkThemeJson,
+            includes
+        });
         this.themingService.registerParsedTheme({
             id: SUTIDE_LIGHT_THEME_ID,
             label: 'SutIDE Light',
             uiTheme: 'vs',
             json: sutideLightThemeJson,
-            includes: {
-                './light_plus.json': lightPlus,
-                './light_vs.json': lightVs
-            }
+            includes
         });
     }
 }

@@ -10,7 +10,7 @@
         "preferences": {
           "files.enableTrash": false,
           "security.workspace.trust.enabled": false,
-          "workbench.colorTheme": "sutide-light",
+          "workbench.colorTheme": "sutide-dark",
           "editor.fontFamily": "'SF Mono', ui-monospace, Menlo, Monaco, monospace",
           "editor.fontSize": 13,
           "editor.lineHeight": 22,
@@ -28,8 +28,8 @@
         },
         "reloadOnReconnect": true,
         "defaultTheme": {
-          "light": "sutide-light",
-          "dark": "sutide-light"
+          "light": "sutide-dark",
+          "dark": "sutide-dark"
         }
       }
     },

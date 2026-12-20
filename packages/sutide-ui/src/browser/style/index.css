@@ -362,3 +362,18 @@ body.sutide .gs-hr {
 body.sutide .terminal-container .terminal {
   padding: 10px 14px;
 }
+
+/* ------------------------------------------------------------ Dark mode */
+
+body.sutide.vs-dark {
+  --sutide-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --sutide-float-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 16px 48px rgba(0, 0, 0, 0.55);
+}
+
+/* No focus frame around whole panels; individual controls keep theirs */
+body.sutide .lm-SplitPanel:focus,
+body.sutide .lm-SplitPanel:focus-visible,
+body.sutide .theia-view-container:focus,
+body.sutide .theia-side-panel:focus {
+  outline: none !important;
+}
