@@ -372,6 +372,157 @@ body.sutide-mode-new #theia-app-shell {
 }
 
 /* ------------------------------------------------------------------------- */
+/* File explorer drawer                                                       */
+/* ------------------------------------------------------------------------- */
+
+.sutide-map {
+  --m-drawer: 280px;
+}
+
+.sutide-map .sm-main {
+  position: absolute;
+  inset: 0;
+  transition: left .32s var(--m-ease);
+}
+
+.sutide-map.drawer-open .sm-main {
+  left: var(--m-drawer);
+}
+
+/* room for the toggle while the drawer is closed */
+.sutide-map .sm-title {
+  transition: left .32s var(--m-ease);
+}
+.sutide-map:not(.drawer-open) .sm-title {
+  left: 60px;
+}
+
+.sutide-map .sm-drawer-toggle {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--m-text-2);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.sutide-map .sm-drawer-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--m-text);
+}
+.sutide-map.drawer-open .sm-drawer-toggle {
+  color: var(--m-accent);
+}
+.sutide-map.no-project .sm-drawer-toggle {
+  display: none;
+}
+
+.sutide-map .sm-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--m-drawer);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: rgba(24, 24, 27, 0.92);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+  transform: translateX(-100%);
+  opacity: 0;
+  transition: transform .32s var(--m-ease), opacity .2s ease;
+  pointer-events: none;
+}
+.sutide-map.drawer-open .sm-drawer {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sutide-map .sd-head {
+  flex: none;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px 0 56px;
+}
+.sutide-map .sd-name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sutide-map .sd-tree {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px;
+  scrollbar-width: thin;
+}
+.sutide-map .sd-spacer { position: relative; }
+.sutide-map .sd-rows { position: absolute; inset: 0; }
+
+.sutide-map .sd-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--m-text);
+  font: 13px/1 var(--theia-ui-font-family);
+  text-align: left;
+  cursor: pointer;
+  transition: background .1s;
+}
+.sutide-map .sd-row:hover { background: rgba(255, 255, 255, 0.05); }
+.sutide-map .sd-row:focus { outline: none; }
+
+.sutide-map .sd-row .chev {
+  flex: none;
+  width: 12px;
+  display: flex;
+  justify-content: center;
+  color: var(--m-text-3);
+  transition: transform .18s var(--m-ease);
+}
+.sutide-map .sd-row.open .chev { transform: rotate(90deg); }
+.sutide-map .sd-row svg { flex: none; }
+.sutide-map .sd-row .fo { fill: #3a3a3c; stroke: #8e8e93; }
+.sutide-map .sd-row.open .fo { fill: rgba(10, 132, 255, 0.35); stroke: #4ca2ff; }
+.sutide-map .sd-row .fi { stroke: var(--m-text-3); }
+.sutide-map .sd-row .nm {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sutide-map .sd-row.ignored .nm { font-style: italic; color: var(--m-text-2); }
+
+.sutide-map .sd-row.sel {
+  background: rgba(10, 132, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.35);
+}
+.sutide-map .sd-row.sel .fi { stroke: #64b0ff; }
+
+/* ------------------------------------------------------------------------- */
 /* Classic / New switch                                                       */
 /* ------------------------------------------------------------------------- */
 

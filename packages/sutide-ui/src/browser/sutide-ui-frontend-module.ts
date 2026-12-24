@@ -18,6 +18,7 @@ import { SutideViewService } from './view-switcher/sutide-view-service.js';
 import { SutideViewContribution } from './view-switcher/sutide-view-contribution.js';
 import { FolderMapModel } from './new-view/folder-map-model.js';
 import { FolderMapView } from './new-view/folder-map-view.js';
+import { FolderDrawer } from './new-view/folder-drawer.js';
 import { SutideKeyRouter } from './new-view/sutide-key-router.js';
 import '../../src/browser/style/index.css';
 
@@ -76,5 +77,6 @@ export default new ContainerModule(bind => {
 
     bind(FolderMapModel).toSelf().inSingletonScope();
     bind(FolderMapView).toSelf().inSingletonScope();
+    bind(FolderDrawer).toSelf().inSingletonScope();
     bind(SutideKeyRouter).toSelf().inSingletonScope();
 });

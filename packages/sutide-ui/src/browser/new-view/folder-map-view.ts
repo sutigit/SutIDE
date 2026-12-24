@@ -21,6 +21,7 @@ import { isOSX } from '@theia/core/lib/common/os';
 import URI from '@theia/core/lib/common/uri';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
+import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import '../../../src/browser/new-view/new-view.css';
 
 /* layout, from the prototype */
@@ -76,6 +77,7 @@ export class FolderMapView {
     @inject(FolderMapModel) protected readonly model: FolderMapModel;
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(CommandService) protected readonly commands: CommandService;
+    @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
 
     protected host: HTMLElement;
     protected stage: HTMLElement;
@@ -117,6 +119,9 @@ export class FolderMapView {
         host.tabIndex = -1;
         host.setAttribute('aria-label', 'Folder map');
         host.innerHTML = `
+            <aside class="sm-drawer" aria-hidden="true"></aside>
+            <button class="sm-drawer-toggle" type="button" tabindex="-1" title="File explorer (${isOSX ? '⌘B' : 'Ctrl+B'})" aria-label="Toggle file explorer">${sidebarIcon}</button>
+            <div class="sm-main">
             <div class="sm-title"><span class="sm-label"></span><b></b>
               <button class="sm-ignored" type="button" title="Show or hide ignored files (.)"></button></div>
             <div class="sm-stage"><div class="sm-graph"><div class="sm-area" aria-hidden="true"></div>
@@ -124,7 +129,8 @@ export class FolderMapView {
             <div class="sm-empty"></div>
             <div class="sm-status"></div>
             <div class="sm-toast" role="status"></div>
-            <div class="sm-keys"></div>`;
+            <div class="sm-keys"></div>
+            </div>`;
         const q = <T extends Element>(s: string) => host.querySelector(s) as T;
         this.titleLabel = q('.sm-label');
         this.titleText = q('.sm-title b');
@@ -145,6 +151,13 @@ export class FolderMapView {
             + '<kbd data-k="l">l</kbd> / <kbd data-k=" ">space</kbd> deeper · <kbd data-k="h">h</kbd> / <kbd data-k="up">⇧space</kbd> back up · '
             + '<kbd data-k=".">.</kbd> ignored files';
 
+        this.drawer.mount(q('.sm-drawer'));
+        this.drawer.onDidToggle(open => host.classList.toggle('drawer-open', open));
+        q<HTMLElement>('.sm-drawer-toggle').addEventListener('click', () => {
+            this.toggleDrawer();
+            this.focusHost();
+        });
+        q<HTMLElement>('.sm-drawer').addEventListener('click', () => this.focusHost());
         this.graph.addEventListener('click', e => this.onClick(e));
         this.ignoredBtn.addEventListener('click', () => this.key('.'));
         this.emptyEl.addEventListener('click', e => this.onEmptyClick(e));
@@ -154,6 +167,14 @@ export class FolderMapView {
         this.toDispose.push(this.model.onDidChange(() => this.refresh()));
         this.toDispose.push(this.model.onDidLoad(() => this.renderNodes(true)));
         this.refresh();
+    }
+
+    toggleDrawer(): boolean {
+        if (!this.host) {
+            return false;
+        }
+        this.drawer.toggle();
+        return true;
     }
 
     focusHost(): void {

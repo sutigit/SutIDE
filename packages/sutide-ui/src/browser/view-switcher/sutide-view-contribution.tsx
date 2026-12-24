@@ -57,6 +57,10 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     }
 
     protected mapKey(event: KeyboardEvent): boolean {
+        /* ⌘B / Ctrl+B: file explorer drawer */
+        if ((isOSX ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
+            return this.folderMap.toggleDrawer();
+        }
         if (event.metaKey || event.ctrlKey || event.altKey) {
             return false;
         }

@@ -1,7 +1,7 @@
 // *****************************************************************************
 // Folder map data: reads the open project's folders from the real file system,
 // one directory listing at a time, caches them, keeps them fresh when files
-// change on disk, and marks ignored entries (files.exclude + the root .gitignore).
+// change on disk, and marks ignored entries (files.exclude and every .gitignore that applies).
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
@@ -59,6 +59,8 @@ export class FolderMapModel {
     protected excludes: ParsedExpression | undefined;
     /** .gitignore files of the root and its parents up to the git repository root, with the root's path inside each. */
     protected gitignores: { matcher: IgnoreMatcher; prefix: string }[] = [];
+    /** .gitignore files inside the project, by the folder that holds them. */
+    protected readonly nestedGitignores = new Map<string, IgnoreMatcher>();
 
     protected changeTimer: number | undefined;
     protected loadTimer: number | undefined;
@@ -97,6 +99,7 @@ export class FolderMapModel {
         this.generation++;
         this.listings.clear();
         this.pending.clear();
+        this.nestedGitignores.clear();
         this._root = uri ? { path: '', name: uri.path.base || uri.path.toString(), uri, isDir: true, ignored: false } : undefined;
         await this.loadGitignore();
         this._ready = true;
@@ -194,6 +197,16 @@ export class FolderMapModel {
     protected async read(entry: MapEntry): Promise<MapEntry[]> {
         try {
             const stat = await this.fileService.resolve(entry.uri);
+            /* a folder's own .gitignore applies to everything below it */
+            this.nestedGitignores.delete(entry.path);
+            if (entry.path !== '' && stat.children?.some(c => c.name === '.gitignore' && c.isFile)) {
+                try {
+                    const content = await this.fileService.read(entry.uri.resolve('.gitignore'));
+                    this.nestedGitignores.set(entry.path, ignore.default().add(content.value));
+                } catch {
+                    // unreadable: no rules
+                }
+            }
             const list = (stat.children ?? []).map(child => {
                 const path = entry.path ? `${entry.path}/${child.name}` : child.name;
                 const e: MapEntry = { path, name: child.name, uri: child.resource, isDir: child.isDirectory, ignored: false };
@@ -244,7 +257,15 @@ export class FolderMapModel {
         }
         try {
             const rel = entry.isDir ? `${entry.path}/` : entry.path;
-            return this.gitignores.some(g => g.matcher.ignores(g.prefix + rel));
+            if (this.gitignores.some(g => g.matcher.ignores(g.prefix + rel))) {
+                return true;
+            }
+            for (const [dir, matcher] of this.nestedGitignores) {
+                if (entry.path.startsWith(dir + '/') && matcher.ignores(rel.slice(dir.length + 1))) {
+                    return true;
+                }
+            }
+            return false;
         } catch {
             return false;
         }
@@ -278,6 +299,15 @@ export class FolderMapModel {
                 });
             }
             const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+            if (rel.endsWith('/.gitignore')) {
+                /* a nested .gitignore changed: re-read that folder and everything below it */
+                for (const key of [...this.listings.keys()]) {
+                    if (key === parent || key.startsWith(parent + '/')) {
+                        this.listings.delete(key);
+                        changed = true;
+                    }
+                }
+            }
             if (rel !== '' && change.type !== FileChangeType.UPDATED && this.drop(parent)) {
                 changed = true;
             }
