@@ -37,7 +37,7 @@ body.sutide-mode-new #theia-app-shell {
   outline: none;
   color: var(--m-text);
   font: 13px/1.4 var(--theia-ui-font-family);
-  background: var(--m-canvas) radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 22px 22px;
+  background: radial-gradient(1200px 700px at 50% 45%, #18181b 0%, var(--m-canvas) 70%);
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
@@ -105,14 +105,41 @@ body.sutide-mode-new #theia-app-shell {
 }
 
 .sutide-map .sm-edges path {
-  stroke: var(--m-line);
-  stroke-width: 1.5;
-  transition: stroke .15s;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
+/* other groups: one faint bracket each, no per-child lines */
+.sutide-map .sm-edges path.off {
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1.25;
+}
+
+/* the active group: accent bracket fading toward the children */
 .sutide-map .sm-edges path.on {
-  stroke: rgba(10, 132, 255, 0.75);
-  stroke-width: 1.75;
+  stroke: url(#sm-route);
+  stroke-width: 1.5;
+}
+
+.sutide-map .sm-edges path.tick {
+  stroke: rgba(10, 132, 255, 0.28);
+  stroke-width: 1.25;
+}
+
+.sutide-map .sm-edges path.hot {
+  stroke: #0a84ff;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px rgba(10, 132, 255, 0.6));
+}
+
+.sutide-map .sm-edges circle.port {
+  fill: #0a84ff;
+}
+
+.sutide-map .sm-edges circle.port.hot {
+  fill: #fff;
+  filter: drop-shadow(0 0 4px rgba(10, 132, 255, 0.9));
 }
 
 /* frame around the active group */
@@ -168,7 +195,8 @@ body.sutide-mode-new #theia-app-shell {
   text-overflow: ellipsis;
 }
 
-.sutide-map .node.parent { background: var(--m-raised); }
+.sutide-map .node.parent { background: var(--m-raised); transition: background .12s, opacity .15s, box-shadow .15s, top .38s var(--m-ease); }
+.sutide-map .sm-trunk { pointer-events: none; }
 .sutide-map .node.parent:hover { background: #343437; }
 
 .sutide-map .badge {
@@ -237,16 +265,7 @@ body.sutide-mode-new #theia-app-shell {
   opacity: 1;
 }
 .sutide-map .node.focus:not(.parent) { background: #26262a; }
-.sutide-map .node.focus::before {
-  content: "";
-  position: absolute;
-  left: -22px;
-  top: 50%;
-  margin-top: -6px;
-  border: 6px solid transparent;
-  border-left: 9px solid var(--m-accent);
-  border-right: 0;
-}
+
 
 /* no project */
 .sutide-map .sm-empty {

@@ -24,7 +24,9 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import '../../../src/browser/new-view/new-view.css';
 
 /* layout, from the prototype */
-const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, GGAP = 22, CX = 520;
+const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, GGAP = 22, CX = 360;
+/* routes: a quiet bracket per group (trunk from the parent, a spine beside the children) */
+const SPINE = CX - 24, R = 10;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 /** Above this many nodes only the part of the map near the camera is in the DOM. */
 const FULL_RENDER_LIMIT = 300;
@@ -41,6 +43,8 @@ interface Item {
     top?: number;
     bot?: number;
     empty?: boolean;
+    /** parents only: where it is drawn, when it sticks beside the focused row */
+    vy?: number;
     file?: boolean;
 }
 
@@ -78,6 +82,8 @@ export class FolderMapView {
     protected graph: HTMLElement;
     protected area: HTMLElement;
     protected edgesSvg: SVGSVGElement;
+    protected trunk: SVGGElement;
+    protected trunkGi = -1;
     protected nodesEl: HTMLElement;
     protected titleLabel: HTMLElement;
     protected titleText: HTMLElement;
@@ -114,7 +120,7 @@ export class FolderMapView {
             <div class="sm-title"><span class="sm-label"></span><b></b>
               <button class="sm-ignored" type="button" title="Show or hide ignored files (.)"></button></div>
             <div class="sm-stage"><div class="sm-graph"><div class="sm-area" aria-hidden="true"></div>
-              <svg class="sm-edges" aria-hidden="true"></svg><div class="sm-nodes"></div></div></div>
+              <svg class="sm-edges" aria-hidden="true"></svg><svg class="sm-edges sm-trunk" aria-hidden="true"><g><path class="on"/><circle class="port" r="3"/></g></svg><div class="sm-nodes"></div></div></div>
             <div class="sm-empty"></div>
             <div class="sm-status"></div>
             <div class="sm-toast" role="status"></div>
@@ -127,6 +133,9 @@ export class FolderMapView {
         this.graph = q('.sm-graph');
         this.area = q('.sm-area');
         this.edgesSvg = q('.sm-edges');
+        this.trunk = q('.sm-trunk g');
+        this.trunk.querySelector('path')!.setAttribute('d', `M${W} 0H${SPINE}`);
+        this.trunk.querySelector('circle')!.setAttribute('cx', String(W));
         this.nodesEl = q('.sm-nodes');
         this.emptyEl = q('.sm-empty');
         this.statusEl = q('.sm-status');
@@ -278,9 +287,17 @@ export class FolderMapView {
         if (!it) {
             return;
         }
+        const gi = it.gi;
+        /* a tall group keeps its parent beside the focused row, like a sticky header */
+        for (const q of this.P) {
+            q.vy = undefined;
+        }
+        const ap = this.P.find(q => q.gi === gi)!;
+        if (this.focus.c === 1 && !ap.empty) {
+            ap.vy = Math.min(Math.max(it.y + it.h / 2 - H / 2, ap.top!), ap.bot! - H);
+        }
         this.camera(pan);
         this.renderNodes(false);
-        const gi = it.gi;
         /* the highlighted area: the parent and everything that fans out of it */
         const p = this.P.find(q => q.gi === gi)!;
         const top = Math.min(p.top!, p.y) - 14, bot = Math.max(p.bot!, p.y + p.h) + 14;
@@ -315,24 +332,29 @@ export class FolderMapView {
         this.P.forEach((p, i) => inWin(p.y, p.h) && html.push(this.nodeHTML(p, 0, i)));
         this.C.forEach((c, i) => inWin(c.y, c.h) && html.push(this.nodeHTML(c, 1, i)));
         this.nodesEl.innerHTML = html.join('');
-        const edges: string[] = [];
-        for (const p of this.P) {
-            if (p.empty || p.bot! < from || p.top! > to) {
-                continue;
-            }
-            const x1 = W, y1 = p.y + H / 2, mx = (x1 + CX) / 2;
-            for (const ci of this.kids[p.gi]) {
-                const c = this.C[ci], y2 = c.y + c.h / 2;
-                edges.push(`<path data-g="${p.gi}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${CX} ${y2}" fill="none"/>`);
-            }
-        }
-        this.edgesSvg.innerHTML = edges.join('');
         this.applyFocusClasses();
+    }
+
+    /** Moves the active group's trunk with its (sticky) parent, gliding within a group, snapping between groups. */
+    protected placeTrunk(gi: number, y: number | undefined): void {
+        const g = this.trunk;
+        g.style.display = y === undefined ? 'none' : '';
+        if (y === undefined) {
+            this.trunkGi = -1;
+            return;
+        }
+        const glide = gi === this.trunkGi && !calm();
+        g.style.transition = glide ? `transform .38s ${EASE}` : 'none';
+        g.style.transform = `translateY(${y}px)`;
+        if (!glide) {
+            void g.getBoundingClientRect();
+        }
+        this.trunkGi = gi;
     }
 
     protected nodeHTML(it: Item, c: number, i: number): string {
         const e = it.e, ign = e.ignored ? ' ignored' : '';
-        const pos = `data-c="${c}" data-i="${i}" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
+        const pos = `data-c="${c}" data-i="${i}" style="left:${it.x}px;top:${it.vy ?? it.y}px;height:${it.h}px"`;
         if (it.file) {
             return `<button class="node file${ign}" ${pos} tabindex="-1">${fileIcon}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small></button>`;
         }
@@ -360,11 +382,63 @@ export class FolderMapView {
             const item = (c === 0 ? this.P : this.C)[i];
             b.classList.toggle('focus', on);
             b.classList.toggle('dim', item?.gi !== gi);
+            if (c === 0 && item) {
+                b.style.top = `${item.vy ?? item.y}px`;
+            }
             b.setAttribute('aria-current', on ? 'true' : 'false');
         }
-        for (const p of Array.from(this.edgesSvg.children) as SVGElement[]) {
-            p.classList.toggle('on', +p.dataset.g! === gi);
+        this.renderEdges(gi);
+    }
+
+    /**
+     * Routes. Every group gets one faint bracket: a trunk out of the parent and a
+     * spine beside its children, so a crowded layer stays calm. Only the active
+     * group gets ticks into each child, in the accent, and the focused child's
+     * tick is the brightest.
+     */
+    protected renderEdges(gi: number): void {
+        const { from, to } = this.win;
+        const out: string[] = [];
+        const hot: string[] = [];
+        const f = this.focused();
+        const ap = this.P.find(q => q.gi === gi);
+        if (!ap || ap.empty || this.kids[ap.gi].length < 2) {
+            this.placeTrunk(gi, undefined);
         }
+        for (const p of this.P) {
+            if (p.empty || p.bot! < from || p.top! > to) {
+                continue;
+            }
+            const ks = this.kids[p.gi], on = p.gi === gi, cls = on ? 'on' : 'off';
+            const py = (p.vy ?? p.y) + H / 2;
+            const ys = ks.map(ci => this.C[ci].y + this.C[ci].h / 2);
+            const y0 = ys[0], yn = ys[ys.length - 1];
+            let d: string;
+            if (ks.length === 1) {
+                const mx = (W + CX) / 2;
+                d = Math.abs(py - y0) < 0.5 ? `M${W} ${py}H${CX}` : `M${W} ${py}C${mx} ${py} ${mx} ${y0} ${CX} ${y0}`;
+            } else {
+                const r = Math.min(R, (yn - y0) / 2);
+                d = `${on ? '' : `M${W} ${py}H${SPINE}`}M${CX} ${y0}H${SPINE + r}Q${SPINE} ${y0} ${SPINE} ${y0 + r}V${yn - r}Q${SPINE} ${yn} ${SPINE + r} ${yn}H${CX}`;
+            }
+            out.push(`<path class="${cls}" data-g="${p.gi}" d="${d}"/>`);
+            if (on) {
+                const ticks = ys.slice(1, -1).map(y => `M${SPINE} ${y}H${CX}`).join('');
+                if (ticks && ks.length > 1) {
+                    out.push(`<path class="tick" data-g="${p.gi}" d="${ticks}"/>`);
+                }
+                this.placeTrunk(p.gi, ks.length > 1 ? (p.vy ?? p.y) + H / 2 : undefined);
+                if (f && this.focus.c === 1) {
+                    const fy = f.y + f.h / 2;
+                    const x0 = ks.length === 1 ? W : SPINE;
+                    hot.push(`<path class="hot" data-g="${p.gi}" d="${ks.length === 1 ? d : `M${x0} ${fy}H${CX}`}"/>`,
+                        `<circle class="port hot" data-g="${p.gi}" cx="${CX}" cy="${fy}" r="2.5"/>`);
+                }
+            }
+        }
+        this.edgesSvg.innerHTML = '<defs><linearGradient id="sm-route" gradientUnits="userSpaceOnUse" x1="' + W + '" y1="0" x2="' + CX + '" y2="0">'
+            + '<stop offset="0" stop-color="#0a84ff" stop-opacity=".85"/><stop offset="1" stop-color="#0a84ff" stop-opacity=".35"/></linearGradient></defs>'
+            + out.join('') + hot.join('');
     }
 
     protected updateChrome(): void {
@@ -638,12 +712,12 @@ export class FolderMapView {
                 n.animate([{ opacity: 0, transform: 'translateX(-60px)' }, { opacity: 1, transform: 'none' }],
                     { duration: 300, delay: 180 + Math.min(k, 20) * 35, easing: EASE, fill: 'backwards' });
             });
-            this.edgesSvg.querySelectorAll(`path[data-g="${gi}"]`).forEach(pth => {
+            this.edgesSvg.querySelectorAll(`[data-g="${gi}"]`).forEach(pth => {
                 mine.add(pth);
                 pth.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: 'backwards' });
             });
         }
-        this.graph.querySelectorAll('.node, path, .sm-area').forEach(el => {
+        this.graph.querySelectorAll('.node, path, circle, .sm-area').forEach(el => {
             if (mine.has(el)) {
                 return;
             }
