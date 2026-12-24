@@ -22,6 +22,9 @@ import URI from '@theia/core/lib/common/uri';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
+import { kindOf } from './kind.js';
+import { FileLeaf, LeafClose } from './file-leaf.js';
+export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
 
 /* layout, from the prototype */
@@ -55,22 +58,6 @@ const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const folderIcon = (cls: string) => `<svg class="${cls}" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
 const fileIcon = '<svg class="fi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
 
-const KINDS: Record<string, string> = {
-    ts: 'TS', tsx: 'TSX', js: 'JS', jsx: 'JSX', mjs: 'JS', cjs: 'JS', json: 'JSON', jsonc: 'JSON', md: 'Markdown', mdx: 'MDX',
-    yml: 'YAML', yaml: 'YAML', toml: 'TOML', css: 'CSS', scss: 'SCSS', less: 'LESS', html: 'HTML', svg: 'SVG', png: 'PNG',
-    jpg: 'JPEG', jpeg: 'JPEG', gif: 'GIF', ico: 'Icon', icns: 'Icon', txt: 'Text', sh: 'Shell', zsh: 'Shell', py: 'Python',
-    go: 'Go', rs: 'Rust', java: 'Java', kt: 'Kotlin', swift: 'Swift', c: 'C', h: 'C', cpp: 'C++', lock: 'Lock', xml: 'XML',
-    vue: 'Vue', svelte: 'Svelte', sql: 'SQL', env: 'Env', log: 'Log', pdf: 'PDF', zip: 'ZIP', wasm: 'WASM'
-};
-export function kindOf(name: string): string {
-    const dot = name.lastIndexOf('.');
-    if (dot <= 0) {
-        return name.startsWith('.') ? 'Config' : /^(Dockerfile|Makefile|LICENSE)$/i.test(name) ? name : 'File';
-    }
-    const ext = name.slice(dot + 1).toLowerCase();
-    return KINDS[ext] ?? (ext.length <= 5 ? ext.toUpperCase() : 'File');
-}
-
 @injectable()
 export class FolderMapView {
 
@@ -78,6 +65,12 @@ export class FolderMapView {
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(CommandService) protected readonly commands: CommandService;
     @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
+    @inject(FileLeaf) protected readonly leaf: FileLeaf;
+
+    /** whether the drawer was open when the file opened, so closing the file brings it back */
+    protected drawerWasOpen = false;
+    /** a path to focus on the next refresh (revealing a file opened from the drawer) */
+    protected want: string | undefined;
 
     protected host: HTMLElement;
     protected stage: HTMLElement;
@@ -130,6 +123,7 @@ export class FolderMapView {
             <div class="sm-status"></div>
             <div class="sm-toast" role="status"></div>
             <div class="sm-keys"></div>
+            <div class="sm-leaf"></div>
             </div>`;
         const q = <T extends Element>(s: string) => host.querySelector(s) as T;
         this.titleLabel = q('.sm-label');
@@ -152,6 +146,10 @@ export class FolderMapView {
             + '<kbd data-k=".">.</kbd> ignored files';
 
         this.drawer.mount(q('.sm-drawer'));
+        this.leaf.mount(q('.sm-leaf'));
+        this.leaf.onDidClose(e => this.leafClosed(e));
+        this.leaf.onDidChangeFile(path => this.drawer.setSelected(path));
+        this.drawer.onDidOpenFile(({ entry, rect }) => this.openFile(entry, rect));
         this.drawer.onDidToggle(open => host.classList.toggle('drawer-open', open));
         q<HTMLElement>('.sm-drawer-toggle').addEventListener('click', () => {
             this.toggleDrawer();
@@ -165,6 +163,7 @@ export class FolderMapView {
         ro.observe(this.stage);
         this.toDispose.push({ dispose: () => ro.disconnect() });
         this.toDispose.push(this.model.onDidChange(() => this.refresh()));
+        this.toDispose.push(this.workspaceService.onWorkspaceChanged(() => this.leaf.isOpen && this.leaf.close()));
         this.toDispose.push(this.model.onDidLoad(() => this.renderNodes(true)));
         this.refresh();
     }
@@ -211,8 +210,9 @@ export class FolderMapView {
             this.P = [];
             this.C = [];
         }
-        const keep = this.focused()?.e.path;
-        const keepCol = this.focus.c;
+        const keep = this.want ?? this.focused()?.e.path;
+        const keepCol = this.want !== undefined ? 1 : this.focus.c;
+        this.want = undefined;
         if (!this.P.length) {
             this.status('Reading project…');
         }
@@ -516,6 +516,9 @@ export class FolderMapView {
         if (!this.model.root) {
             return false;
         }
+        if (this.leaf.isOpen) {
+            return key === '.' || this.leaf.key(key);
+        }
         if (key === '.') {
             this.model.showIgnored = !this.model.showIgnored;
             this.flash(this.model.showIgnored ? 'Showing ignored files' : 'Hiding ignored files');
@@ -573,8 +576,7 @@ export class FolderMapView {
 
     protected async deeper(it: Item): Promise<void> {
         if (it.file) {
-            /* opening files is step 3; until then, say so */
-            this.flash(`${it.e.name} · opening files comes in the next step`);
+            this.openFile(it.e, this.nodeEl(1, this.focus.i)?.getBoundingClientRect());
             return;
         }
         this.busy = true;
@@ -744,6 +746,64 @@ export class FolderMapView {
             }
             el.animate([{ opacity: 0 }, { opacity: getComputedStyle(el).opacity }], { duration: 320, delay: 160, easing: 'ease-out', fill: 'backwards' });
         });
+    }
+
+    // ------------------------------------------------------------------ files (the leaf)
+
+    /** Opens a file: the map steps aside, the drawer closes, the leaf takes over. */
+    openFile(entry: MapEntry, fromRect?: DOMRect): void {
+        if (!this.leaf.isOpen) {
+            this.drawerWasOpen = this.drawer.open;
+        }
+        this.drawer.toggle(false);
+        this.host.classList.add('leafing');
+        this.leaf.open(entry, fromRect);
+    }
+
+    protected async leafClosed({ path, rect }: LeafClose): Promise<void> {
+        this.host.classList.remove('leafing');
+        if (this.drawerWasOpen) {
+            this.drawer.toggle(true);
+        }
+        this.focusHost();
+        /* land on the file in the map, moving to its folder's layer if it was opened from the drawer */
+        let i = this.C.findIndex(c => c.e.path === path);
+        if (i < 0 && this.model.root) {
+            const parts = path.split('/');
+            this.layer = parts.length;
+            this.trail = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('/'));
+            this.memo = {};
+            this.want = path;
+            await this.refresh();
+            i = this.C.findIndex(c => c.e.path === path);
+        }
+        if (i >= 0) {
+            this.focus = { c: 1, i };
+            this.memo[this.C[i].gi] = i;
+            this.drawFocus(false);
+            this.arrive(rect);
+        }
+    }
+
+    /** The file's card travels back from the leaf to its place in the map; the rest fades in. */
+    protected arrive(rect: DOMRect | undefined): void {
+        const target = this.nodeEl(this.focus.c, this.focus.i);
+        if (calm() || !target) {
+            return;
+        }
+        if (rect) {
+            const s = this.cam.s, tr = target.getBoundingClientRect();
+            target.animate([
+                { transform: `translate(${(rect.left - tr.left) / s}px,${(rect.top - tr.top) / s}px)` },
+                { transform: 'none' }
+            ], { duration: 420, easing: EASE });
+        }
+        this.graph.querySelectorAll('.node, path, circle, .sm-area').forEach(el => {
+            if (el !== target) {
+                el.animate([{ opacity: 0 }, { opacity: getComputedStyle(el).opacity }], { duration: 320, delay: 140, easing: 'ease-out', fill: 'backwards' });
+            }
+        });
+        this.titleText.parentElement!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 160, fill: 'backwards' });
     }
 
     protected async withTimeout(p: Promise<unknown>, ms: number): Promise<void> {

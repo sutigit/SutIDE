@@ -21,11 +21,15 @@ export class SutideKeyRouter {
 
     @inject(SutideViewService) protected readonly viewService: SutideViewService;
 
-    protected handlers: { handler: SutideKeyHandler; priority: number }[] = [];
+    protected handlers: { handler: SutideKeyHandler; priority: number; inTextFields: boolean }[] = [];
     protected started = false;
 
-    register(handler: SutideKeyHandler, priority = 0): Disposable {
-        const entry = { handler, priority };
+    /**
+     * Handlers run by priority, highest first. Only handlers registered with
+     * `inTextFields` see keys typed in a text field or editor (for ⌘S and the like).
+     */
+    register(handler: SutideKeyHandler, priority = 0, inTextFields = false): Disposable {
+        const entry = { handler, priority, inTextFields };
         this.handlers.push(entry);
         this.handlers.sort((a, b) => b.priority - a.priority);
         return Disposable.create(() => this.handlers = this.handlers.filter(h => h !== entry));
@@ -40,17 +44,17 @@ export class SutideKeyRouter {
     }
 
     protected route(event: KeyboardEvent): void {
-        if (this.viewService.mode !== 'new' || event.defaultPrevented || event.isComposing) {
+        if (this.viewService.mode !== 'new' || event.isComposing) {
             return;
         }
+        /* keys someone already took stay theirs, except in the code, where the open file's own keys (⌘S, Esc) still count */
+        const taken = event.defaultPrevented;
         const target = event.target instanceof HTMLElement ? event.target : undefined;
         /* focus left behind in the hidden classic IDE does not count as a text field */
         const stale = !!target?.closest('#theia-app-shell');
-        if (target && !stale && target.closest(TEXT_FIELDS)) {
-            return;
-        }
-        for (const { handler } of this.handlers) {
-            if (handler(event)) {
+        const inText = !!target && !stale && !!target.closest(TEXT_FIELDS);
+        for (const { handler, inTextFields } of this.handlers) {
+            if ((inText ? inTextFields : !taken) && handler(event)) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (stale) {

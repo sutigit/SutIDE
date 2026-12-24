@@ -16,6 +16,11 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 
 const ROW = 28, INDENT = 14, OVERSCAN = 12;
 
+export interface DrawerOpen {
+    entry: MapEntry;
+    rect: DOMRect;
+}
+
 interface Row {
     e: MapEntry;
     depth: number;
@@ -48,7 +53,21 @@ export class FolderDrawer {
     protected readonly onDidToggleEmitter = new Emitter<boolean>();
     readonly onDidToggle: Event<boolean> = this.onDidToggleEmitter.event;
 
+    protected readonly onDidOpenFileEmitter = new Emitter<DrawerOpen>();
+    /** a file was clicked: it opens in the leaf */
+    readonly onDidOpenFile: Event<DrawerOpen> = this.onDidOpenFileEmitter.event;
+
     get open(): boolean { return this._open; }
+
+    /** Highlights the file in front, opening the folders above it. */
+    setSelected(path: string): void {
+        this.selected = path;
+        const parts = path.split('/');
+        for (let k = 1; k < parts.length; k++) {
+            this.expanded.add(parts.slice(0, k).join('/'));
+        }
+        this.refresh();
+    }
 
     mount(el: HTMLElement): void {
         this.el = el;
@@ -154,6 +173,7 @@ export class FolderDrawer {
             }
         } else {
             this.selected = row.e.path;
+            this.onDidOpenFileEmitter.fire({ entry: row.e, rect: b.getBoundingClientRect() });
         }
         this.refresh();
     }

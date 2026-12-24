@@ -12,6 +12,7 @@ import { FrontendApplicationContribution, KeybindingContribution, KeybindingRegi
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView, MapKey } from '../new-view/folder-map-view.js';
+import { FileLeaf } from '../new-view/file-leaf.js';
 import { SutideKeyRouter } from '../new-view/sutide-key-router.js';
 
 export namespace SutideViewCommands {
@@ -30,6 +31,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(SutideViewService) protected readonly viewService: SutideViewService;
     @inject(FolderMapView) protected readonly folderMap: FolderMapView;
     @inject(SutideKeyRouter) protected readonly keyRouter: SutideKeyRouter;
+    @inject(FileLeaf) protected readonly leaf: FileLeaf;
 
     onStart(): void {
         this.viewService.applyBodyClass();
@@ -37,8 +39,15 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         createRoot(this.host('sutide-switch-host')).render(<ViewSwitcher service={this.viewService} shortcut={TOGGLE_SHORTCUT_LABEL} />);
 
         this.keyRouter.register(event => this.mapKey(event), 0);
+        /* ⌘S and Esc reach the open file even while typing in it */
+        this.keyRouter.register(event => this.leaf.globalKey(event), 50, true);
         this.keyRouter.start();
         this.viewService.onDidChangeMode(mode => mode === 'new' && this.takeFocus());
+    }
+
+    /** Unsaved files in the New view: ask before quitting. */
+    onWillStop(): boolean {
+        return this.leaf.hasUnsaved;
     }
 
     onDidInitializeLayout(): void {
@@ -52,6 +61,9 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         const active = document.activeElement;
         if (active instanceof HTMLElement && active.closest('#theia-app-shell')) {
             active.blur();
+        }
+        if (this.leaf.isOpen && this.leaf.editor?.isFocused()) {
+            return;
         }
         this.folderMap.focusHost();
     }
