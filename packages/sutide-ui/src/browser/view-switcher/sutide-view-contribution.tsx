@@ -1,17 +1,18 @@
 // *****************************************************************************
-// Mounts the New view and the Classic / New switch, and adds the toggle command.
+// Mounts the New view (the folder map) and the Classic / New switch,
+// wires the New view's keyboard router, and adds the toggle command.
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
 
-import * as React from '@theia/core/shared/react';
 import { createRoot } from '@theia/core/shared/react-dom/client';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/core/lib/common';
 import { FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry } from '@theia/core/lib/browser';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
-import { NewView } from '../new-view/new-view.js';
+import { FolderMapView, MapKey } from '../new-view/folder-map-view.js';
+import { SutideKeyRouter } from '../new-view/sutide-key-router.js';
 
 export namespace SutideViewCommands {
     export const TOGGLE: Command = { id: 'sutide.view.toggle', label: 'SutIDE: Toggle Classic / New View' };
@@ -21,24 +22,53 @@ export namespace SutideViewCommands {
 
 const TOGGLE_KEYBINDING = 'ctrlcmd+alt+n';
 const TOGGLE_SHORTCUT_LABEL = isOSX ? '⌥⌘N' : 'Ctrl+Alt+N';
+const MAP_KEYS = new Set<string>(['h', 'j', 'k', 'l', ' ', 'up', '.']);
 
 @injectable()
 export class SutideViewContribution implements FrontendApplicationContribution, CommandContribution, KeybindingContribution {
 
-    @inject(SutideViewService)
-    protected readonly viewService: SutideViewService;
+    @inject(SutideViewService) protected readonly viewService: SutideViewService;
+    @inject(FolderMapView) protected readonly folderMap: FolderMapView;
+    @inject(SutideKeyRouter) protected readonly keyRouter: SutideKeyRouter;
 
     onStart(): void {
         this.viewService.applyBodyClass();
-        this.mount('sutide-new-view-host', <NewView shortcut={TOGGLE_SHORTCUT_LABEL} />);
-        this.mount('sutide-switch-host', <ViewSwitcher service={this.viewService} shortcut={TOGGLE_SHORTCUT_LABEL} />);
+        this.folderMap.mount(this.host('sutide-new-view-host'));
+        createRoot(this.host('sutide-switch-host')).render(<ViewSwitcher service={this.viewService} shortcut={TOGGLE_SHORTCUT_LABEL} />);
+
+        this.keyRouter.register(event => this.mapKey(event), 0);
+        this.keyRouter.start();
+        this.viewService.onDidChangeMode(mode => mode === 'new' && this.takeFocus());
     }
 
-    protected mount(className: string, element: React.ReactElement): void {
+    onDidInitializeLayout(): void {
+        if (this.viewService.mode === 'new') {
+            this.takeFocus();
+        }
+    }
+
+    /** Pull focus out of the hidden classic IDE so keys reach the map. */
+    protected takeFocus(): void {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.closest('#theia-app-shell')) {
+            active.blur();
+        }
+        this.folderMap.focusHost();
+    }
+
+    protected mapKey(event: KeyboardEvent): boolean {
+        if (event.metaKey || event.ctrlKey || event.altKey) {
+            return false;
+        }
+        const k = event.key === ' ' ? (event.shiftKey ? 'up' : ' ') : event.key.length === 1 ? event.key.toLowerCase() : '';
+        return MAP_KEYS.has(k) && this.folderMap.key(k as MapKey);
+    }
+
+    protected host(className: string): HTMLElement {
         const host = document.createElement('div');
         host.className = className;
         document.body.appendChild(host);
-        createRoot(host).render(element);
+        return host;
     }
 
     registerCommands(registry: CommandRegistry): void {

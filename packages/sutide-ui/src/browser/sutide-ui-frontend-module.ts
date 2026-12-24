@@ -16,6 +16,9 @@ import { CommandContribution } from '@theia/core/lib/common';
 import { KeybindingContribution } from '@theia/core/lib/browser';
 import { SutideViewService } from './view-switcher/sutide-view-service.js';
 import { SutideViewContribution } from './view-switcher/sutide-view-contribution.js';
+import { FolderMapModel } from './new-view/folder-map-model.js';
+import { FolderMapView } from './new-view/folder-map-view.js';
+import { SutideKeyRouter } from './new-view/sutide-key-router.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -70,4 +73,8 @@ export default new ContainerModule(bind => {
     bind(FrontendApplicationContribution).toService(SutideViewContribution);
     bind(CommandContribution).toService(SutideViewContribution);
     bind(KeybindingContribution).toService(SutideViewContribution);
+
+    bind(FolderMapModel).toSelf().inSingletonScope();
+    bind(FolderMapView).toSelf().inSingletonScope();
+    bind(SutideKeyRouter).toSelf().inSingletonScope();
 });

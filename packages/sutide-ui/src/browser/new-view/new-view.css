@@ -11,45 +11,350 @@ body.sutide-mode-new .sutide-new-view-host {
   display: block;
 }
 
-.sutide-new-view {
-  width: 100%;
-  height: 100%;
-  background: var(--theia-titleBar-activeBackground);
-  color: var(--theia-foreground);
-  font-family: var(--theia-ui-font-family);
+/* Keep the classic IDE alive underneath, just out of sight */
+body.sutide-mode-new #theia-app-shell {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Folder map, SutIDE Dark                                                    */
+/* ------------------------------------------------------------------------- */
+
+.sutide-map {
+  --m-canvas: #111113;
+  --m-card: #1c1c1e;
+  --m-raised: #2c2c2e;
+  --m-line: #3a3a3c;
+  --m-text: #f5f5f7;
+  --m-text-2: #98989d;
+  --m-text-3: #636366;
+  --m-accent: #0a84ff;
+  --m-accent-soft: rgba(10, 132, 255, 0.16);
+  --m-ease: cubic-bezier(.2, .8, .2, 1);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  color: var(--m-text);
+  font: 13px/1.4 var(--theia-ui-font-family);
+  background: var(--m-canvas) radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 22px 22px;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sutide-map .sm-title {
+  position: absolute;
+  top: 16px;
+  left: 22px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.sutide-map .sm-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--m-text-2);
+}
+
+.sutide-map .sm-title b {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sutide-map .sm-ignored {
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-text-2);
+  font: 500 11px/1.4 var(--theia-ui-font-family);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.sutide-map .sm-ignored:hover { background: rgba(255, 255, 255, 0.1); color: var(--m-text); }
+.sutide-map .sm-ignored.on { background: var(--m-accent-soft); color: #64b0ff; }
+.sutide-map.no-project .sm-ignored { display: none; }
+
+.sutide-map .sm-stage {
+  position: absolute;
+  inset: 72px 0 24px;
+  overflow: hidden;
+}
+
+.sutide-map .sm-graph {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.sutide-map .sm-graph.ghost { pointer-events: none; }
+
+.sutide-map .sm-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.sutide-map .sm-edges path {
+  stroke: var(--m-line);
+  stroke-width: 1.5;
+  transition: stroke .15s;
+}
+
+.sutide-map .sm-edges path.on {
+  stroke: rgba(10, 132, 255, 0.75);
+  stroke-width: 1.75;
+}
+
+/* frame around the active group */
+.sutide-map .sm-area {
+  position: absolute;
+  border-radius: 18px;
+  background: rgba(28, 28, 30, 0.72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 48px rgba(0, 0, 0, 0.45);
+  transition: top .3s var(--m-ease), height .3s var(--m-ease), width .3s var(--m-ease);
+}
+
+/* nodes */
+.sutide-map .node {
+  position: absolute;
+  width: 220px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--m-card);
+  color: var(--m-text);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.3);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .12s, opacity .15s, box-shadow .15s;
+}
+
+.sutide-map .node:hover { background: #242426; }
+.sutide-map .node:focus { outline: none; }
+
+.sutide-map .node svg { flex: none; }
+.sutide-map .node .fo { fill: #3a3a3c; stroke: #8e8e93; }
+.sutide-map .node .fo.p { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .node .fi { stroke: var(--m-text-3); }
+
+.sutide-map .node .t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.sutide-map .node .t b {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sutide-map .node .t small {
+  font-size: 11px;
+  color: var(--m-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sutide-map .node.parent { background: var(--m-raised); }
+.sutide-map .node.parent:hover { background: #343437; }
+
+.sutide-map .badge {
+  flex: none;
+  min-width: 26px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--m-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sutide-map .came {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--m-accent-soft);
+  color: #64b0ff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* files */
+.sutide-map .node.file {
+  height: 38px;
+  gap: 8px;
+  border-radius: 10px;
+  background: #18181a;
+}
+.sutide-map .node.file .t b { font-weight: 500; }
+.sutide-map .node.file .kind {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-text-2);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* empty folders: smaller, gray, dashed */
+.sutide-map .node.empty {
+  gap: 8px;
+  background: transparent;
+  color: var(--m-text-3);
+  box-shadow: none;
+  border: 1px dashed #48484a;
+}
+.sutide-map .node.empty .fo { fill: transparent; stroke: var(--m-text-3); }
+.sutide-map .node.empty .none { flex: none; font-size: 10px; color: var(--m-text-3); }
+
+/* ignored files, when shown */
+.sutide-map .node.ignored .t b { font-style: italic; color: var(--m-text-2); }
+
+/* focus and the active group */
+.sutide-map .node.dim { opacity: .4; }
+.sutide-map .node.focus {
+  box-shadow: 0 0 0 2px var(--m-accent), 0 0 0 6px rgba(10, 132, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.4);
+  opacity: 1;
+}
+.sutide-map .node.focus:not(.parent) { background: #26262a; }
+.sutide-map .node.focus::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  margin-top: -6px;
+  border: 6px solid transparent;
+  border-left: 9px solid var(--m-accent);
+  border-right: 0;
+}
+
+/* no project */
+.sutide-map .sm-empty {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-
-.sutide-new-view-empty {
-  text-align: center;
-  user-select: none;
+.sutide-map .sm-empty-card {
+  width: 380px;
+  padding: 28px;
+  border-radius: 18px;
+  background: var(--m-card);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 60px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-
-.sutide-new-view-title {
-  font-size: 44px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  opacity: 0.9;
+.sutide-map .sm-empty-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.sutide-map .sm-empty-sub { color: var(--m-text-2); margin-bottom: 14px; }
+.sutide-map .sm-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--m-accent);
+  color: #fff;
+  font: 600 13px/1 var(--theia-ui-font-family);
+  cursor: pointer;
 }
-
-.sutide-new-view-hint {
-  margin-top: 10px;
-  font-size: 14px;
-  color: var(--theia-descriptionForeground);
+.sutide-map .sm-open:hover { background: #409cff; }
+.sutide-map .sm-open kbd { font: 500 12px/1 var(--theia-ui-font-family); opacity: .8; }
+.sutide-map .sm-recent-label {
+  margin-top: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--m-text-3);
 }
+.sutide-map .sm-recent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sutide-map .sm-recent:hover { background: rgba(255, 255, 255, 0.06); }
+.sutide-map .sm-recent small { color: var(--m-text-3); font-size: 11px; }
 
-.sutide-new-view-hint kbd {
-  font-family: var(--theia-ui-font-family);
+/* toast, status and the controls small print */
+.sutide-map .sm-toast,
+.sutide-map .sm-status {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: rgba(44, 44, 46, 0.92);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.45);
   font-size: 12px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--theia-list-hoverBackground);
-  box-shadow: inset 0 0 0 0.5px var(--theia-widget-border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s;
+  z-index: 3;
+}
+.sutide-map .sm-toast { bottom: 52px; }
+.sutide-map .sm-status { top: 50%; color: var(--m-text-2); }
+.sutide-map .sm-toast.show,
+.sutide-map .sm-status.show { opacity: 1; }
+
+.sutide-map .sm-keys {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--m-text-3);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sutide-map.no-project .sm-keys { display: none; }
+.sutide-map .sm-keys kbd {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font: 600 11px/1 'SF Mono', ui-monospace, Menlo, monospace;
+  color: var(--m-text-2);
+  transition: background .12s, color .12s;
+}
+.sutide-map .sm-keys kbd + kbd { margin-left: 1px; }
+.sutide-map .sm-keys kbd.hit { background: var(--m-accent); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sutide-map * { transition: none !important; animation: none !important; }
 }
 
-/* Classic / New switch */
+/* ------------------------------------------------------------------------- */
+/* Classic / New switch                                                       */
+/* ------------------------------------------------------------------------- */
 
 .sutide-switch-host {
   position: fixed;
@@ -88,11 +393,6 @@ body.sutide-mode-new .sutide-new-view-host {
   background: var(--theia-editor-background);
   color: var(--theia-foreground);
   box-shadow: var(--sutide-card-shadow);
-}
-
-/* Keep the classic IDE alive underneath, just out of sight */
-body.sutide-mode-new #theia-app-shell {
-  visibility: hidden;
 }
 
 .sutide-switch-option:focus:not(:focus-visible) {

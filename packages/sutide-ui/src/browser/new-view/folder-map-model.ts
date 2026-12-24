@@ -1,0 +1,320 @@
+// *****************************************************************************
+// Folder map data: reads the open project's folders from the real file system,
+// one directory listing at a time, caches them, keeps them fresh when files
+// change on disk, and marks ignored entries (files.exclude + the root .gitignore).
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+// *****************************************************************************
+
+import { inject, injectable, postConstruct } from '@theia/core/shared/inversify';
+import { Emitter, Event } from '@theia/core/lib/common/event';
+import URI from '@theia/core/lib/common/uri';
+import { parse, ParsedExpression } from '@theia/core/lib/common/glob';
+import { FileService } from '@theia/filesystem/lib/browser/file-service';
+import { FileChangesEvent, FileChangeType } from '@theia/filesystem/lib/common/files';
+import { FileSystemPreferences } from '@theia/filesystem/lib/common/filesystem-preferences';
+import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
+import ignore from 'ignore';
+
+export interface MapEntry {
+    /** Path relative to the project root, '' for the root itself. */
+    readonly path: string;
+    readonly name: string;
+    readonly uri: URI;
+    readonly isDir: boolean;
+    ignored: boolean;
+}
+
+export interface FolderCounts {
+    folders: number;
+    files: number;
+}
+
+type IgnoreMatcher = ReturnType<typeof ignore.default>;
+
+const LOAD_CONCURRENCY = 24;
+
+@injectable()
+export class FolderMapModel {
+
+    @inject(FileService) protected readonly fileService: FileService;
+    @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
+    @inject(FileSystemPreferences) protected readonly fsPreferences: FileSystemPreferences;
+
+    /** Structure changed (files added/removed, ignore rules, root): re-lay out. */
+    protected readonly onDidChangeEmitter = new Emitter<void>();
+    readonly onDidChange: Event<void> = this.onDidChangeEmitter.event;
+
+    /** More listings arrived (counts and badges can be filled in): redraw only. */
+    protected readonly onDidLoadEmitter = new Emitter<void>();
+    readonly onDidLoad: Event<void> = this.onDidLoadEmitter.event;
+
+    protected _root: MapEntry | undefined;
+    protected _ready = false;
+    protected _showIgnored = false;
+    protected generation = 0;
+
+    protected readonly listings = new Map<string, MapEntry[]>();
+    protected readonly pending = new Map<string, Promise<MapEntry[]>>();
+    protected excludes: ParsedExpression | undefined;
+    /** .gitignore files of the root and its parents up to the git repository root, with the root's path inside each. */
+    protected gitignores: { matcher: IgnoreMatcher; prefix: string }[] = [];
+
+    protected changeTimer: number | undefined;
+    protected loadTimer: number | undefined;
+
+    get root(): MapEntry | undefined { return this._root; }
+    /** True once the workspace roots are known (with or without a project). */
+    get ready(): boolean { return this._ready; }
+
+    get showIgnored(): boolean { return this._showIgnored; }
+    set showIgnored(show: boolean) {
+        if (show !== this._showIgnored) {
+            this._showIgnored = show;
+            this.fireChange(true);
+        }
+    }
+
+    @postConstruct()
+    protected init(): void {
+        this.updateExcludes();
+        this.workspaceService.roots.then(roots => this.setRoot(roots[0]?.resource));
+        this.workspaceService.onWorkspaceChanged(roots => this.setRoot(roots[0]?.resource));
+        this.fileService.onDidFilesChange(event => this.onFilesChanged(event));
+        this.fsPreferences.onPreferenceChanged(event => {
+            if (event.preferenceName === 'files.exclude') {
+                this.updateExcludes();
+                this.reflagAll();
+                this.fireChange(true);
+            }
+        });
+    }
+
+    protected async setRoot(uri: URI | undefined): Promise<void> {
+        if (this._ready && uri?.toString() === this._root?.uri.toString()) {
+            return;
+        }
+        this.generation++;
+        this.listings.clear();
+        this.pending.clear();
+        this._root = uri ? { path: '', name: uri.path.base || uri.path.toString(), uri, isDir: true, ignored: false } : undefined;
+        await this.loadGitignore();
+        this._ready = true;
+        this.fireChange(true);
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    /** Visible entries of a loaded folder, folders first, or undefined while not loaded. */
+    children(path: string): MapEntry[] | undefined {
+        const all = this.listings.get(path);
+        return all && (this._showIgnored ? all : all.filter(e => !e.ignored));
+    }
+
+    subfolders(path: string): MapEntry[] {
+        return (this.children(path) ?? []).filter(e => e.isDir);
+    }
+
+    counts(path: string): FolderCounts | undefined {
+        const kids = this.children(path);
+        if (!kids) {
+            return undefined;
+        }
+        const folders = kids.filter(k => k.isDir).length;
+        return { folders, files: kids.length - folders };
+    }
+
+    /** All visible folders at a depth (0 = the root), as far as listings are loaded. */
+    foldersAt(depth: number): MapEntry[] {
+        if (!this._root) {
+            return [];
+        }
+        let level: MapEntry[] = [this._root];
+        for (let d = 0; d < depth; d++) {
+            level = level.flatMap(f => this.subfolders(f.path));
+        }
+        return level;
+    }
+
+    isFolder(path: string): boolean {
+        if (path === '') {
+            return !!this._root;
+        }
+        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        return !!this.children(parent)?.some(e => e.isDir && e.name === name);
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    /** Loads the listings of every visible folder at depths 0..depth. */
+    async ensureDepth(depth: number): Promise<void> {
+        for (let d = 0; d <= depth; d++) {
+            const missing = this.foldersAt(d).filter(f => !this.listings.has(f.path));
+            await this.loadAll(missing);
+        }
+    }
+
+    async ensureFolder(entry: MapEntry): Promise<MapEntry[]> {
+        await this.load(entry);
+        return this.children(entry.path) ?? [];
+    }
+
+    protected async loadAll(entries: MapEntry[]): Promise<void> {
+        let next = 0;
+        const worker = async () => {
+            while (next < entries.length) {
+                await this.load(entries[next++]);
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, entries.length) }, worker));
+    }
+
+    protected load(entry: MapEntry): Promise<MapEntry[]> {
+        const cached = this.listings.get(entry.path);
+        if (cached) {
+            return Promise.resolve(cached);
+        }
+        let pending = this.pending.get(entry.path);
+        if (!pending) {
+            const generation = this.generation;
+            pending = this.read(entry).then(list => {
+                if (generation === this.generation && this.pending.get(entry.path) === pending) {
+                    this.listings.set(entry.path, list);
+                    this.pending.delete(entry.path);
+                    this.fireLoad();
+                }
+                return list;
+            });
+            this.pending.set(entry.path, pending);
+        }
+        return pending;
+    }
+
+    protected async read(entry: MapEntry): Promise<MapEntry[]> {
+        try {
+            const stat = await this.fileService.resolve(entry.uri);
+            const list = (stat.children ?? []).map(child => {
+                const path = entry.path ? `${entry.path}/${child.name}` : child.name;
+                const e: MapEntry = { path, name: child.name, uri: child.resource, isDir: child.isDirectory, ignored: false };
+                e.ignored = this.isIgnored(e);
+                return e;
+            });
+            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+            return list.sort((a, b) => (a.isDir === b.isDir ? collator.compare(a.name, b.name) : a.isDir ? -1 : 1));
+        } catch {
+            return [];
+        }
+    }
+
+    // ---------------------------------------------------------------- ignore rules
+
+    protected updateExcludes(): void {
+        const expression = this.fsPreferences['files.exclude'] ?? {};
+        this.excludes = parse(expression);
+    }
+
+    protected async loadGitignore(): Promise<void> {
+        this.gitignores = [];
+        if (!this._root) {
+            return;
+        }
+        let dir = this._root.uri;
+        let prefix = '';
+        for (let i = 0; i < 12; i++) {
+            try {
+                const content = await this.fileService.read(dir.resolve('.gitignore'));
+                this.gitignores.push({ matcher: ignore.default().add(content.value), prefix });
+            } catch {
+                // no .gitignore here
+            }
+            const isRepoRoot = await this.fileService.exists(dir.resolve('.git'));
+            const parent = dir.parent;
+            if (isRepoRoot || parent.toString() === dir.toString()) {
+                break;
+            }
+            prefix = `${dir.path.base}/${prefix}`;
+            dir = parent;
+        }
+    }
+
+    protected isIgnored(entry: MapEntry): boolean {
+        if (this.excludes && this.excludes(entry.path, entry.name)) {
+            return true;
+        }
+        try {
+            const rel = entry.isDir ? `${entry.path}/` : entry.path;
+            return this.gitignores.some(g => g.matcher.ignores(g.prefix + rel));
+        } catch {
+            return false;
+        }
+    }
+
+    protected reflagAll(): void {
+        for (const list of this.listings.values()) {
+            for (const e of list) {
+                e.ignored = this.isIgnored(e);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- live updates
+
+    protected onFilesChanged(event: FileChangesEvent): void {
+        const root = this._root;
+        if (!root) {
+            return;
+        }
+        let changed = false;
+        for (const change of event.changes) {
+            const rel = root.uri.relative(change.resource)?.toString();
+            if (rel === undefined) {
+                continue;
+            }
+            if (rel === '.gitignore') {
+                this.loadGitignore().then(() => {
+                    this.reflagAll();
+                    this.fireChange(true);
+                });
+            }
+            const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+            if (rel !== '' && change.type !== FileChangeType.UPDATED && this.drop(parent)) {
+                changed = true;
+            }
+            if (change.type === FileChangeType.DELETED) {
+                for (const key of [...this.listings.keys()]) {
+                    if (rel === '' || key === rel || key.startsWith(rel + '/')) {
+                        this.listings.delete(key);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (changed) {
+            this.fireChange(false);
+        }
+    }
+
+    protected drop(path: string): boolean {
+        this.pending.delete(path);
+        return this.listings.delete(path);
+    }
+
+    protected fireChange(now: boolean): void {
+        window.clearTimeout(this.changeTimer);
+        if (now) {
+            this.onDidChangeEmitter.fire();
+        } else {
+            this.changeTimer = window.setTimeout(() => this.onDidChangeEmitter.fire(), 150);
+        }
+    }
+
+    protected fireLoad(): void {
+        if (this.loadTimer === undefined) {
+            this.loadTimer = window.setTimeout(() => {
+                this.loadTimer = undefined;
+                this.onDidLoadEmitter.fire();
+            }, 60);
+        }
+    }
+}

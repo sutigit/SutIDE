@@ -1,0 +1,63 @@
+// *****************************************************************************
+// One keyboard router for the New view.
+// Order: text fields (the editor and the ⌘I prompt, later) get keys first,
+// then registered handlers by priority (the folder map is priority 0).
+// In the Classic view the router does nothing, so Theia keeps its own keys.
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+// *****************************************************************************
+
+import { inject, injectable } from '@theia/core/shared/inversify';
+import { Disposable } from '@theia/core/lib/common/disposable';
+import { SutideViewService } from '../view-switcher/sutide-view-service.js';
+
+/** Returns true when it handled the key. */
+export type SutideKeyHandler = (event: KeyboardEvent) => boolean;
+
+const TEXT_FIELDS = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor';
+
+@injectable()
+export class SutideKeyRouter {
+
+    @inject(SutideViewService) protected readonly viewService: SutideViewService;
+
+    protected handlers: { handler: SutideKeyHandler; priority: number }[] = [];
+    protected started = false;
+
+    register(handler: SutideKeyHandler, priority = 0): Disposable {
+        const entry = { handler, priority };
+        this.handlers.push(entry);
+        this.handlers.sort((a, b) => b.priority - a.priority);
+        return Disposable.create(() => this.handlers = this.handlers.filter(h => h !== entry));
+    }
+
+    start(): void {
+        if (!this.started) {
+            this.started = true;
+            /* capture on window runs before Theia's own keybinding listener on document */
+            window.addEventListener('keydown', e => this.route(e), true);
+        }
+    }
+
+    protected route(event: KeyboardEvent): void {
+        if (this.viewService.mode !== 'new' || event.defaultPrevented || event.isComposing) {
+            return;
+        }
+        const target = event.target instanceof HTMLElement ? event.target : undefined;
+        /* focus left behind in the hidden classic IDE does not count as a text field */
+        const stale = !!target?.closest('#theia-app-shell');
+        if (target && !stale && target.closest(TEXT_FIELDS)) {
+            return;
+        }
+        for (const { handler } of this.handlers) {
+            if (handler(event)) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (stale) {
+                    target!.blur();
+                }
+                return;
+            }
+        }
+    }
+}
