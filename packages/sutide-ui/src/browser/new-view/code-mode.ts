@@ -41,6 +41,21 @@ const PLACEHOLDER: Record<CodeKind, string> = {
     selection: 'How should these lines change?'
 };
 
+/** Turns API errors into a short sentence. */
+export function friendlyError(error: string): string {
+    if (error === 'NO_KEY') {
+        return 'No Claude API key yet. Add one with SutIDE: Set Claude API Key (⌘⇧P).';
+    }
+    if (/credit balance is too low/i.test(error)) {
+        return 'Your Claude API account is out of credits. Add credits in the Claude Console under Plans & Billing, then press ⌘I again.';
+    }
+    if (/retention/i.test(error)) {
+        return 'This model needs 30-day data retention on your API account. Set sutide.ai.model to claude-opus-5-5, or change retention in the Console.';
+    }
+    const m = /"message"\s*:\s*"([^"]+)"/.exec(error);
+    return m ? m[1] : error;
+}
+
 function esc(s: string): string {
     return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 }
@@ -382,7 +397,7 @@ export class CodeMode implements Disposable {
         if (error) {
             this.revert();
             this.backToPrompt();
-            this.setFoot(esc(error === 'NO_KEY' ? 'No Claude API key yet. Add one with SutIDE: Set Claude API Key (⌘⇧P).' : error), true);
+            this.setFoot(esc(friendlyError(error)), true);
             return;
         }
         if (!this.shown) {

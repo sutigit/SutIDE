@@ -226,7 +226,8 @@ function describe(err: unknown): string {
         return 'Could not reach the Claude API';
     }
     if (err instanceof Anthropic.APIError) {
-        return `Claude API error ${err.status ?? ''}: ${err.message}`.trim();
+        const body = (err as { error?: { error?: { message?: string } } }).error;
+        return body?.error?.message ?? `Claude API error ${err.status ?? ''}`.trim();
     }
     return String((err as Error)?.message ?? err);
 }
