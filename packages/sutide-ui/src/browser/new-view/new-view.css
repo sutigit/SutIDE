@@ -558,13 +558,15 @@ body.sutide-mode-new #theia-app-shell {
 }
 .sutide-map .sl-curve path {
   fill: none;
-  stroke: var(--m-accent);
+  stroke: url(#sl-route);
   stroke-width: 1.5;
   stroke-linecap: round;
-  opacity: .75;
-  transition: opacity .2s;
+  stroke-linejoin: round;
 }
-.sutide-map .sm-leaf.sliding .sl-curve path { opacity: 0; }
+.sutide-map .sl-curve .port { fill: #0a84ff; }
+.sutide-map .sl-curve .port.dst { fill: #fff; filter: drop-shadow(0 0 4px rgba(10, 132, 255, 0.9)); }
+.sutide-map .sl-curve > * { transition: opacity .2s; }
+.sutide-map .sm-leaf.sliding .sl-curve > * { opacity: 0; }
 
 .sutide-map .sl-list {
   position: absolute;

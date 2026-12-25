@@ -28,6 +28,7 @@ import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
 import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
+import { elbow } from './route.js';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const CARD = 40, HEADER = 44;
@@ -62,6 +63,8 @@ export class FileLeaf {
     protected dirEl: HTMLElement;
     protected cardsEl: HTMLElement;
     protected curve: SVGPathElement;
+    protected ports: SVGCircleElement[];
+    protected grad: SVGLinearGradientElement;
     protected edEl: HTMLElement;
     protected crumbsEl: HTMLElement;
     protected metaEl: HTMLElement;
@@ -105,7 +108,9 @@ export class FileLeaf {
         this.el = el;
         el.setAttribute('aria-hidden', 'true');
         el.innerHTML = `
-            <svg class="sl-curve" aria-hidden="true"><path/></svg>
+            <svg class="sl-curve" aria-hidden="true"><defs><linearGradient id="sl-route" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#0a84ff" stop-opacity=".85"/><stop offset="1" stop-color="#0a84ff" stop-opacity=".35"/></linearGradient></defs>
+              <path/><circle class="port src" r="2.5"/><circle class="port dst" r="2.5"/></svg>
             <div class="sl-list" role="listbox" aria-label="Files in this folder">
               <div class="sl-dir">${folderIcon}<span></span></div>
               <div class="sl-cards"></div>
@@ -119,6 +124,8 @@ export class FileLeaf {
             <div class="sl-toast" role="status"></div>`;
         const q = <T extends Element>(s: string) => el.querySelector(s) as T;
         this.curve = q('.sl-curve path');
+        this.ports = [q('.sl-curve .src'), q('.sl-curve .dst')];
+        this.grad = q('#sl-route');
         this.listEl = q('.sl-list');
         this.dirEl = q('.sl-dir span');
         this.cardsEl = q('.sl-cards');
@@ -181,7 +188,9 @@ export class FileLeaf {
         this.el.setAttribute('aria-hidden', 'false');
         this.el.classList.add('open');
         this.el.classList.remove('rail', 'coding');
-        this.dirEl.textContent = `${dir || this.model.root?.name || ''}/`;
+        /* the folder's own name; the full path is in the header and on hover */
+        this.dirEl.textContent = `${dir ? dir.slice(dir.lastIndexOf('/') + 1) : this.model.root?.name ?? ''}/`;
+        this.dirEl.title = dir || (this.model.root?.name ?? '');
         this.renderCards();
         this.scrollToCurrent(false);
         this.updateHeader();
@@ -538,7 +547,7 @@ export class FileLeaf {
         list.scrollTo({ top: Math.max(0, top), behavior: smooth && !calm() ? 'smooth' : 'auto' });
     }
 
-    /** The curve from the file's card to the editor's header. */
+    /** The route from the file's card to the editor's header: the map's bracket shape. */
     protected placeCurve(): void {
         const c = this.cardEl(this.idx);
         if (!c || !this._open) {
@@ -547,8 +556,12 @@ export class FileLeaf {
         const box = this.el.getBoundingClientRect(), cr = c.getBoundingClientRect(), er = this.edEl.getBoundingClientRect();
         const x1 = cr.right - box.left, y1 = Math.min(Math.max(cr.top + cr.height / 2 - box.top, 0), box.height);
         const x2 = er.left - box.left, y2 = er.top - box.top + HEADER / 2;
-        const mx = (x1 + x2) / 2;
-        this.curve.setAttribute('d', `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`);
+        const sx = Math.round((x1 + x2) / 2);
+        this.curve.setAttribute('d', elbow(x1, y1, sx, x2, y2, 10));
+        this.grad.setAttribute('x1', String(x1));
+        this.grad.setAttribute('x2', String(x2));
+        this.ports[0].setAttribute('cx', String(x1)); this.ports[0].setAttribute('cy', String(y1));
+        this.ports[1].setAttribute('cx', String(x2)); this.ports[1].setAttribute('cy', String(y2));
     }
 
     protected updateHeader(): void {
@@ -646,6 +659,6 @@ export class FileLeaf {
                 { transformOrigin: '0 0', opacity: 1, transform: 'none' }
             ], { duration: 460, delay: 60, easing: EASE, fill: 'backwards' });
         }
-        this.curve.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 380, fill: 'backwards' });
+        this.curve.parentElement!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 380, fill: 'backwards' });
     }
 }

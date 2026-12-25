@@ -23,6 +23,7 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import { kindOf } from './kind.js';
+import { elbow } from './route.js';
 import { FileLeaf, LeafClose } from './file-leaf.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
@@ -436,8 +437,7 @@ export class FolderMapView {
             const y0 = ys[0], yn = ys[ys.length - 1];
             let d: string;
             if (ks.length === 1) {
-                const mx = (W + CX) / 2;
-                d = Math.abs(py - y0) < 0.5 ? `M${W} ${py}H${CX}` : `M${W} ${py}C${mx} ${py} ${mx} ${y0} ${CX} ${y0}`;
+                d = elbow(W, py, SPINE, CX, y0, R);
             } else {
                 const r = Math.min(R, (yn - y0) / 2);
                 d = `${on ? '' : `M${W} ${py}H${SPINE}`}M${CX} ${y0}H${SPINE + r}Q${SPINE} ${y0} ${SPINE} ${y0 + r}V${yn - r}Q${SPINE} ${yn} ${SPINE + r} ${yn}H${CX}`;
