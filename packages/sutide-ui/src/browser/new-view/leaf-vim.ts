@@ -1,0 +1,128 @@
+// *****************************************************************************
+// Vim for the open file: the ready-made monaco-vim layer (vendored in ../vim),
+// attached to the leaf's single Monaco editor. Tracks the mode and pending keys
+// so the leaf knows when h, Esc and Shift+Space are its own, and turns yanks and
+// empty undos into short messages.
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+// *****************************************************************************
+
+import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
+import { initVimMode, VimMode, setVerticalKeys } from '../vim/index.js';
+
+type Control = ReturnType<MonacoEditor['getControl']>;
+
+export { setVerticalKeys };
+
+interface Adapter {
+    on(event: string, cb: (arg: any) => void): void; // eslint-disable-line @typescript-eslint/no-explicit-any
+    dispose(): void;
+}
+
+let exDefined = false;
+let current: LeafVim | undefined;
+
+export class LeafVim {
+
+    protected adapter: Adapter | undefined;
+    mode = 'normal';
+    protected sub: string | undefined;
+    /** keys typed towards a command that is not finished yet */
+    protected pending = '';
+    protected seq = '';
+    protected wasVisual = false;
+
+    constructor(
+        protected readonly control: Control,
+        protected readonly bar: HTMLElement,
+        protected readonly onChange: () => void,
+        protected readonly message: (text: string) => void,
+        /** :w, :q and :wq */
+        protected readonly ex: { save(): Promise<void>; close(): void }
+    ) { }
+
+    attach(): void {
+        if (this.adapter) {
+            return;
+        }
+        const a = initVimMode(this.control as never, this.bar) as unknown as Adapter;
+        this.adapter = a;
+        a.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
+            this.wasVisual = this.mode === 'visual';
+            this.mode = e.mode;
+            this.sub = e.subMode;
+            this.pending = '';
+            if (e.mode === 'insert') {
+                this.seq = '';
+            }
+            this.bar.classList.remove('keys');
+            this.onChange();
+        });
+        a.on('vim-keypress', (key: string) => {
+            const fresh = this.pending === '' && this.mode === 'normal';
+            if (fresh) {
+                const model = this.control.getModel();
+                if (key === 'u' && model && !model.canUndo()) {
+                    this.message('Already at oldest change');
+                } else if (key === '<C-r>' && model && !model.canRedo()) {
+                    this.message('Already at newest change');
+                }
+            }
+            this.pending = key === ':' ? '' : this.pending + key;
+            this.seq += key;
+            this.bar.classList.toggle('keys', this.pending !== '');
+        });
+        a.on('vim-command-done', () => {
+            const seq = this.seq;
+            this.pending = '';
+            this.seq = '';
+            this.bar.classList.remove('keys');
+            const visual = this.mode === 'visual' || this.wasVisual;
+            this.wasVisual = false;
+            if ((!visual && (/^("\w)?\d*y/.test(seq) || /^\d*Y$/.test(seq))) || (visual && /[yY]$/.test(seq))) {
+                /* the register is filled after the command reports done */
+                window.setTimeout(() => this.yanked());
+            }
+        });
+        this.mode = 'normal';
+        this.onChange();
+        const vim = (VimMode as unknown as { Vim: { defineEx(name: string, prefix: string, fn: () => void): void } }).Vim;
+        /* the commands are global; route them to whichever leaf is current */
+        current = this;
+        if (!exDefined) {
+            exDefined = true;
+            vim.defineEx('write', 'w', () => current?.ex.save());
+            vim.defineEx('quit', 'q', () => current?.ex.close());
+            vim.defineEx('wq', 'wq', () => current?.ex.save().then(() => current?.ex.close()));
+            vim.defineEx('xit', 'x', () => current?.ex.save().then(() => current?.ex.close()));
+        }
+    }
+
+    protected yanked(): void {
+        const reg = (VimMode as unknown as { Vim: { getRegisterController(): { getRegister(n: string): { toString(): string; linewise?: boolean } } } })
+            .Vim.getRegisterController().getRegister('"');
+        const text = reg?.toString() ?? '';
+        if (!text) {
+            return;
+        }
+        const lines = text.replace(/\n$/, '').split('\n').length;
+        this.message(reg.linewise || lines > 1 ? `Yanked ${lines} line${lines === 1 ? '' : 's'}` : `Yanked ${text.length} character${text.length === 1 ? '' : 's'}`);
+    }
+
+    /** Normal mode with nothing half-typed and no : or / prompt open. */
+    get idle(): boolean {
+        return !!this.adapter && this.mode === 'normal' && this.pending === '' && !this.bar.querySelector('input');
+    }
+
+    get label(): string {
+        if (this.mode === 'visual') {
+            return this.sub === 'linewise' ? 'VISUAL LINE' : this.sub === 'blockwise' ? 'VISUAL BLOCK' : 'VISUAL';
+        }
+        return this.mode.toUpperCase();
+    }
+
+    dispose(): void {
+        this.adapter?.dispose();
+        this.adapter = undefined;
+    }
+}

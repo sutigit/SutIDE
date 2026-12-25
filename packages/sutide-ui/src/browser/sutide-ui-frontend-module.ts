@@ -21,6 +21,8 @@ import { FolderMapView } from './new-view/folder-map-view.js';
 import { FolderDrawer } from './new-view/folder-drawer.js';
 import { FileLeaf } from './new-view/file-leaf.js';
 import { SutideKeyRouter } from './new-view/sutide-key-router.js';
+import { PreferenceContribution } from '@theia/core/lib/common/preferences';
+import { sutidePreferenceSchema } from './sutide-preferences.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -81,4 +83,5 @@ export default new ContainerModule(bind => {
     bind(FolderDrawer).toSelf().inSingletonScope();
     bind(FileLeaf).toSelf().inSingletonScope();
     bind(SutideKeyRouter).toSelf().inSingletonScope();
+    bind(PreferenceContribution).toConstantValue({ schema: sutidePreferenceSchema });
 });

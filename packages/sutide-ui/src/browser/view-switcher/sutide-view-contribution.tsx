@@ -13,6 +13,9 @@ import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView, MapKey } from '../new-view/folder-map-view.js';
 import { FileLeaf } from '../new-view/file-leaf.js';
+import { setVerticalKeys } from '../new-view/leaf-vim.js';
+import { PreferenceService } from '@theia/core/lib/common/preferences';
+import { SUTIDE_J_UP } from '../sutide-preferences.js';
 import { SutideKeyRouter } from '../new-view/sutide-key-router.js';
 
 export namespace SutideViewCommands {
@@ -32,6 +35,10 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(FolderMapView) protected readonly folderMap: FolderMapView;
     @inject(SutideKeyRouter) protected readonly keyRouter: SutideKeyRouter;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
+    @inject(PreferenceService) protected readonly preferences: PreferenceService;
+
+    /** Ben's mapping (j up, k down) unless turned off in settings */
+    protected jUp = true;
 
     onStart(): void {
         this.viewService.applyBodyClass();
@@ -42,6 +49,13 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         /* ⌘S and Esc reach the open file even while typing in it */
         this.keyRouter.register(event => this.leaf.globalKey(event), 50, true);
         this.keyRouter.start();
+        const applyKeys = () => {
+            this.jUp = this.preferences.get<boolean>(SUTIDE_J_UP) ?? true;
+            setVerticalKeys(this.jUp);
+        };
+        applyKeys();
+        this.preferences.ready.then(applyKeys);
+        this.preferences.onPreferenceChanged(e => e.preferenceName === SUTIDE_J_UP && applyKeys());
         this.viewService.onDidChangeMode(mode => mode === 'new' && this.takeFocus());
     }
 
@@ -76,7 +90,10 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         if (event.metaKey || event.ctrlKey || event.altKey) {
             return false;
         }
-        const k = event.key === ' ' ? (event.shiftKey ? 'up' : ' ') : event.key.length === 1 ? event.key.toLowerCase() : '';
+        let k = event.key === ' ' ? (event.shiftKey ? 'up' : ' ') : event.key.length === 1 ? event.key.toLowerCase() : '';
+        if (!this.jUp && (k === 'j' || k === 'k')) {
+            k = k === 'j' ? 'k' : 'j';
+        }
         return MAP_KEYS.has(k) && this.folderMap.key(k as MapKey);
     }
 

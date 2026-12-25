@@ -8,6 +8,7 @@
     "@theia/core": "1.78.0",
     "@theia/filesystem": "1.78.0",
     "@theia/monaco": "1.78.0",
+    "@theia/monaco-editor-core": "1.144.1",
     "@theia/workspace": "1.78.0",
     "ignore": "^6.0.2",
     "tslib": "^2.9.1"

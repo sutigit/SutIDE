@@ -810,3 +810,49 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-switch-option:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* ------------------------------------------------------------------------- */
+/* Vim in the open file                                                       */
+/* ------------------------------------------------------------------------- */
+
+.sutide-map .sl-meta .vmode {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--m-text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.sutide-map .sl-meta .vmode.insert { background: var(--m-accent); color: #fff; }
+.sutide-map .sl-meta .vmode.visual { background: rgba(191, 90, 242, 0.85); color: #fff; }
+.sutide-map .sl-meta .vmode.replace { background: rgba(255, 159, 10, 0.9); color: #1c1c1e; }
+
+/* : commands, / search, vim's notices and half-typed keys: a quiet strip under the code */
+.sutide-map .sl-vimbar {
+  flex: none;
+  min-height: 0;
+  max-height: 0;
+  overflow: hidden;
+  padding: 0 16px;
+  border-top: 1px solid transparent;
+  color: var(--m-text-2);
+  font: 12px/28px ui-monospace, "SF Mono", Menlo, monospace;
+  transition: max-height .15s ease, border-color .15s;
+}
+.sutide-map .sl-vimbar > span:first-child { display: none; }
+.sutide-map .sm-leaf.coding .sl-vimbar:has(input),
+.sutide-map .sm-leaf.coding .sl-vimbar:has(.vim-notification:not(:empty)),
+.sutide-map .sm-leaf.coding .sl-vimbar.keys {
+  max-height: 28px;
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+.sutide-map .sl-vimbar input {
+  width: 70%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+}
+.sutide-map .sl-vimbar .vim-notification { color: var(--m-text); }

@@ -29,6 +29,7 @@ import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
 import { elbow } from './route.js';
+import { LeafVim } from './leaf-vim.js';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const CARD = 40, HEADER = 44;
@@ -75,6 +76,8 @@ export class FileLeaf {
 
     /** The editor, once a file has been opened. Step 4's vim layer attaches here. */
     editor: MonacoEditor | undefined;
+    /** vim on the editor (step 4) */
+    vim: LeafVim | undefined;
     protected creating: Promise<MonacoEditor> | undefined;
 
     protected dir = '';
@@ -118,6 +121,7 @@ export class FileLeaf {
             <section class="sl-editor">
               <header><span class="sl-crumbs"></span><span class="sl-meta"></span></header>
               <div class="sl-code"></div>
+              <div class="sl-vimbar"></div>
               <div class="sl-note"></div>
             </section>
             <div class="sl-tip" role="tooltip"></div>
@@ -252,8 +256,19 @@ export class FileLeaf {
             this.save();
             return true;
         }
-        if (event.key === 'Escape' && !mod && !event.altKey && this.inEditor && this.editor?.isFocused() && !this.monacoWantsEscape()) {
+        const inCode = this.inEditor && !!this.editor?.isFocused() && (this.vim?.idle ?? true);
+        if (!inCode || mod || event.altKey || event.ctrlKey || event.metaKey) {
+            return false;
+        }
+        /* vim normal mode with nothing half-typed: Esc, or h at the first column, back to the file list */
+        if ((event.key === 'Escape' && !this.monacoWantsEscape())
+            || (event.key === 'h' && !event.shiftKey && this.editor!.getControl().getPosition()?.column === 1)) {
             this.setInEditor(false, true);
+            return true;
+        }
+        /* Shift+Space closes the file */
+        if (event.key === ' ' && event.shiftKey) {
+            this.close();
             return true;
         }
         return false;
@@ -459,6 +474,9 @@ export class FileLeaf {
                 fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
                 padding: { top: 12, bottom: 12 },
                 smoothScrolling: true,
+                /* the cursor line stays centred while scrolling */
+                cursorSurroundingLines: 999,
+                cursorSurroundingLinesStyle: 'all',
                 cursorSmoothCaretAnimation: 'on',
                 cursorBlinking: 'smooth',
                 roundedSelection: true,
@@ -468,6 +486,9 @@ export class FileLeaf {
             }).then(editor => {
                 this.editor = editor;
                 const control = editor.getControl();
+                this.vim = new LeafVim(control, this.el.querySelector('.sl-vimbar') as HTMLElement, () => this.updateHeader(), m => this.flash(m),
+                    { save: () => this.save(), close: () => this.close() });
+                this.vim.attach();
                 control.onDidChangeCursorPosition(() => this.updateHeader());
                 control.onDidFocusEditorText(() => {
                     if (this._open && !this.inEditor) {
@@ -576,6 +597,9 @@ export class FileLeaf {
         const meta: string[] = [];
         if (ref?.object.dirty) {
             meta.push('<span class="mod"><span class="dot"></span>Modified</span>');
+        }
+        if (this.inEditor && this.vim && ref) {
+            meta.unshift(`<span class="vmode ${this.vim.mode}">${esc(this.vim.label)}</span>`);
         }
         meta.push(`<span>${esc(kindOf(f.name))}</span>`);
         if (ref) {
