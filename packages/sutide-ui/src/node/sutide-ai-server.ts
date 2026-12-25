@@ -16,7 +16,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Anthropic from '@anthropic-ai/sdk';
-import { CodeRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
+import { AiMode, CodeRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
 
 const SERVICE = 'SutIDE Claude API key';
 const ACCOUNT = os.userInfo().username;
@@ -86,7 +86,17 @@ The user marks some lines of a file (the target) and says what to do with them.
 Reply with only the code that replaces the target lines: no explanations, no Markdown, no code fences.
 Match the file's language, style and indentation, and keep the surrounding code working.
 If the target is an empty line, write new code that belongs at that spot.
-The instruction may span several lines. Treat each line as one step, like pseudocode, and carry the steps out in order.`;
+The instruction may span several lines. Treat each line as one step, like pseudocode, and carry the steps out in order.
+If an earlier answer about these lines is given, use it.`;
+
+const SYSTEM_ASK = `You answer questions about code inside a code editor.
+The user marks some lines of a file (the target) and asks about them. The rest of the file is context, such as the function around the target.
+Answer the question directly and briefly: a few sentences, or a short list. No preamble, no closing offer.
+Use Markdown: **bold**, \`inline code\`, and fenced code blocks with a language tag when code helps. Do not repeat the whole target back.`;
+
+function systemFor(mode: AiMode | undefined): string {
+    return mode === 'ask' ? SYSTEM_ASK : SYSTEM;
+}
 
 /**
  * Runs the Claude Code that is installed and signed in on this Mac, so requests
@@ -114,7 +124,7 @@ class ClaudeCode {
         return this.bin;
     }
 
-    protected async start(model: string, effort: string): Promise<ChildProcessWithoutNullStreams> {
+    protected async start(model: string, effort: string, mode: AiMode): Promise<ChildProcessWithoutNullStreams> {
         const bin = await this.find();
         if (!bin) {
             throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
@@ -128,26 +138,26 @@ class ClaudeCode {
         return spawn(bin, [
             '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
             '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
-            '--system-prompt', SYSTEM, '--model', model, '--effort', effort
+            '--system-prompt', systemFor(mode), '--model', model, '--effort', effort
         ], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     }
 
     /** Starts a process ahead of time; it waits for its one request. */
-    async warm(model: string, effort: string): Promise<void> {
-        const key = `${model}|${effort}`;
+    async warm(model: string, effort: string, mode: AiMode): Promise<void> {
+        const key = `${model}|${effort}|${mode}`;
         if (this.spare?.key === key && this.spare.proc.exitCode === null) {
             return;
         }
         this.drop();
-        const proc = await this.start(model, effort);
+        const proc = await this.start(model, effort, mode);
         proc.on('error', () => { /* reported when used */ });
         const timer = setTimeout(() => this.drop(), 5 * 60 * 1000);
         this.spare = { key, proc, timer };
     }
 
-    protected take(model: string, effort: string): ChildProcessWithoutNullStreams | undefined {
+    protected take(model: string, effort: string, mode: AiMode): ChildProcessWithoutNullStreams | undefined {
         const s = this.spare;
-        if (s && s.key === `${model}|${effort}` && s.proc.exitCode === null) {
+        if (s && s.key === `${model}|${effort}|${mode}` && s.proc.exitCode === null) {
             clearTimeout(s.timer);
             this.spare = undefined;
             return s.proc;
@@ -164,8 +174,8 @@ class ClaudeCode {
     }
 
     /** One request; returns a function that stops it. */
-    async ask(model: string, effort: string, prompt: string, onText: (t: string) => void, onEnd: (error?: string) => void): Promise<() => void> {
-        const proc = this.take(model, effort) ?? await this.start(model, effort);
+    async ask(model: string, effort: string, mode: AiMode, prompt: string, onText: (t: string) => void, onEnd: (error?: string) => void): Promise<() => void> {
+        const proc = this.take(model, effort, mode) ?? await this.start(model, effort, mode);
         let ended = false;
         let stderr = '';
         let buf = '';
@@ -237,9 +247,9 @@ export class SutideAiServerImpl implements SutideAiServer {
         claudeCode.drop();
     }
 
-    async warm(provider: string, model: string, effort: string): Promise<void> {
+    async warm(provider: string, model: string, effort: string, mode: AiMode = 'code'): Promise<void> {
         if (provider === 'claude-code') {
-            await claudeCode.warm(model, effort).catch(() => { /* reported on generate */ });
+            await claudeCode.warm(model, effort, mode).catch(() => { /* reported on generate */ });
         }
     }
 
@@ -277,7 +287,7 @@ export class SutideAiServerImpl implements SutideAiServer {
 
     protected async viaClaudeCode(req: CodeRequest): Promise<void> {
         this.running.set(req.id, () => { });
-        const stop = await claudeCode.ask(req.model, req.effort, userMessage(req),
+        const stop = await claudeCode.ask(req.model, req.effort, req.mode ?? 'code', userMessage(req),
             text => this.running.has(req.id) && this.client?.onChunk(req.id, text),
             error => this.done(req.id, error));
         if (this.running.has(req.id)) {
@@ -301,7 +311,7 @@ export class SutideAiServerImpl implements SutideAiServer {
             max_tokens: 32000,
             thinking: { type: 'adaptive' },
             output_config: { effort: req.effort },
-            system: SYSTEM,
+            system: systemFor(req.mode),
             messages: [{ role: 'user', content: user }],
             /* if the model declines, the API retries on a fallback model by itself */
             betas: ['server-side-fallback-2026-07-01'],
@@ -333,6 +343,24 @@ export class SutideAiServerImpl implements SutideAiServer {
     protected async fake(req: CodeRequest): Promise<void> {
         let stopped = false;
         this.running.set(req.id, () => { stopped = true; });
+        if (req.mode === 'ask') {
+            if (/fail/i.test(req.prompt)) {
+                await new Promise(r => setTimeout(r, 300));
+                this.done(req.id, 'Fake provider: request failed on purpose');
+                return;
+            }
+            const first = req.target.split('\n')[0].trim() || '(an empty line)';
+            const md = `**Fake answer** to: ${req.prompt.trim()}\n\nThe target starts with \`${first}\`. It runs once per call.\n\n- one point\n- another point\n\n\`\`\`${req.language}\nconst answer = 42;\nconsole.log(answer);\n\`\`\`\n\nThat is all.`;
+            for (let i = 0; i < md.length; i += 8) {
+                await new Promise(r => setTimeout(r, 30));
+                if (stopped) {
+                    return;
+                }
+                this.client?.onChunk(req.id, md.slice(i, i + 8));
+            }
+            this.done(req.id);
+            return;
+        }
         const indent = (req.target.match(/^[ \t]*/)?.[0]) ?? '';
         const steps = req.prompt.split('\n').map(s => s.trim()).filter(Boolean);
         if (steps.some(s => /fail/i.test(s))) {
@@ -362,7 +390,8 @@ function userMessage(req: CodeRequest): string {
         `<before>\n${req.before}</before>`,
         `<target>\n${req.target}</target>`,
         `<after>\n${req.after}</after>`,
-        `Instruction:\n${req.prompt}`
+        ...(req.mode !== 'ask' && req.answer ? [`<earlier_answer>\n${req.answer}\n</earlier_answer>`] : []),
+        req.mode === 'ask' ? `Question:\n${req.prompt}` : `Instruction:\n${req.prompt}`
     ].join('\n\n');
 }
 

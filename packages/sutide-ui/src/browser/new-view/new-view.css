@@ -958,3 +958,44 @@ body.sutide-mode-new #theia-app-shell {
 }
 .sutide-map .cm-box .cm-input,
 .sutide-map .cm-box .cm-input:focus { border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; }
+
+/* ⌘I Ask mode: same box, violet instead of blue */
+.sutide-map .sl-meta .vmode.ask { background: rgba(191, 90, 242, 0.85); color: #1c0b24; }
+.sutide-map .cm-switch { margin-left: auto; display: inline-flex; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); font-weight: 500; }
+.sutide-map .cm-switch span { padding: 1px 8px; border-radius: 5px; cursor: pointer; color: rgba(235, 235, 245, 0.5); transition: background .15s, color .15s; }
+.sutide-map .cm-switch span.on { background: rgba(255, 255, 255, 0.12); color: var(--m-text, #f5f5f7); }
+.sutide-map .cm-box.ask { border-color: rgba(191, 90, 242, 0.6); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(191, 90, 242, 0.10); }
+.sutide-map .cm-box.ask.busy { border-color: rgba(191, 90, 242, 0.35); }
+.sutide-map .cm-box.ask .cm-tag { background: #bf5af2; }
+.sutide-map .cm-box.ask .cm-switch span.on { background: rgba(191, 90, 242, 0.28); }
+.sutide-map .monaco-editor .cm-ask-target { background: rgba(191, 90, 242, 0.10); }
+.sutide-map .monaco-editor .cm-ask-gutter { background: #bf5af2; width: 2px !important; margin-left: 4px; border-radius: 1px; }
+
+.sutide-map .cm-card {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  border-radius: 12px;
+  background: #242428;
+  border: 1px solid rgba(191, 90, 242, 0.28);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  font: 12.5px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  color: rgba(235, 235, 245, 0.88);
+  user-select: text;
+  -webkit-user-select: text;
+  scrollbar-width: thin;
+}
+.sutide-map .cm-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; font-weight: 600; color: rgba(235, 235, 245, 0.55); }
+.sutide-map .cm-card-tag { color: #d9a6f7; }
+.sutide-map .cm-card-meta { margin-left: auto; font-weight: 500; color: rgba(235, 235, 245, 0.4); }
+.sutide-map .cm-card-body p { margin: 0 0 8px; }
+.sutide-map .cm-card-body p.h { font-weight: 600; color: var(--m-text, #f5f5f7); }
+.sutide-map .cm-card-body ul, .sutide-map .cm-card-body ol { margin: 0 0 8px; padding-left: 18px; }
+.sutide-map .cm-card-body li { margin: 2px 0; }
+.sutide-map .cm-card-body b { color: var(--m-text, #f5f5f7); font-weight: 600; }
+.sutide-map .cm-card-body code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font: 11.5px "SF Mono", ui-monospace, Menlo, monospace; color: #f5f5f7; }
+.sutide-map .cm-card-body pre.cm-code { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.28); overflow-x: auto; font: 11.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace; white-space: pre; }
+.sutide-map .cm-card-body > :last-child { margin-bottom: 0; }
+.sutide-map .cm-thinking { display: flex; align-items: center; gap: 8px; color: rgba(235, 235, 245, 0.55); }

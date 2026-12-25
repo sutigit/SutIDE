@@ -7,6 +7,11 @@
 // review it with vim keys: Tab or Enter accepts as one undo step, Esc rejects,
 // ⌘I accepts and opens a new prompt.
 //
+// Tab in the prompt switches to Ask mode: Enter asks a question about the
+// same lines, and the answer appears in a card above the prompt (below it
+// when there is no room). One answer at a time; Tab back to Code keeps the
+// text and the answer, and the answer goes along with the next ⌘I.
+//
 // The proposal is real text in the model, all in one open undo element, so a
 // reject (or a stop) is a single undo that also brings back the saved state.
 //
@@ -17,7 +22,7 @@ import * as monaco from '@theia/monaco-editor-core';
 import { Disposable, DisposableCollection } from '@theia/core/lib/common/disposable';
 import { isOSX } from '@theia/core/lib/common/os';
 import { generateUuid } from '@theia/core/lib/common/uuid';
-import { CodeKind } from '../../common/sutide-ai-protocol.js';
+import { AiMode, CodeKind } from '../../common/sutide-ai-protocol.js';
 import { SutideAi } from './sutide-ai.js';
 import { LeafVim } from './leaf-vim.js';
 
@@ -60,9 +65,94 @@ function esc(s: string): string {
     return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 }
 
+function inline(s: string): string {
+    /* code spans first (kept aside), so bold can wrap them */
+    const codes: string[] = [];
+    const text = esc(s.replace(/`([^`\n]+)`/g, (_, c: string) => `\u0000${codes.push(c) - 1}\u0000`));
+    return text
+        .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<i>$2</i>')
+        .replace(/\u0000(\d+)\u0000/g, (_, i: string) => `<code>${esc(codes[+i])}</code>`);
+}
+
+/** Just enough Markdown for answers: paragraphs, lists, headings, bold, inline code and code blocks. */
+export function renderMarkdown(md: string): string {
+    const out: string[] = [];
+    const lines = md.split('\n');
+    let para: string[] = [];
+    let list: { ordered: boolean; items: string[] } | undefined;
+    const flushPara = () => {
+        if (para.length) {
+            out.push(`<p>${inline(para.join(' '))}</p>`);
+            para = [];
+        }
+    };
+    const flushList = () => {
+        if (list) {
+            const tag = list.ordered ? 'ol' : 'ul';
+            out.push(`<${tag}>${list.items.map(x => `<li>${inline(x)}</li>`).join('')}</${tag}>`);
+            list = undefined;
+        }
+    };
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const fence = /^\s*```\s*([\w+#.-]*)\s*$/.exec(line);
+        if (fence) {
+            flushPara();
+            flushList();
+            const code: string[] = [];
+            for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) {
+                code.push(lines[i]);
+            }
+            out.push(`<pre class="cm-code" data-lang="${esc(fence[1].toLowerCase())}">${esc(code.join('\n'))}</pre>`);
+            continue;
+        }
+        const item = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/.exec(line);
+        const head = /^\s*#{1,6}\s+(.*)$/.exec(line);
+        if (!line.trim()) {
+            flushPara();
+            flushList();
+        } else if (head) {
+            flushPara();
+            flushList();
+            out.push(`<p class="h">${inline(head[1])}</p>`);
+        } else if (item) {
+            flushPara();
+            const ordered = !!item[1];
+            if (list && list.ordered !== ordered) {
+                flushList();
+            }
+            list ??= { ordered, items: [] };
+            list.items.push(item[2]);
+        } else if (list && /^\s+/.test(line)) {
+            list.items[list.items.length - 1] += ' ' + line.trim();
+        } else {
+            flushList();
+            para.push(line.trim());
+        }
+    }
+    flushPara();
+    flushList();
+    return out.join('');
+}
+
+function languageFor(tag: string | undefined, fallback: string): string {
+    if (!tag) {
+        return fallback;
+    }
+    const hit = monaco.languages.getLanguages().find(l => l.id === tag
+        || l.aliases?.some(a => a.toLowerCase() === tag)
+        || l.extensions?.includes('.' + tag));
+    return hit?.id ?? 'plaintext';
+}
+
 export class CodeMode implements Disposable {
 
     state: State = 'idle';
+    /** what the prompt does: write code, or ask about the lines */
+    protected mode: AiMode = 'code';
+    /** the mode of the request on its way */
+    protected reqMode: AiMode = 'code';
     protected target: Target | undefined;
     protected readonly toDispose = new DisposableCollection();
     protected readonly session = new DisposableCollection();
@@ -71,6 +161,12 @@ export class CodeMode implements Disposable {
     protected input: HTMLTextAreaElement;
     protected foot: HTMLElement;
     protected bar: HTMLElement;
+    protected what: HTMLElement;
+    protected card: HTMLElement | undefined;
+    protected cardBody: HTMLElement;
+    protected cardMeta: HTMLElement;
+    /** the answer Ask mode gave, as Markdown */
+    protected asked = '';
     protected zoneId: string | undefined;
     protected zoneDom: HTMLElement | undefined;
     protected zoneHeight = 0;
@@ -115,6 +211,9 @@ export class CodeMode implements Disposable {
 
     /** What the mode badge says, when Code mode has a say. */
     get badge(): string | undefined {
+        if (this.mode === 'ask' && (this.state === 'prompt' || this.state === 'waiting' || this.state === 'streaming')) {
+            return 'ASK';
+        }
         if (this.state === 'review' && this.vim?.mode !== 'visual') {
             return 'REVIEW';
         }
@@ -148,6 +247,26 @@ export class CodeMode implements Disposable {
                 }
                 return false;
             case 'prompt':
+                if (inInput && plain && !e.shiftKey && e.key === 'Tab') {
+                    e.preventDefault();
+                    this.setMode(this.mode === 'ask' ? 'code' : 'ask');
+                    return true;
+                }
+                if (this.mode === 'ask') {
+                    if (inInput && plain && !e.shiftKey && e.key === 'Enter') {
+                        e.preventDefault();
+                        this.generate();
+                        return true;
+                    }
+                    if (cmdI && (inInput || inCode)) {
+                        if (inInput) {
+                            this.end(true);
+                        } else {
+                            this.input.focus();
+                        }
+                        return true;
+                    }
+                }
                 if (cmdI && (inInput || inCode)) {
                     if (inInput) {
                         this.generate();
@@ -163,7 +282,7 @@ export class CodeMode implements Disposable {
                 return false;
             case 'waiting':
             case 'streaming':
-                if ((inInput || inCode) && (cmdI || (plain && [' ', 'Escape', 'Backspace'].includes(e.key)))) {
+                if ((inInput || inCode) && (cmdI || (plain && (this.reqMode === 'ask' ? [' ', 'Escape'] : [' ', 'Escape', 'Backspace']).includes(e.key)))) {
                     this.stop();
                     return true;
                 }
@@ -228,7 +347,9 @@ export class CodeMode implements Disposable {
         }
         this.target = target;
         this.state = 'prompt';
-        this.ai.warm();
+        this.mode = 'code';
+        this.asked = '';
+        this.ai.warm('code');
         this.buildBox();
         this.markTarget();
         this.setBar('');
@@ -244,18 +365,23 @@ export class CodeMode implements Disposable {
     }
 
     protected buildBox(): void {
-        const kind = this.target!.kind;
-        const count = this.target!.end - this.target!.start + 1;
         this.box = document.createElement('div');
-        this.box.className = `cm-box ${kind}`;
+        this.box.className = `cm-box ${this.target!.kind}`;
         this.box.innerHTML = `
-            <div class="cm-head"><span class="cm-tag">⌘I</span><span class="cm-what">${kind === 'write' ? 'Write code' : kind === 'line' || count === 1 ? 'Change line' : `Change ${count} lines`}</span></div>
+            <div class="cm-head"><span class="cm-tag">⌘I</span><span class="cm-what"></span>
+                <span class="cm-switch" title="Tab switches"><span data-mode="code">Code</span><span data-mode="ask">Ask</span></span></div>
             <textarea class="cm-input" rows="3" spellcheck="false"></textarea>
             <div class="cm-foot"></div>`;
         this.input = this.box.querySelector('textarea')!;
-        this.input.placeholder = kind === 'selection' && count === 1 ? PLACEHOLDER.line : PLACEHOLDER[kind];
+        this.what = this.box.querySelector('.cm-what')!;
         this.foot = this.box.querySelector('.cm-foot')!;
-        this.setFoot('<kbd>⌘I</kbd> generate <i>·</i> <kbd>Enter</kbd> new step <i>·</i> <kbd>Esc</kbd> cancel');
+        this.box.querySelectorAll<HTMLElement>('.cm-switch span').forEach(el => el.addEventListener('mousedown', e => {
+            e.preventDefault();
+            if (this.state === 'prompt') {
+                this.setMode(el.dataset.mode as AiMode);
+            }
+        }));
+        this.applyMode();
         this.input.addEventListener('input', () => this.grow());
         this.box.addEventListener('mousedown', e => e.stopPropagation());
 
@@ -286,6 +412,104 @@ export class CodeMode implements Disposable {
         }));
         this.place();
         this.control.revealLinesInCenterIfOutsideViewport(Math.max(1, this.target!.start - 1), this.target!.end);
+    }
+
+    // ------------------------------------------------------------------ code or ask
+
+    protected setMode(mode: AiMode): void {
+        if (mode === this.mode) {
+            return;
+        }
+        this.mode = mode;
+        this.applyMode();
+        this.markTarget();
+        this.ai.warm(mode);
+        this.input.focus();
+        this.host.changed();
+    }
+
+    protected applyMode(): void {
+        const { kind, start, end } = this.target!;
+        const count = end - start + 1;
+        const one = kind === 'line' || count === 1;
+        const ask = this.mode === 'ask';
+        this.box.classList.toggle('ask', ask);
+        this.box.querySelectorAll<HTMLElement>('.cm-switch span').forEach(el => el.classList.toggle('on', el.dataset.mode === this.mode));
+        this.what.textContent = ask
+            ? (kind === 'write' ? 'Ask about the code here' : one ? 'Ask about this line' : `Ask about ${count} lines`)
+            : (kind === 'write' ? 'Write code' : one ? 'Change line' : `Change ${count} lines`);
+        this.input.placeholder = ask
+            ? (kind === 'write' ? 'Ask anything about the code here…' : one ? 'Ask anything about this line…' : 'Ask anything about these lines…')
+            : (kind === 'selection' && count === 1 ? PLACEHOLDER.line : PLACEHOLDER[kind]);
+        this.setFoot(this.footHint());
+    }
+
+    protected footHint(): string {
+        return this.mode === 'ask'
+            ? '<kbd>Enter</kbd> ask <i>·</i> <kbd>Shift</kbd><kbd>Enter</kbd> new line <i>·</i> <kbd>Tab</kbd> code <i>·</i> <kbd>Esc</kbd> close'
+            : '<kbd>⌘I</kbd> generate <i>·</i> <kbd>Enter</kbd> new step <i>·</i> <kbd>Tab</kbd> ask <i>·</i> <kbd>Esc</kbd> cancel';
+    }
+
+    // ------------------------------------------------------------------ the answer card
+
+    protected showCard(): void {
+        if (this.card) {
+            return;
+        }
+        const card = document.createElement('div');
+        card.className = 'cm-card';
+        card.innerHTML = '<div class="cm-card-head"><span class="cm-card-tag">Answer</span><span class="cm-card-meta"></span></div><div class="cm-card-body"></div>';
+        card.addEventListener('mousedown', e => e.stopPropagation());
+        /* the card scrolls by itself; the file stays put */
+        card.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+        this.cardBody = card.querySelector('.cm-card-body')!;
+        this.cardMeta = card.querySelector('.cm-card-meta')!;
+        this.card = card;
+        const widget: monaco.editor.IOverlayWidget = {
+            getId: () => 'sutide.codeMode.card',
+            getDomNode: () => card,
+            getPosition: () => null
+        };
+        this.control.addOverlayWidget(widget);
+        this.session.push(Disposable.create(() => {
+            this.control.removeOverlayWidget(widget);
+            if (this.card === card) {
+                this.card = undefined;
+            }
+        }));
+    }
+
+    protected hideCard(): void {
+        if (this.card) {
+            const card = this.card;
+            this.card = undefined;
+            this.control.removeOverlayWidget({ getId: () => 'sutide.codeMode.card', getDomNode: () => card, getPosition: () => null });
+        }
+    }
+
+    protected renderCard(meta: string, thinking = false): void {
+        if (!this.card) {
+            return;
+        }
+        this.cardMeta.innerHTML = meta;
+        this.cardBody.innerHTML = thinking ? '<p class="cm-thinking"><span class="cm-spin"></span>Thinking…</p>' : renderMarkdown(this.asked);
+        this.place();
+    }
+
+    /** Colours the code blocks once the answer is complete. */
+    protected async colorize(): Promise<void> {
+        const card = this.card;
+        const fallback = this.control.getModel()?.getLanguageId() ?? 'plaintext';
+        for (const pre of Array.from(card?.querySelectorAll<HTMLElement>('pre.cm-code') ?? [])) {
+            try {
+                pre.innerHTML = await monaco.editor.colorize(pre.textContent ?? '', languageFor(pre.dataset.lang, fallback), { tabSize: 4 });
+            } catch {
+                /* plain is fine */
+            }
+        }
+        if (card === this.card) {
+            this.place();
+        }
     }
 
     protected measure(): number {
@@ -322,6 +546,22 @@ export class CodeMode implements Disposable {
         this.box.style.top = `${t + 6}px`;
         this.box.style.left = `${info.contentLeft}px`;
         this.box.style.width = `${Math.max(200, Math.min(760, info.width - info.contentLeft - info.verticalScrollbarWidth - 24))}px`;
+        if (this.card) {
+            /* above the prompt, below it only when there is no room */
+            this.card.style.maxHeight = `${Math.round(Math.max(140, Math.min(360, info.height * 0.45)))}px`;
+            const boxTop = t + 6;
+            const above = boxTop - this.card.offsetHeight - 8;
+            const below = above < 4;
+            this.card.classList.toggle('below', below);
+            /* below: under the asked lines, so they stay in view */
+            const under = this.control.getTopForLineNumber(this.target.end + 1) - this.control.getScrollTop() + 6;
+            this.card.style.top = `${below ? under : above}px`;
+            this.card.style.left = this.box.style.left;
+            this.card.style.width = this.box.style.width;
+            /* out of the way while a code change is made and reviewed */
+            const coding = this.reqMode === 'code' && (this.state === 'waiting' || this.state === 'streaming' || this.state === 'review');
+            this.card.style.visibility = coding ? 'hidden' : this.box.style.visibility;
+        }
     }
 
     protected setFoot(html: string, error = false): void {
@@ -347,6 +587,22 @@ export class CodeMode implements Disposable {
             this.input.focus();
             return;
         }
+        if (this.mode === 'ask') {
+            this.reqMode = 'ask';
+            this.state = 'waiting';
+            this.asked = '';
+            this.input.readOnly = true;
+            this.box.classList.add('busy');
+            this.setFoot('');
+            this.showCard();
+            this.renderCard('', true);
+            this.setBar('<span class="cm-spin"></span>Thinking <i>·</i> <kbd>Space</kbd> <kbd>Esc</kbd> or click to stop', 'gen');
+            this.started = Date.now();
+            this.host.changed();
+            this.send(prompt);
+            return;
+        }
+        this.reqMode = 'code';
         this.state = 'waiting';
         this.answer = '';
         this.lines = [];
@@ -354,6 +610,7 @@ export class CodeMode implements Disposable {
         this.box.classList.add('busy');
         this.control.updateOptions({ readOnly: true });
         this.setFoot('');
+        this.place();
         this.setBar('<span class="cm-spin"></span>Generating <i>·</i> <kbd>Space</kbd> <kbd>Esc</kbd> or click to stop', 'gen');
         this.input.focus();
         this.started = Date.now();
@@ -377,11 +634,18 @@ export class CodeMode implements Disposable {
             before: text(1, start - 1),
             target: text(start, end),
             after: text(end + 1, last),
-            prompt
+            prompt,
+            mode: this.reqMode,
+            answer: this.reqMode === 'code' && this.card && this.asked ? this.asked : undefined
         }).catch(err => this.finished(String(err?.message ?? err)));
     }
 
     protected chunk(text: string): void {
+        if (this.reqMode === 'ask') {
+            this.asked += text;
+            this.renderCard('Answering…');
+            return;
+        }
         this.answer += text;
         const clean = this.answer.replace(/^\s*```[\w+-]*\n/, '').replace(/\n?```\s*$/, '');
         const lines = clean.split('\n');
@@ -395,6 +659,31 @@ export class CodeMode implements Disposable {
     protected finished(error?: string): void {
         this.reqId = undefined;
         this.took = Date.now() - this.started;
+        if (this.reqMode === 'ask') {
+            if (error) {
+                if (!this.asked) {
+                    this.hideCard();
+                } else {
+                    this.renderCard('Cut short');
+                    this.colorize();
+                }
+                this.backToPrompt();
+                this.setFoot(esc(friendlyError(error)), true);
+                return;
+            }
+            if (!this.asked.trim()) {
+                this.hideCard();
+                this.backToPrompt();
+                this.setFoot('No answer came back. Try asking another way.', true);
+                return;
+            }
+            this.renderCard(`${(this.took / 1000).toFixed(1)}s`);
+            this.colorize();
+            this.backToPrompt();
+            /* typing a new question replaces this one */
+            this.input.select();
+            return;
+        }
         if (error) {
             this.revert();
             this.backToPrompt();
@@ -418,6 +707,18 @@ export class CodeMode implements Disposable {
             this.ai.cancel(this.reqId);
             this.reqId = undefined;
         }
+        if (this.reqMode === 'ask') {
+            if (this.asked) {
+                this.renderCard('Stopped');
+                this.colorize();
+                this.host.flash('Stopped · the answer so far is kept');
+            } else {
+                this.hideCard();
+                this.host.flash('Stopped · your question is kept');
+            }
+            this.backToPrompt();
+            return;
+        }
         this.revert();
         this.backToPrompt();
         this.host.flash('Stopped · your prompt is kept');
@@ -425,13 +726,14 @@ export class CodeMode implements Disposable {
 
     protected backToPrompt(): void {
         this.state = 'prompt';
-        this.ai.warm();
+        this.ai.warm(this.mode);
         this.input.readOnly = false;
         this.box.classList.remove('busy', 'done');
         this.control.updateOptions({ readOnly: false });
         this.setBar('');
-        this.setFoot('<kbd>⌘I</kbd> generate <i>·</i> <kbd>Enter</kbd> new step <i>·</i> <kbd>Esc</kbd> cancel');
+        this.setFoot(this.footHint());
         this.markTarget();
+        this.place();
         this.input.focus();
         this.host.changed();
     }
@@ -476,6 +778,13 @@ export class CodeMode implements Disposable {
             return;
         }
         const decos: monaco.editor.IModelDeltaDecoration[] = [];
+        if (this.mode === 'ask' && !this.shown) {
+            for (let l = t.start; l <= t.end; l++) {
+                decos.push({ range: new monaco.Range(l, 1, l, 1), options: { isWholeLine: true, className: 'cm-ask-target', linesDecorationsClassName: 'cm-ask-gutter' } });
+            }
+            this.marks.set(decos);
+            return;
+        }
         const old = this.shown > 0 && t.kind !== 'write' ? 'cm-old' : t.kind === 'write' ? '' : 'cm-target';
         for (let l = t.start; l <= t.end && old; l++) {
             decos.push({ range: new monaco.Range(l, 1, l, 1), options: { isWholeLine: true, className: old, inlineClassName: old === 'cm-old' ? 'cm-old-text' : undefined } });

@@ -22,9 +22,15 @@ export interface CodeRequest {
     before: string;
     target: string;
     after: string;
-    /** what to do; each line is one step */
+    /** what to do (each line is one step), or the question in Ask mode */
     prompt: string;
+    /** 'ask' answers a question about the target in Markdown; 'code' (default) returns code */
+    mode?: AiMode;
+    /** in Code mode: the answer Ask mode just gave about these lines */
+    answer?: string;
 }
+
+export type AiMode = 'code' | 'ask';
 
 export const SutideAiServer = Symbol('SutideAiServer');
 export interface SutideAiServer {
@@ -36,7 +42,7 @@ export interface SutideAiServer {
     generate(request: CodeRequest): Promise<void>;
     cancel(id: string): Promise<void>;
     /** gets a provider ready ahead of a request (starts Claude Code while the prompt is typed) */
-    warm(provider: string, model: string, effort: string): Promise<void>;
+    warm(provider: string, model: string, effort: string, mode?: AiMode): Promise<void>;
 }
 
 export const SutideAiClient = Symbol('SutideAiClient');

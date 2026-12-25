@@ -9,7 +9,7 @@ import { inject, injectable } from '@theia/core/shared/inversify';
 import { Emitter, Event } from '@theia/core/lib/common/event';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { QuickInputService } from '@theia/core/lib/common/quick-pick-service';
-import { CodeRequest, SutideAiClient, SutideAiServer } from '../../common/sutide-ai-protocol.js';
+import { CodeRequest, SutideAiClient, SutideAiServer, AiMode } from '../../common/sutide-ai-protocol.js';
 import { SUTIDE_AI_EFFORT, SUTIDE_AI_MODEL, SUTIDE_AI_PROVIDER } from '../sutide-preferences.js';
 
 @injectable()
@@ -84,8 +84,8 @@ export class SutideAi {
     }
 
     /** Lets the provider get ready while the prompt is typed. */
-    warm(): void {
-        this.server.warm(this.provider, this.model, this.effort).catch(() => { });
+    warm(mode: AiMode = 'code'): void {
+        this.server.warm(this.provider, this.model, this.effort, mode).catch(() => { });
     }
 
     generate(req: AiRequest): Promise<void> {

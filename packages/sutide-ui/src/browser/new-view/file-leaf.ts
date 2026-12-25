@@ -622,7 +622,7 @@ export class FileLeaf {
         }
         if (this.inEditor && this.vim && ref) {
             const badge = this.code?.badge;
-            meta.unshift(`<span class="vmode ${badge ? 'review' : this.vim.mode}">${esc(badge ?? this.vim.label)}</span>`);
+            meta.unshift(`<span class="vmode ${badge ? badge.toLowerCase() : this.vim.mode}">${esc(badge ?? this.vim.label)}</span>`);
             const hint = this.code?.hint();
             if (hint) {
                 meta.unshift(`<span class="cm-hint"><kbd>⌘I</kbd> ${hint}</span>`);
