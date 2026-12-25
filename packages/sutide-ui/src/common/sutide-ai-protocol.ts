@@ -11,7 +11,7 @@ export type CodeKind = 'write' | 'line' | 'selection';
 
 export interface CodeRequest {
     id: string;
-    /** 'claude' or 'fake' (canned answers, for tests) */
+    /** 'claude' (API key), 'claude-code' (the Claude Code signed in on this Mac) or 'fake' (canned answers, for tests) */
     provider: string;
     model: string;
     effort: string;
@@ -35,6 +35,8 @@ export interface SutideAiServer {
     /** starts streaming; chunks and the end arrive on the client */
     generate(request: CodeRequest): Promise<void>;
     cancel(id: string): Promise<void>;
+    /** gets a provider ready ahead of a request (starts Claude Code while the prompt is typed) */
+    warm(provider: string, model: string, effort: string): Promise<void>;
 }
 
 export const SutideAiClient = Symbol('SutideAiClient');

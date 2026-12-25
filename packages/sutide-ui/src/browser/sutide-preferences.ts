@@ -23,8 +23,12 @@ export const sutidePreferenceSchema: PreferenceSchema = {
         },
         [SUTIDE_AI_PROVIDER]: {
             type: 'string',
-            enum: ['claude', 'fake'],
-            enumDescriptions: ['Claude, through the Claude API (needs an API key: run "SutIDE: Set Claude API Key")', 'Canned answers, for testing SutIDE itself'],
+            enum: ['claude', 'claude-code', 'fake'],
+            enumDescriptions: [
+                'Claude, through the Claude API (needs an API key: run "SutIDE: Set Claude API Key")',
+                'Claude, through the Claude Code installed and signed in on this computer (uses your Claude plan; for your own use only)',
+                'Canned answers, for testing SutIDE itself'
+            ],
             default: 'claude',
             description: 'Where ⌘I Code mode gets its code from.'
         },

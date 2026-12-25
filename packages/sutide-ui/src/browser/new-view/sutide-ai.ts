@@ -43,7 +43,7 @@ export class SutideAi {
 
     /** Is there something to generate with? Asks for the key once if not. */
     async ready(): Promise<boolean> {
-        if (this.provider === 'fake' || await this.server.hasKey()) {
+        if (this.provider !== 'claude' || await this.server.hasKey()) {
             return true;
         }
         return this.askForKey('⌘I needs a Claude API key. Paste it here; it stays on this Mac.');
@@ -75,13 +75,21 @@ export class SutideAi {
         return this.server.clearKey();
     }
 
+    protected get model(): string {
+        return this.preferences.get<string>(SUTIDE_AI_MODEL) ?? 'claude-opus-5-6';
+    }
+
+    protected get effort(): string {
+        return this.preferences.get<string>(SUTIDE_AI_EFFORT) ?? 'medium';
+    }
+
+    /** Lets the provider get ready while the prompt is typed. */
+    warm(): void {
+        this.server.warm(this.provider, this.model, this.effort).catch(() => { });
+    }
+
     generate(req: AiRequest): Promise<void> {
-        return this.server.generate({
-            ...req,
-            provider: this.provider,
-            model: this.preferences.get<string>(SUTIDE_AI_MODEL) ?? 'claude-opus-5-6',
-            effort: this.preferences.get<string>(SUTIDE_AI_EFFORT) ?? 'medium'
-        });
+        return this.server.generate({ ...req, provider: this.provider, model: this.model, effort: this.effort });
     }
 
     cancel(id: string): Promise<void> {

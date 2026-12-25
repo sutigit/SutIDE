@@ -10,7 +10,8 @@
 // *****************************************************************************
 
 import { injectable } from '@theia/core/shared/inversify';
-import { execFile, spawn } from 'child_process';
+import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process';
+import { existsSync } from 'fs';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -87,6 +88,139 @@ Match the file's language, style and indentation, and keep the surrounding code 
 If the target is an empty line, write new code that belongs at that spot.
 The instruction may span several lines. Treat each line as one step, like pseudocode, and carry the steps out in order.`;
 
+/**
+ * Runs the Claude Code that is installed and signed in on this Mac, so requests
+ * use the person's Claude plan instead of API credits. Claude Code gets no
+ * tools, no MCP servers, no settings, hooks or slash commands, and an empty
+ * working folder: it only answers with text. API keys are removed from its
+ * environment so the plan login is used. Nothing reads the login itself.
+ */
+class ClaudeCode {
+    protected bin: string | undefined;
+    protected spare: { key: string; proc: ChildProcessWithoutNullStreams; timer: NodeJS.Timeout } | undefined;
+
+    protected async find(): Promise<string | undefined> {
+        if (this.bin) {
+            return this.bin;
+        }
+        const home = os.homedir();
+        const known = ['/opt/homebrew/bin/claude', '/usr/local/bin/claude', path.join(home, '.local/bin/claude'), path.join(home, '.claude/local/claude')];
+        this.bin = known.find(p => existsSync(p));
+        if (!this.bin) {
+            /* apps opened from the Dock don't get the shell's PATH */
+            const r = await run(process.env.SHELL || '/bin/zsh', ['-lc', 'command -v claude']);
+            this.bin = r.code === 0 ? r.out.trim().split('\n').pop() || undefined : undefined;
+        }
+        return this.bin;
+    }
+
+    protected async start(model: string, effort: string): Promise<ChildProcessWithoutNullStreams> {
+        const bin = await this.find();
+        if (!bin) {
+            throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
+        }
+        const cwd = path.join(os.tmpdir(), 'sutide-claude-code');
+        await fs.mkdir(cwd, { recursive: true });
+        const env = { ...process.env };
+        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
+            delete env[k];
+        }
+        return spawn(bin, [
+            '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+            '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
+            '--system-prompt', SYSTEM, '--model', model, '--effort', effort
+        ], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    }
+
+    /** Starts a process ahead of time; it waits for its one request. */
+    async warm(model: string, effort: string): Promise<void> {
+        const key = `${model}|${effort}`;
+        if (this.spare?.key === key && this.spare.proc.exitCode === null) {
+            return;
+        }
+        this.drop();
+        const proc = await this.start(model, effort);
+        proc.on('error', () => { /* reported when used */ });
+        const timer = setTimeout(() => this.drop(), 5 * 60 * 1000);
+        this.spare = { key, proc, timer };
+    }
+
+    protected take(model: string, effort: string): ChildProcessWithoutNullStreams | undefined {
+        const s = this.spare;
+        if (s && s.key === `${model}|${effort}` && s.proc.exitCode === null) {
+            clearTimeout(s.timer);
+            this.spare = undefined;
+            return s.proc;
+        }
+        return undefined;
+    }
+
+    drop(): void {
+        if (this.spare) {
+            clearTimeout(this.spare.timer);
+            this.spare.proc.kill();
+            this.spare = undefined;
+        }
+    }
+
+    /** One request; returns a function that stops it. */
+    async ask(model: string, effort: string, prompt: string, onText: (t: string) => void, onEnd: (error?: string) => void): Promise<() => void> {
+        const proc = this.take(model, effort) ?? await this.start(model, effort);
+        let ended = false;
+        let stderr = '';
+        let buf = '';
+        const end = (error?: string) => {
+            if (!ended) {
+                ended = true;
+                proc.stdin.end();
+                onEnd(error);
+            }
+        };
+        proc.on('error', e => end(`Could not start Claude Code: ${e.message}`));
+        proc.on('close', () => end(friendly(stderr) || 'Claude Code stopped without an answer'));
+        proc.stderr.on('data', d => { stderr = (stderr + d).slice(-2000); });
+        proc.stdout.on('data', d => {
+            buf += d;
+            let i: number;
+            while ((i = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, i);
+                buf = buf.slice(i + 1);
+                let e: { type?: string; subtype?: string; is_error?: boolean; result?: string; apiKeySource?: string; event?: { type?: string; delta?: { type?: string; text?: string } } };
+                try {
+                    e = JSON.parse(line);
+                } catch {
+                    continue;
+                }
+                if (e.type === 'system' && e.subtype === 'init') {
+                    console.info(`[sutide-ai] Claude Code started (credentials: ${e.apiKeySource === 'none' ? 'Claude plan login' : e.apiKeySource})`);
+                } else if (e.type === 'stream_event' && e.event?.type === 'content_block_delta' && e.event.delta?.type === 'text_delta' && e.event.delta.text) {
+                    onText(e.event.delta.text);
+                } else if (e.type === 'result') {
+                    end(e.is_error || e.subtype !== 'success' ? friendly(String(e.result ?? e.subtype)) : undefined);
+                }
+            }
+        });
+        proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }) + '\n');
+        return () => {
+            ended = true;
+            proc.kill();
+        };
+    }
+}
+
+function friendly(msg: string): string {
+    const m = msg.trim();
+    if (/not logged in|please run \/login|invalid api key|oauth/i.test(m)) {
+        return 'Claude Code is not signed in. Run claude in a terminal and sign in with your Claude account.';
+    }
+    if (/usage limit|rate limit|limit reached/i.test(m)) {
+        return 'Your Claude plan limit is reached for now. Try again later.';
+    }
+    return m.split('\n').filter(l => !/^\[claude-code:/.test(l)).join(' ').slice(0, 300);
+}
+
+const claudeCode = new ClaudeCode();
+
 @injectable()
 export class SutideAiServerImpl implements SutideAiServer {
 
@@ -100,6 +234,13 @@ export class SutideAiServerImpl implements SutideAiServer {
     dispose(): void {
         this.running.forEach(stop => stop());
         this.running.clear();
+        claudeCode.drop();
+    }
+
+    async warm(provider: string, model: string, effort: string): Promise<void> {
+        if (provider === 'claude-code') {
+            await claudeCode.warm(model, effort).catch(() => { /* reported on generate */ });
+        }
     }
 
     async hasKey(): Promise<boolean> {
@@ -124,13 +265,25 @@ export class SutideAiServerImpl implements SutideAiServer {
     }
 
     async generate(req: CodeRequest): Promise<void> {
-        const run = req.provider === 'fake' ? this.fake(req) : this.claude(req);
+        const run = req.provider === 'fake' ? this.fake(req) : req.provider === 'claude-code' ? this.viaClaudeCode(req) : this.claude(req);
         run.catch(err => this.done(req.id, String(err?.message ?? err)));
     }
 
     protected done(id: string, error?: string): void {
         if (this.running.delete(id)) {
             this.client?.onDone(id, error);
+        }
+    }
+
+    protected async viaClaudeCode(req: CodeRequest): Promise<void> {
+        this.running.set(req.id, () => { });
+        const stop = await claudeCode.ask(req.model, req.effort, userMessage(req),
+            text => this.running.has(req.id) && this.client?.onChunk(req.id, text),
+            error => this.done(req.id, error));
+        if (this.running.has(req.id)) {
+            this.running.set(req.id, stop);
+        } else {
+            stop();
         }
     }
 
@@ -142,13 +295,7 @@ export class SutideAiServerImpl implements SutideAiServer {
             return;
         }
         const anthropic = new Anthropic({ apiKey });
-        const user = [
-            `File: ${req.path} (${req.language})`,
-            `<before>\n${req.before}</before>`,
-            `<target>\n${req.target}</target>`,
-            `<after>\n${req.after}</after>`,
-            `Instruction:\n${req.prompt}`
-        ].join('\n\n');
+        const user = userMessage(req);
         const params = {
             model: req.model,
             max_tokens: 32000,
@@ -207,6 +354,16 @@ export class SutideAiServerImpl implements SutideAiServer {
         }
         this.done(req.id);
     }
+}
+
+function userMessage(req: CodeRequest): string {
+    return [
+        `File: ${req.path} (${req.language})`,
+        `<before>\n${req.before}</before>`,
+        `<target>\n${req.target}</target>`,
+        `<after>\n${req.after}</after>`,
+        `Instruction:\n${req.prompt}`
+    ].join('\n\n');
 }
 
 function describe(err: unknown): string {

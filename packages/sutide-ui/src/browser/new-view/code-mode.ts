@@ -228,6 +228,7 @@ export class CodeMode implements Disposable {
         }
         this.target = target;
         this.state = 'prompt';
+        this.ai.warm();
         this.buildBox();
         this.markTarget();
         this.setBar('');
@@ -424,6 +425,7 @@ export class CodeMode implements Disposable {
 
     protected backToPrompt(): void {
         this.state = 'prompt';
+        this.ai.warm();
         this.input.readOnly = false;
         this.box.classList.remove('busy', 'done');
         this.control.updateOptions({ readOnly: false });
