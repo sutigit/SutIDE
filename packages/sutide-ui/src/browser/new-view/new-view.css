@@ -960,7 +960,7 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .cm-box .cm-input:focus { border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; }
 
 /* ⌘I Ask mode: same box, violet instead of blue */
-.sutide-map .sl-meta .vmode.ask { background: rgba(191, 90, 242, 0.85); color: #1c0b24; }
+.sutide-map .sl-meta .vmode.ask { background: transparent; color: #d9a6f7; box-shadow: inset 0 0 0 1px rgba(191, 90, 242, 0.75); }
 .sutide-map .cm-switch { margin-left: auto; display: inline-flex; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); font-weight: 500; }
 .sutide-map .cm-switch span { padding: 1px 8px; border-radius: 5px; cursor: pointer; color: rgba(235, 235, 245, 0.5); transition: background .15s, color .15s; }
 .sutide-map .cm-switch span.on { background: rgba(255, 255, 255, 0.12); color: var(--m-text, #f5f5f7); }
