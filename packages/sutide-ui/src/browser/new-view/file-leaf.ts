@@ -30,6 +30,7 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
 import { elbow } from './route.js';
 import { LeafVim } from './leaf-vim.js';
+import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const CARD = 40, HEADER = 44;
@@ -58,6 +59,9 @@ export class FileLeaf {
     @inject(FileService) protected readonly fileService: FileService;
     @inject(MonacoEditorProvider) protected readonly editorProvider: MonacoEditorProvider;
     @inject(MonacoTextModelService) protected readonly textModels: MonacoTextModelService;
+    @inject(ContextKeyService) protected readonly contextKeys: ContextKeyService;
+    /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
+    protected vimModeKey: ContextKey<string> | undefined;
 
     protected el: HTMLElement;
     protected listEl: HTMLElement;
@@ -213,6 +217,7 @@ export class FileLeaf {
         this.saveView();
         this._open = false;
         this.inEditor = false;
+        this.vimModeKey?.set('');
         this.token++;
         this.el.setAttribute('aria-hidden', 'true');
         this.tipEl.classList.remove('show');
@@ -586,6 +591,8 @@ export class FileLeaf {
     }
 
     protected updateHeader(): void {
+        this.vimModeKey ??= this.contextKeys.createKey<string>('sutideVimMode', '');
+        this.vimModeKey.set(this._open && this.inEditor && this.vim ? this.vim.mode : '');
         const f = this.files[this.idx];
         if (!f) {
             return;

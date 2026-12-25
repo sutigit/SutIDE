@@ -121,6 +121,16 @@ export class LeafVim {
         return this.mode.toUpperCase();
     }
 
+    /** Leave insert (or replace) mode for normal mode, like Esc. */
+    toNormal(): boolean {
+        if (!this.adapter || (this.mode !== 'insert' && this.mode !== 'replace')) {
+            return false;
+        }
+        this.control.trigger('sutide', 'hideSuggestWidget', undefined);
+        (VimMode as unknown as { Vim: { handleKey(cm: unknown, key: string, origin?: string): void } }).Vim.handleKey(this.adapter, '<Esc>', 'user');
+        return true;
+    }
+
     dispose(): void {
         this.adapter?.dispose();
         this.adapter = undefined;

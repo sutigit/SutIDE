@@ -108,6 +108,10 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         registry.registerCommand(SutideViewCommands.TOGGLE, { execute: () => this.viewService.toggle() });
         registry.registerCommand(SutideViewCommands.SHOW_NEW, { execute: () => this.viewService.mode = 'new' });
         registry.registerCommand(SutideViewCommands.SHOW_CLASSIC, { execute: () => this.viewService.mode = 'classic' });
+        /* for custom bindings in keymaps.json, e.g. cmd+i when sutideVimMode == 'insert' */
+        registry.registerCommand({ id: 'sutide.vim.normalMode', label: 'SutIDE: Vim Normal Mode' }, {
+            execute: () => this.leaf.vim?.toNormal()
+        });
     }
 
     registerKeybindings(registry: KeybindingRegistry): void {
