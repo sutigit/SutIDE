@@ -121,6 +121,13 @@ export class LeafVim {
         return this.mode.toUpperCase();
     }
 
+    /** Presses Esc for vim (leaves visual or insert mode). */
+    escape(): void {
+        if (this.adapter) {
+            (VimMode as unknown as { Vim: { handleKey(cm: unknown, key: string, origin?: string): void } }).Vim.handleKey(this.adapter, '<Esc>', 'user');
+        }
+    }
+
     /** Leave insert (or replace) mode for normal mode, like Esc. */
     toNormal(): boolean {
         if (!this.adapter || (this.mode !== 'insert' && this.mode !== 'replace')) {

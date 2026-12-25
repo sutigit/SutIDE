@@ -16,6 +16,7 @@ import { FileLeaf } from '../new-view/file-leaf.js';
 import { setVerticalKeys } from '../new-view/leaf-vim.js';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { SUTIDE_J_UP } from '../sutide-preferences.js';
+import { SutideAi } from '../new-view/sutide-ai.js';
 import { SutideKeyRouter } from '../new-view/sutide-key-router.js';
 
 export namespace SutideViewCommands {
@@ -36,6 +37,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(SutideKeyRouter) protected readonly keyRouter: SutideKeyRouter;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
     @inject(PreferenceService) protected readonly preferences: PreferenceService;
+    @inject(SutideAi) protected readonly ai: SutideAi;
 
     /** Ben's mapping (j up, k down) unless turned off in settings */
     protected jUp = true;
@@ -109,6 +111,12 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         registry.registerCommand(SutideViewCommands.SHOW_NEW, { execute: () => this.viewService.mode = 'new' });
         registry.registerCommand(SutideViewCommands.SHOW_CLASSIC, { execute: () => this.viewService.mode = 'classic' });
         /* for custom bindings in keymaps.json, e.g. cmd+i when sutideVimMode == 'insert' */
+        registry.registerCommand({ id: 'sutide.ai.setKey', label: 'SutIDE: Set Claude API Key' }, {
+            execute: () => this.ai.askForKey()
+        });
+        registry.registerCommand({ id: 'sutide.ai.clearKey', label: 'SutIDE: Remove Claude API Key' }, {
+            execute: () => this.ai.clearKey()
+        });
         registry.registerCommand({ id: 'sutide.vim.normalMode', label: 'SutIDE: Vim Normal Mode' }, {
             execute: () => this.leaf.vim?.toNormal()
         });

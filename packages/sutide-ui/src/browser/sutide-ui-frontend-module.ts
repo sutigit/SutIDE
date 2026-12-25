@@ -23,6 +23,9 @@ import { FileLeaf } from './new-view/file-leaf.js';
 import { SutideKeyRouter } from './new-view/sutide-key-router.js';
 import { PreferenceContribution } from '@theia/core/lib/common/preferences';
 import { sutidePreferenceSchema } from './sutide-preferences.js';
+import { RemoteConnectionProvider, ServiceConnectionProvider } from '@theia/core/lib/browser';
+import { SUTIDE_AI_PATH, SutideAiServer } from '../common/sutide-ai-protocol.js';
+import { SutideAi, SutideAiClientImpl } from './new-view/sutide-ai.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -83,5 +86,9 @@ export default new ContainerModule(bind => {
     bind(FolderDrawer).toSelf().inSingletonScope();
     bind(FileLeaf).toSelf().inSingletonScope();
     bind(SutideKeyRouter).toSelf().inSingletonScope();
+    bind(SutideAiClientImpl).toSelf().inSingletonScope();
+    bind(SutideAiServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
+        .createProxy<SutideAiServer>(SUTIDE_AI_PATH, ctx.container.get(SutideAiClientImpl))).inSingletonScope();
+    bind(SutideAi).toSelf().inSingletonScope();
     bind(PreferenceContribution).toConstantValue({ schema: sutidePreferenceSchema });
 });

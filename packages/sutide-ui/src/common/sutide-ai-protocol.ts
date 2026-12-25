@@ -1,0 +1,44 @@
+// *****************************************************************************
+// ⌘I Code mode: the frontend asks the backend for code; the backend holds the
+// API key (never sent back to the frontend) and talks to the model.
+//
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+// *****************************************************************************
+
+export const SUTIDE_AI_PATH = '/services/sutide-ai';
+
+export type CodeKind = 'write' | 'line' | 'selection';
+
+export interface CodeRequest {
+    id: string;
+    /** 'claude' or 'fake' (canned answers, for tests) */
+    provider: string;
+    model: string;
+    effort: string;
+    path: string;
+    language: string;
+    kind: CodeKind;
+    /** the file split around the target lines */
+    before: string;
+    target: string;
+    after: string;
+    /** what to do; each line is one step */
+    prompt: string;
+}
+
+export const SutideAiServer = Symbol('SutideAiServer');
+export interface SutideAiServer {
+    hasKey(): Promise<boolean>;
+    /** stores the key on this computer; rejects with a message if it can't */
+    setKey(key: string): Promise<void>;
+    clearKey(): Promise<void>;
+    /** starts streaming; chunks and the end arrive on the client */
+    generate(request: CodeRequest): Promise<void>;
+    cancel(id: string): Promise<void>;
+}
+
+export const SutideAiClient = Symbol('SutideAiClient');
+export interface SutideAiClient {
+    onChunk(id: string, text: string): void;
+    onDone(id: string, error?: string): void;
+}

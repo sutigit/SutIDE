@@ -30,6 +30,8 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
 import { elbow } from './route.js';
 import { LeafVim } from './leaf-vim.js';
+import { CodeMode } from './code-mode.js';
+import { SutideAi } from './sutide-ai.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
@@ -60,6 +62,7 @@ export class FileLeaf {
     @inject(MonacoEditorProvider) protected readonly editorProvider: MonacoEditorProvider;
     @inject(MonacoTextModelService) protected readonly textModels: MonacoTextModelService;
     @inject(ContextKeyService) protected readonly contextKeys: ContextKeyService;
+    @inject(SutideAi) protected readonly ai: SutideAi;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
 
@@ -82,6 +85,8 @@ export class FileLeaf {
     editor: MonacoEditor | undefined;
     /** vim on the editor (step 4) */
     vim: LeafVim | undefined;
+    /** ⌘I Code mode (step 5) */
+    code: CodeMode | undefined;
     protected creating: Promise<MonacoEditor> | undefined;
 
     protected dir = '';
@@ -212,6 +217,7 @@ export class FileLeaf {
         if (!this._open) {
             return;
         }
+        this.code?.end(false);
         const f = this.files[this.idx];
         const rect = this.cardEl(this.idx)?.getBoundingClientRect();
         this.saveView();
@@ -256,12 +262,15 @@ export class FileLeaf {
         if (!this._open) {
             return false;
         }
+        if (this.code?.key(event)) {
+            return true;
+        }
         const mod = isOSX ? event.metaKey : event.ctrlKey;
         if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
             this.save();
             return true;
         }
-        const inCode = this.inEditor && !!this.editor?.isFocused() && (this.vim?.idle ?? true);
+        const inCode = this.inEditor && !!this.editor?.isFocused() && (this.vim?.idle ?? true) && !this.code?.busy;
         if (!inCode || mod || event.altKey || event.ctrlKey || event.metaKey) {
             return false;
         }
@@ -328,6 +337,7 @@ export class FileLeaf {
 
     /** Puts `entry` in the editor, loading its model if needed. */
     protected async show(entry: MapEntry): Promise<void> {
+        this.code?.end(false);
         const token = ++this.token;
         const editor = await this.ensureEditor(entry);
         if (token !== this.token) {
@@ -494,6 +504,11 @@ export class FileLeaf {
                 this.vim = new LeafVim(control, this.el.querySelector('.sl-vimbar') as HTMLElement, () => this.updateHeader(), m => this.flash(m),
                     { save: () => this.save(), close: () => this.close() });
                 this.vim.attach();
+                this.code = new CodeMode(control, this.vim, this.ai, {
+                    path: () => this.files[this.idx]?.path ?? '',
+                    flash: m => this.flash(m),
+                    changed: () => this.updateHeader()
+                }, this.edEl);
                 control.onDidChangeCursorPosition(() => this.updateHeader());
                 control.onDidFocusEditorText(() => {
                     if (this._open && !this.inEditor) {
@@ -606,7 +621,12 @@ export class FileLeaf {
             meta.push('<span class="mod"><span class="dot"></span>Modified</span>');
         }
         if (this.inEditor && this.vim && ref) {
-            meta.unshift(`<span class="vmode ${this.vim.mode}">${esc(this.vim.label)}</span>`);
+            const badge = this.code?.badge;
+            meta.unshift(`<span class="vmode ${badge ? 'review' : this.vim.mode}">${esc(badge ?? this.vim.label)}</span>`);
+            const hint = this.code?.hint();
+            if (hint) {
+                meta.unshift(`<span class="cm-hint"><kbd>⌘I</kbd> ${hint}</span>`);
+            }
         }
         meta.push(`<span>${esc(kindOf(f.name))}</span>`);
         if (ref) {

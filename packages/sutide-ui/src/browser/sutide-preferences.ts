@@ -9,6 +9,10 @@ import { PreferenceSchema } from '@theia/core/lib/common/preferences';
 /** true: j moves up and k moves down (Ben's mapping). false: vim's usual j down, k up. */
 export const SUTIDE_J_UP = 'sutide.keys.jMovesUp';
 
+export const SUTIDE_AI_PROVIDER = 'sutide.ai.provider';
+export const SUTIDE_AI_MODEL = 'sutide.ai.model';
+export const SUTIDE_AI_EFFORT = 'sutide.ai.effort';
+
 export const sutidePreferenceSchema: PreferenceSchema = {
     title: 'SutIDE',
     properties: {
@@ -16,6 +20,24 @@ export const sutidePreferenceSchema: PreferenceSchema = {
             type: 'boolean',
             default: true,
             description: 'In the New view (folder map, file list and vim), j moves up and k moves down. Turn off for vim\'s usual j down, k up.'
+        },
+        [SUTIDE_AI_PROVIDER]: {
+            type: 'string',
+            enum: ['claude', 'fake'],
+            enumDescriptions: ['Claude, through the Claude API (needs an API key: run "SutIDE: Set Claude API Key")', 'Canned answers, for testing SutIDE itself'],
+            default: 'claude',
+            description: 'Where ⌘I Code mode gets its code from.'
+        },
+        [SUTIDE_AI_MODEL]: {
+            type: 'string',
+            default: 'claude-opus-5-6',
+            description: 'Claude model for ⌘I Code mode, e.g. claude-opus-5-6 or claude-sonnet-5-6.'
+        },
+        [SUTIDE_AI_EFFORT]: {
+            type: 'string',
+            enum: ['low', 'medium', 'high', 'xhigh', 'max'],
+            default: 'medium',
+            description: 'How hard the model thinks before writing code. Lower is faster.'
         }
     }
 };
