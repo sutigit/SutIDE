@@ -8,7 +8,7 @@
 import { createRoot } from '@theia/core/shared/react-dom/client';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/core/lib/common';
-import { FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry } from '@theia/core/lib/browser';
+import { ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, OnWillStopAction } from '@theia/core/lib/browser';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView } from '../new-view/folder-map-view.js';
@@ -69,8 +69,28 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     }
 
     /** Unsaved files in the New view: ask before quitting. */
-    onWillStop(): boolean {
-        return this.leaf.hasUnsaved;
+    /** Unsaved files ask before quitting: Save, Don't Save or Cancel. A plain `true` here would cancel the quit with no dialog. */
+    onWillStop(): OnWillStopAction<void> | undefined {
+        if (!this.leaf.hasUnsaved) {
+            return undefined;
+        }
+        return {
+            reason: 'Unsaved files in the New view',
+            action: async () => {
+                const files = this.leaf.unsaved;
+                const msg = document.createElement('div');
+                msg.textContent = files.length === 1 ? 'Your changes will be lost if you don\'t save them.' : files.join('\n');
+                msg.style.whiteSpace = 'pre-line';
+                const save = await new ConfirmSaveDialog({
+                    title: files.length === 1 ? `Save the changes to ${files[0].split('/').pop()}?` : `Save the changes to ${files.length} files?`,
+                    msg, save: files.length === 1 ? 'Save' : 'Save All', dontSave: 'Don\'t Save', cancel: 'Cancel'
+                }).open();
+                if (save === undefined) {
+                    return false;
+                }
+                return save ? this.leaf.saveAll() : true;
+            }
+        };
     }
 
     onDidInitializeLayout(): void {

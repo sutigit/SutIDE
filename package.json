@@ -68,6 +68,7 @@
     "build:browser": "cd examples/browser && npm run build",
     "build:browser-only": "cd examples/browser-only && npm run build",
     "build:electron": "cd examples/electron && npm run build",
+    "deploy:sutide": "scripts/sutide/deploy-app.sh",
     "build:tools": "lerna run compile --scope \"@theia/{re-exports,eslint-plugin}\"",
     "clean": "npm run -s rebuild:clean && npm run -s lint:clean && lerna run clean",
     "compile": "lerna run compile",

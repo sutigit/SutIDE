@@ -2,9 +2,10 @@
 # Builds SutIDE.app for macOS and installs it into /Applications (or ~/Applications).
 #
 # The app is a thin wrapper: Electron's own app bundle, renamed and re-iconed, that
-# starts the SutIDE Electron backend straight from this repository. That keeps
-# prototyping fast: after `npm run build:electron` the app picks up changes on its
-# next launch, no repackaging needed. Re-run this script only to change the wrapper.
+# starts the SutIDE Electron backend from a snapshot of this repository's build
+# (examples/electron/.live/current, made by deploy-app.sh). After `npm run build:electron`,
+# run scripts/sutide/deploy-app.sh and the app picks the build up on its next launch;
+# a running app is never touched. Re-run this script only to change the wrapper.
 #
 # Usage: scripts/sutide/build-mac-app.sh [install-dir]
 set -euo pipefail
@@ -16,9 +17,9 @@ INSTALL_DIR="${1:-/Applications}"
 if [ ! -w "$INSTALL_DIR" ]; then INSTALL_DIR="$HOME/Applications"; mkdir -p "$INSTALL_DIR"; fi
 
 ELECTRON_APP="$REPO/node_modules/electron/dist/Electron.app"
-MAIN_JS="$REPO/examples/electron/lib/backend/electron-main.js"
+MAIN_JS="$REPO/examples/electron/.live/current/lib/backend/electron-main.js"
 [ -d "$ELECTRON_APP" ] || { echo "Electron not found. Run npm install first."; exit 1; }
-[ -f "$MAIN_JS" ] || { echo "SutIDE desktop is not built. Run: npm run build:electron"; exit 1; }
+[ -f "$MAIN_JS" ] || "$REPO/scripts/sutide/deploy-app.sh"
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT

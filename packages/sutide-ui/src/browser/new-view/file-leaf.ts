@@ -167,6 +167,21 @@ export class FileLeaf {
         return [...this.refs.values()].some(r => r.object.dirty);
     }
 
+    /** Paths (from the root) of the files with unsaved changes. */
+    get unsaved(): string[] {
+        return [...this.refs].filter(([, r]) => r.object.dirty).map(([path]) => path);
+    }
+
+    /** Saves every file with unsaved changes; true if all of them were saved. */
+    async saveAll(): Promise<boolean> {
+        for (const r of this.refs.values()) {
+            if (r.object.dirty) {
+                await r.object.save().catch(() => undefined);
+            }
+        }
+        return !this.hasUnsaved;
+    }
+
     mount(el: HTMLElement): void {
         this.el = el;
         el.setAttribute('aria-hidden', 'true');

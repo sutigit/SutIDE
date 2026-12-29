@@ -50,6 +50,10 @@ export class SutideKeyRouter {
         if (this.viewService.mode !== 'new' || event.isComposing) {
             return;
         }
+        /* a dialog (the quit prompt, for one) keeps its own keys: Enter, Esc, Tab */
+        if (document.querySelector('.dialogOverlay')) {
+            return;
+        }
         /* keys someone already took stay theirs, except in the code, where the open file's own keys (⌘S, Esc) still count */
         const taken = event.defaultPrevented;
         const target = event.target instanceof HTMLElement ? event.target : undefined;
