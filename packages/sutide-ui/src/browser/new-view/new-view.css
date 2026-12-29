@@ -546,9 +546,6 @@ body.sutide-mode-new #theia-app-shell {
   transition: left .32s var(--m-ease), box-shadow .2s;
 }
 .sutide-map .sm-leaf.rail .sl-editor { left: 82px; }
-.sutide-map .sl-editor.focus {
-  box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.5), 0 18px 50px rgba(0, 0, 0, 0.5);
-}
 
 .sutide-map .sl-editor header {
   flex: none;
@@ -1273,3 +1270,8 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sn-foot { margin-top: 6px; color: var(--m-text-3, rgba(235, 235, 245, 0.4)); font-size: 11px; }
 .sutide-map .sn-foot kbd { font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 2px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); }
 .sutide-map .sn-input:focus, .sutide-map .sn-input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
+
+/* no focus frame around a whole view, the editor or a panel: the focused node, the cursor and the mode badge already say where you are */
+.sutide-map:focus, .sutide-map:focus-visible,
+.sutide-map .sm-main:focus, .sutide-map .sm-drawer:focus,
+.sutide-map .monaco-editor:focus, .sutide-map .monaco-editor .inputarea:focus { outline: none; }

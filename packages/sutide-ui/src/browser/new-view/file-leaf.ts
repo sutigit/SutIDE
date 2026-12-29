@@ -917,7 +917,6 @@ export class FileLeaf {
             }
         }
         this.metaEl.innerHTML = meta.join('<i>·</i>');
-        this.edEl.classList.toggle('focus', this.inEditor);
     }
 
     protected onItemClick(e: MouseEvent): void {
