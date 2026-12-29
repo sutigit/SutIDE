@@ -25,6 +25,7 @@ import { PreferenceContribution } from '@theia/core/lib/common/preferences';
 import { sutidePreferenceSchema } from './sutide-preferences.js';
 import { RemoteConnectionProvider, ServiceConnectionProvider } from '@theia/core/lib/browser';
 import { SUTIDE_AI_PATH, SutideAiServer } from '../common/sutide-ai-protocol.js';
+import { SUTIDE_TREE_PATH, SutideTreeServer } from '../common/sutide-tree-protocol.js';
 import { SutideAi, SutideAiClientImpl } from './new-view/sutide-ai.js';
 import '../../src/browser/style/index.css';
 
@@ -90,5 +91,7 @@ export default new ContainerModule(bind => {
     bind(SutideAiServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
         .createProxy<SutideAiServer>(SUTIDE_AI_PATH, ctx.container.get(SutideAiClientImpl))).inSingletonScope();
     bind(SutideAi).toSelf().inSingletonScope();
+    bind(SutideTreeServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
+        .createProxy<SutideTreeServer>(SUTIDE_TREE_PATH)).inSingletonScope();
     bind(PreferenceContribution).toConstantValue({ schema: sutidePreferenceSchema });
 });

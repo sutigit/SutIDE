@@ -11,7 +11,7 @@ import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/cor
 import { FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry } from '@theia/core/lib/browser';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
-import { FolderMapView, MapKey } from '../new-view/folder-map-view.js';
+import { FolderMapView } from '../new-view/folder-map-view.js';
 import { FileLeaf } from '../new-view/file-leaf.js';
 import { setVerticalKeys } from '../new-view/leaf-vim.js';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
@@ -27,7 +27,6 @@ export namespace SutideViewCommands {
 
 const TOGGLE_KEYBINDING = 'ctrlcmd+alt+n';
 const TOGGLE_SHORTCUT_LABEL = isOSX ? '⌥⌘N' : 'Ctrl+Alt+N';
-const MAP_KEYS = new Set<string>(['h', 'j', 'k', 'l', ' ', 'up', '.']);
 
 @injectable()
 export class SutideViewContribution implements FrontendApplicationContribution, CommandContribution, KeybindingContribution {
@@ -89,14 +88,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         if ((isOSX ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
             return this.folderMap.toggleDrawer();
         }
-        if (event.metaKey || event.ctrlKey || event.altKey) {
-            return false;
-        }
-        let k = event.key === ' ' ? (event.shiftKey ? 'up' : ' ') : event.key.length === 1 ? event.key.toLowerCase() : '';
-        if (!this.jUp && (k === 'j' || k === 'k')) {
-            k = k === 'j' ? 'k' : 'j';
-        }
-        return MAP_KEYS.has(k) && this.folderMap.key(k as MapKey);
+        return this.folderMap.keyEvent(event, this.jUp);
     }
 
     protected host(className: string): HTMLElement {

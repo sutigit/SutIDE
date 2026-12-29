@@ -1,15 +1,14 @@
 // *****************************************************************************
-// The folder map: the New view's node graph of the open project.
-// Ported from the approved "SutIDE prototype" (sizes, timings and easing match it),
-// drawn on real files in SutIDE Dark.
-//
-// Every layer has the same left-to-right shape:
-//   left column  = all folders of the previous level (parents)
-//   right column = all their children, fanned out from each parent with curves
+// The New view's three views of the open project, on real files:
+//   Atlas View  - the whole project as one tree, one column per depth (atlas-view.ts)
+//   Folder View - only the path from the root, and the folder you're in with its children
+//   File View   - an open file (file-leaf.ts)
+// F goes one view in, D one view out. Behaviour, layout and motion follow the
+// approved prototype; the look is SutIDE's own.
 //
 // Keys (Ben's mapping, the reverse of vim's j/k): j up, k down, h left, l right.
-// l from the right column or Space goes a layer deeper; h from the left column
-// or Shift+Space goes back up. "." shows or hides ignored files.
+// ⌃O / ⌃I (or Tab) walk back and forward through the places you jumped from.
+// "." shows or hides ignored files. Space does not navigate.
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
@@ -23,66 +22,66 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import { kindOf } from './kind.js';
-import { elbow } from './route.js';
 import { FileLeaf, LeafClose } from './file-leaf.js';
+import { AtlasHost, AtlasView, FOCUS_X, fileIcon, folderIcon } from './atlas-view.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
 
-/* layout, from the prototype */
-const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, GGAP = 22, CX = 360;
-/* routes: a quiet bracket per group (trunk from the parent, a spine beside the children) */
+/* Folder View layout, from the prototype: 96 px between columns */
+const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, CX = 316;
 const SPINE = CX - 24, R = 10;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-/** Above this many nodes only the part of the map near the camera is in the DOM. */
-const FULL_RENDER_LIMIT = 300;
+const SLOW = 'cubic-bezier(.45,0,.25,1)';
+/* timings, from the prototype's T */
+const T = { camera: 380, layerMove: 420, pathBack: 480, nodeIn: 280, nodeDelay: 60, spring: 19, zDive: 460, zFar: 0.5, zNear: 1.9, toast: 1400 };
+/** F F / D D: a second press within this many ms */
+const D_WAIT = 150;
+/** Folders with more children than this only keep the rows near the screen in the DOM. */
+const ALL_ROWS = 400;
 
-export type MapKey = 'h' | 'j' | 'k' | 'l' | ' ' | 'up' | '.';
+export type ViewName = 'atlas' | 'folder' | 'file';
 
 interface Item {
     e: MapEntry;
-    gi: number;
     x: number;
     y: number;
     h: number;
-    /** parents only: the span of their children */
-    top?: number;
-    bot?: number;
-    empty?: boolean;
-    /** parents only: where it is drawn, when it sticks beside the focused row */
-    vy?: number;
     file?: boolean;
+    empty?: boolean;
+    anc?: boolean;
+    hidden?: boolean;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+interface Place { v: ViewName; path: string }
+interface Snap { rects: Map<string, DOMRect>; fills: Map<string, [string, string]>; ghost?: HTMLElement }
+interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 
-const folderIcon = (cls: string) => `<svg class="${cls}" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
-const fileIcon = '<svg class="fi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const KEYS: Record<string, string> = {
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward'
+};
 
 @injectable()
-export class FolderMapView {
+export class FolderMapView implements AtlasHost {
 
-    @inject(FolderMapModel) protected readonly model: FolderMapModel;
+    @inject(FolderMapModel) readonly model: FolderMapModel;
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(CommandService) protected readonly commands: CommandService;
     @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
 
-    /** whether the drawer was open when the file opened, so closing the file brings it back */
     protected drawerWasOpen = false;
-    /** a path to focus on the next refresh (revealing a file opened from the drawer) */
-    protected want: string | undefined;
 
-    protected host: HTMLElement;
-    protected stage: HTMLElement;
-    protected graph: HTMLElement;
-    protected area: HTMLElement;
-    protected edgesSvg: SVGSVGElement;
-    protected trunk: SVGGElement;
-    protected trunkGi = -1;
-    protected nodesEl: HTMLElement;
-    protected titleLabel: HTMLElement;
+    host: HTMLElement;
+    stage: HTMLElement;
+    graph: HTMLElement;
+    protected mainEl: HTMLElement;
     protected titleText: HTMLElement;
+    protected lvlEl: HTMLElement;
     protected ignoredBtn: HTMLButtonElement;
     protected toastEl: HTMLElement;
     protected keysEl: HTMLElement;
@@ -90,66 +89,78 @@ export class FolderMapView {
     protected statusEl: HTMLElement;
 
     protected readonly toDispose = new DisposableCollection();
+    protected rootKey: string | undefined;
 
-    /* map state, as in the prototype */
-    protected layer = 1;
-    protected focus = { c: 0, i: 0 };
-    protected memo: Record<number, number> = {};
+    /* which view is on screen */
+    protected zoom = false;
+    protected readonly atlas = new AtlasView(this);
+
+    /* Folder View: the folder you're in (P[0]) and its children (C); the rest of the path left of it */
+    protected top = false;
     protected trail: string[] = [];
+    protected fi = 0;
     protected P: Item[] = [];
     protected C: Item[] = [];
-    protected kids: number[][] = [];
     protected GW = CX + W;
     protected GH = 0;
+    protected readonly lastIn = new Map<string, string>();
     protected cam = { s: 1, tx: 0, ty: 0 };
-    /** y range of the map currently in the DOM (culled mode) */
-    protected win = { from: -Infinity, to: Infinity };
-    protected busy = false;
-    protected rootKey: string | undefined;
+    protected KY = 0;
+    protected readonly slide = { x: 0, v: 0, raf: 0, last: 0 };
+    protected rows: { b: HTMLElement; y: number; h: number; o: string }[] = [];
+    protected kfade: SVGLinearGradientElement | undefined;
+    protected win = { a: 0, b: -1 };
+
+    /* moves that can be taken over */
+    protected fly: { lv: Leave; arr: Animation; at: number } | undefined;
+    protected fWait = 0;
+    protected dWait = 0;
+    protected lastD = 0;
+
+    /* jump list */
+    protected jl: Place[] = [];
+    protected ji = 0;
+    protected jbusy = false;
 
     mount(host: HTMLElement): void {
         this.host = host;
         host.classList.add('sutide-map');
         host.tabIndex = -1;
-        host.setAttribute('aria-label', 'Folder map');
+        host.setAttribute('aria-label', 'Project views');
         host.innerHTML = `
             <aside class="sm-drawer" aria-hidden="true"></aside>
             <button class="sm-drawer-toggle" type="button" tabindex="-1" title="File explorer (${isOSX ? '⌘B' : 'Ctrl+B'})" aria-label="Toggle file explorer">${sidebarIcon}</button>
             <div class="sm-main">
-            <div class="sm-title"><span class="sm-label"></span><b></b>
-              <button class="sm-ignored" type="button" title="Show or hide ignored files (.)"></button></div>
-            <div class="sm-stage"><div class="sm-graph"><div class="sm-area" aria-hidden="true"></div>
-              <svg class="sm-edges" aria-hidden="true"></svg><svg class="sm-edges sm-trunk" aria-hidden="true"><g><path class="on"/><circle class="port" r="3"/></g></svg><div class="sm-nodes"></div></div></div>
+            <div class="sm-title"><b></b></div>
+            <div class="sm-lvl" aria-hidden="true"><svg width="30" height="24" viewBox="0 0 32 26"><path data-v="file" d="M2 19L16 14L30 19L16 24Z"/><path data-v="folder" d="M2 13L16 8L30 13L16 18Z"/><path data-v="atlas" d="M2 7L16 2L30 7L16 12Z"/></svg><span></span></div>
+            <button class="sm-ignored" type="button" tabindex="-1" title="Show or hide ignored files (.)"></button>
+            <div class="sm-stage"><div class="sm-graph"></div></div>
             <div class="sm-empty"></div>
             <div class="sm-status"></div>
             <div class="sm-toast" role="status"></div>
             <div class="sm-keys"></div>
             <div class="sm-leaf"></div>
             </div>`;
-        const q = <T extends Element>(s: string) => host.querySelector(s) as T;
-        this.titleLabel = q('.sm-label');
+        const q = <E extends Element>(s: string) => host.querySelector(s) as E;
+        this.mainEl = q('.sm-main');
         this.titleText = q('.sm-title b');
+        this.lvlEl = q('.sm-lvl');
         this.ignoredBtn = q('.sm-ignored');
         this.stage = q('.sm-stage');
         this.graph = q('.sm-graph');
-        this.area = q('.sm-area');
-        this.edgesSvg = q('.sm-edges');
-        this.trunk = q('.sm-trunk g');
-        this.trunk.querySelector('path')!.setAttribute('d', `M${W} 0H${SPINE}`);
-        this.trunk.querySelector('circle')!.setAttribute('cx', String(W));
-        this.nodesEl = q('.sm-nodes');
         this.emptyEl = q('.sm-empty');
         this.statusEl = q('.sm-status');
         this.toastEl = q('.sm-toast');
         this.keysEl = q('.sm-keys');
-        this.keysEl.innerHTML = '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · '
-            + '<kbd data-k="l">l</kbd> / <kbd data-k=" ">space</kbd> deeper · <kbd data-k="h">h</kbd> / <kbd data-k="up">⇧space</kbd> back up · '
-            + '<kbd data-k=".">.</kbd> ignored files';
 
         this.drawer.mount(q('.sm-drawer'));
         this.leaf.mount(q('.sm-leaf'));
         this.leaf.onDidClose(e => this.leafClosed(e));
-        this.leaf.onDidChangeFile(path => this.drawer.setSelected(path));
+        this.leaf.onDidChangeFile(path => {
+            this.drawer.setSelected(path);
+            this.setTitle('File View', path);
+        });
+        this.leaf.onDidChangeMode(() => this.showKeys());
         this.drawer.onDidOpenFile(({ entry, rect }) => this.openFile(entry, rect));
         this.drawer.onDidToggle(open => host.classList.toggle('drawer-open', open));
         q<HTMLElement>('.sm-drawer-toggle').addEventListener('click', () => {
@@ -158,20 +169,27 @@ export class FolderMapView {
         });
         q<HTMLElement>('.sm-drawer').addEventListener('click', () => this.focusHost());
         this.graph.addEventListener('click', e => this.onClick(e));
-        this.ignoredBtn.addEventListener('click', () => this.key('.'));
+        this.ignoredBtn.addEventListener('click', () => { this.toggleIgnored(); this.focusHost(); });
         this.emptyEl.addEventListener('click', e => this.onEmptyClick(e));
-        const ro = new ResizeObserver(() => this.layoutChanged());
+        let wh = '';
+        const ro = new ResizeObserver(() => {
+            const now = `${this.stage.clientWidth}x${this.stage.clientHeight}`;
+            if (now !== wh) {
+                wh = now;
+                this.layoutChanged();
+            }
+        });
         ro.observe(this.stage);
         this.toDispose.push({ dispose: () => ro.disconnect() });
         this.toDispose.push(this.model.onDidChange(() => this.refresh()));
         this.toDispose.push(this.workspaceService.onWorkspaceChanged(() => this.leaf.isOpen && this.leaf.close()));
-        this.toDispose.push(this.model.onDidLoad(() => this.renderNodes(true)));
+        this.toDispose.push(this.model.onDidLoad(() => this.loaded()));
         this.refresh();
     }
 
     toggleDrawer(): boolean {
-        if (!this.host) {
-            return false;
+        if (!this.host || this.leaf.isOpen) {
+            return !!this.host;
         }
         this.drawer.toggle();
         return true;
@@ -181,296 +199,453 @@ export class FolderMapView {
         this.host?.focus({ preventScroll: true });
     }
 
-    /** Whether the map can take keys right now (a project is open). */
-    get active(): boolean {
-        return !!this.model.root && this.P.length > 0;
+    calm(): boolean {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
-    // ------------------------------------------------------------------ data → layout
+    get view(): ViewName {
+        return this.leaf.isOpen ? 'file' : this.zoom ? 'atlas' : 'folder';
+    }
 
-    /** Re-reads what the current layer needs and redraws, keeping the focus by path. */
+    // ------------------------------------------------------------------ data
+
+    /** Re-reads what the view needs and redraws it, keeping your place. */
     protected async refresh(): Promise<void> {
         const root = this.model.root;
         this.updateChrome();
         if (!root) {
             this.P = []; this.C = [];
-            this.nodesEl.innerHTML = '';
-            this.edgesSvg.innerHTML = '';
-            this.area.style.display = 'none';
+            this.atlas.stop();
+            this.graph.innerHTML = '';
             await this.renderEmpty();
             return;
         }
         this.emptyEl.style.display = 'none';
-        if (root.uri.toString() !== this.rootKey) {
-            /* a different project: start over at the top folder, layer 1 */
+        const fresh = root.uri.toString() !== this.rootKey;
+        if (fresh) {
+            /* a different project: start in the Atlas View, on the first top-level item */
             this.rootKey = root.uri.toString();
-            this.layer = 1;
-            this.trail = [];
-            this.memo = {};
-            this.focus = { c: 0, i: 0 };
-            this.P = [];
-            this.C = [];
-        }
-        const keep = this.want ?? this.focused()?.e.path;
-        const keepCol = this.want !== undefined ? 1 : this.focus.c;
-        this.want = undefined;
-        if (!this.P.length) {
+            this.top = false; this.trail = []; this.fi = 0;
+            this.lastIn.clear();
+            this.atlas.memo.clear();
+            this.jl = []; this.ji = 0;
+            this.zoom = true;
             this.status('Reading project…');
+            await this.model.ensureFolder(root);
+            this.status('');
+            this.atlas.build();
+            this.atlas.zf = this.atlas.ZI[0]?.kids[0] ?? 0;
+            this.atlas.render();
+            this.model.loadTree().catch(() => undefined);
+            this.showKeys();
+            return;
         }
-        await this.model.ensureDepth(this.layer - 1);
-        await this.withTimeout(this.model.ensureDepth(this.layer), 250);
-        /* folders on the trail may be gone: climb back to one that exists */
-        while (this.layer > 1 && !this.model.isFolder(this.trail[this.trail.length - 1])) {
+        if (this.zoom) {
+            this.model.loadTree().catch(() => undefined);
+            this.rebuildAtlas();
+            return;
+        }
+        /* Folder View: folders on the path may be gone, climb back to one that exists */
+        const keep = this.here().path;
+        while (this.trail.length && !this.model.isFolder(this.trail[this.trail.length - 1])) {
             this.trail.pop();
-            this.layer--;
         }
-        this.status('');
+        await this.model.ensureFolder(this.model.entry(this.trail[this.trail.length - 1] ?? '') ?? root);
         this.layout();
-        this.focus = this.findFocus(keep, keepCol);
-        this.draw(false);
+        const i = this.C.findIndex(c => c.e.path === keep);
+        this.fi = i >= 0 ? i : Math.min(this.fi, Math.max(0, this.C.length - 1));
+        this.draw();
+        this.drawFocus(false);
         this.prefetch();
     }
 
-    protected findFocus(path: string | undefined, col: number): { c: number; i: number } {
-        if (path !== undefined) {
-            for (const c of [col, 1 - col]) {
-                const i = (c === 0 ? this.P : this.C).findIndex(it => it.e.path === path);
-                if (i >= 0) {
-                    return { c, i };
+    protected atlasCount = 0;
+    protected rebuildTimer = 0;
+    protected loaded(): void {
+        if (!this.model.root) {
+            return;
+        }
+        if (this.zoom && !this.leaf.isOpen) {
+            /* listings arrive in bursts while the whole project is read: redraw at most every 250 ms */
+            if (!this.rebuildTimer) {
+                this.rebuildTimer = window.setTimeout(() => {
+                    this.rebuildTimer = 0;
+                    if (this.zoom && !this.leaf.isOpen) {
+                        this.rebuildAtlas();
+                    }
+                }, 250);
+            }
+        } else if (!this.zoom) {
+            this.refreshCounts();
+        }
+    }
+
+    /** New listings arrived while the Atlas is up: rebuild it, keeping the focus by path. */
+    protected rebuildAtlas(): void {
+        const keep = this.atlas.focused?.path;
+        let n = 0;
+        const count = (p: string) => {
+            for (const k of this.model.children(p) ?? []) {
+                n++;
+                if (k.isDir) {
+                    count(k.path);
                 }
             }
+        };
+        count('');
+        if (n === this.atlasCount && this.atlas.ZI.length) {
+            return;
         }
-        if (col === 1 && this.C.length) {
-            return { c: 1, i: Math.min(this.focus.i, this.C.length - 1) };
+        this.atlasCount = n;
+        this.atlas.build();
+        let i = keep === undefined ? -1 : this.atlas.indexOf(keep);
+        for (let p = keep; i < 0 && p; p = parentOf(p)) {
+            i = this.atlas.indexOf(parentOf(p));
         }
-        return { c: 0, i: Math.min(this.focus.c === 0 ? this.focus.i : 0, Math.max(0, this.P.length - 1)) };
+        this.atlas.zf = Math.max(0, i);
+        this.atlas.render();
     }
 
     protected prefetch(): void {
-        /* the next layer down, so going deeper is instant */
-        this.model.ensureDepth(this.layer + 1).catch(() => undefined);
+        for (const c of this.C) {
+            if (!c.file && !this.model.isLoaded(c.e.path)) {
+                this.model.ensureFolder(c.e).catch(() => undefined);
+            }
+        }
     }
+
+    // ------------------------------------------------------------------ Folder View layout
 
     protected layout(): void {
-        this.P = []; this.C = []; this.kids = [];
+        this.P = []; this.C = [];
+        const root = this.model.root!;
+        if (this.top) {
+            /* above the root: the root is the only node, a focused child of an invisible parent */
+            this.P.push({ e: root, x: 0, y: 0, h: H, hidden: true });
+            this.C.push({ e: root, x: CX, y: 0, h: H });
+            this.GH = H;
+            return;
+        }
+        const chain = ['', ...this.trail], path = chain[chain.length - 1];
+        const n = this.model.entry(path) ?? root;
         let y = 0;
-        this.model.foldersAt(this.layer - 1).forEach((e, gi) => {
-            if (gi) {
-                y += GGAP;
-            }
-            this.kids[gi] = [];
-            const kids = this.model.children(e.path) ?? [];
-            if (!kids.length) {
-                this.P.push({ e, gi, x: 0, y, h: EH, top: y, bot: y + EH, empty: true });
-                y += EH;
-                return;
-            }
-            const top = y;
+        const kids = this.model.children(path) ?? [];
+        if (!kids.length) {
+            this.P.push({ e: n, x: 0, y: 0, h: EH, empty: true });
+        } else {
             for (const k of kids) {
                 const h = k.isDir ? H : FH;
-                this.kids[gi].push(this.C.length);
-                this.C.push({ e: k, gi, x: CX, y, h, file: !k.isDir });
+                this.C.push({ e: k, x: CX, y, h, file: !k.isDir });
                 y += h + GAP;
             }
-            const bot = y - GAP;
-            this.P.push({ e, gi, x: 0, y: (top + bot) / 2 - H / 2, h: H, top, bot });
-        });
-        this.GH = y;
-        this.GW = CX + W;
-        this.graph.style.width = this.GW + 'px';
-        this.graph.style.height = this.GH + 'px';
-        this.edgesSvg.setAttribute('width', String(this.GW));
-        this.edgesSvg.setAttribute('height', String(this.GH));
-    }
-
-    // ------------------------------------------------------------------ drawing
-
-    protected focused(): Item | undefined {
-        return (this.focus.c === 0 ? this.P : this.C)[this.focus.i];
-    }
-
-    protected activeGroup(): number {
-        return this.focused()?.gi ?? 0;
-    }
-
-    protected get culled(): boolean {
-        return this.P.length + this.C.length > FULL_RENDER_LIMIT;
-    }
-
-    /** Full redraw of the current layer. */
-    protected draw(pan: boolean): void {
-        this.updateChrome();
-        this.win = { from: Infinity, to: -Infinity }; // force a node render
-        this.drawFocus(pan);
-    }
-
-    protected drawFocus(pan = true): void {
-        const it = this.focused();
-        if (!it) {
-            return;
+            this.P.push({ e: n, x: 0, y: 0, h: H });
         }
-        const gi = it.gi;
-        /* a tall group keeps its parent beside the focused row, like a sticky header */
-        for (const q of this.P) {
-            q.vy = undefined;
+        for (let k = chain.length - 2, a = 1; k >= 0; k--, a++) {
+            this.P.push({ e: this.model.entry(chain[k]) ?? root, x: -a * CX, y: 0, h: H, anc: true });
         }
-        const ap = this.P.find(q => q.gi === gi)!;
-        if (this.focus.c === 1 && !ap.empty) {
-            ap.vy = Math.min(Math.max(it.y + it.h / 2 - H / 2, ap.top!), ap.bot! - H);
-        }
-        this.camera(pan);
-        this.renderNodes(false);
-        /* the highlighted area: the parent and everything that fans out of it */
-        const p = this.P.find(q => q.gi === gi)!;
-        const top = Math.min(p.top!, p.y) - 14, bot = Math.max(p.bot!, p.y + p.h) + 14;
-        Object.assign(this.area.style, {
-            display: '', left: '-16px', top: top + 'px', width: (p.empty ? W + 32 : this.GW + 32) + 'px', height: bot - top + 'px'
-        });
-        this.titleText.textContent = this.layer === 1 ? 'Layer 1 · top-level folders' : `Layer ${this.layer} · inside ${p.e.path}/`;
-    }
-
-    /** Puts the nodes (and curves) near the camera into the DOM, or all of them for small maps. */
-    protected renderNodes(force: boolean): void {
-        if (!this.P.length) {
-            return;
-        }
-        const span = (this.stage.clientHeight || 800) / this.cam.s;
-        const cy = (this.stage.clientHeight / 2 - this.cam.ty) / this.cam.s;
-        let from = -Infinity, to = Infinity;
-        if (this.culled) {
-            if (!force && cy - span * 0.75 >= this.win.from && cy + span * 0.75 <= this.win.to) {
-                this.applyFocusClasses();
-                return;
-            }
-            from = cy - span * 1.6;
-            to = cy + span * 1.6;
-        } else if (!force && this.win.from === -Infinity) {
-            this.applyFocusClasses();
-            return;
-        }
-        this.win = { from, to };
-        const inWin = (y: number, h: number) => y + h >= from && y <= to;
-        const html: string[] = [];
-        this.P.forEach((p, i) => inWin(p.y, p.h) && html.push(this.nodeHTML(p, 0, i)));
-        this.C.forEach((c, i) => inWin(c.y, c.h) && html.push(this.nodeHTML(c, 1, i)));
-        this.nodesEl.innerHTML = html.join('');
-        this.applyFocusClasses();
-    }
-
-    /** Moves the active group's trunk with its (sticky) parent, gliding within a group, snapping between groups. */
-    protected placeTrunk(gi: number, y: number | undefined): void {
-        const g = this.trunk;
-        g.style.display = y === undefined ? 'none' : '';
-        if (y === undefined) {
-            this.trunkGi = -1;
-            return;
-        }
-        const glide = gi === this.trunkGi && !calm();
-        g.style.transition = glide ? `transform .38s ${EASE}` : 'none';
-        g.style.transform = `translateY(${y}px)`;
-        if (!glide) {
-            void g.getBoundingClientRect();
-        }
-        this.trunkGi = gi;
+        this.GH = Math.max(y - GAP, H);
     }
 
     protected nodeHTML(it: Item, c: number, i: number): string {
+        if (it.hidden) {
+            return '';
+        }
         const e = it.e, ign = e.ignored ? ' ignored' : '';
-        const pos = `data-c="${c}" data-i="${i}" style="left:${it.x}px;top:${it.vy ?? it.y}px;height:${it.h}px"`;
+        const pos = `data-c="${c}" data-i="${i}" data-path="${esc(e.path)}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
         if (it.file) {
-            return `<button class="node file${ign}" ${pos} tabindex="-1">${fileIcon}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small></button>`;
+            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small></button>`;
         }
         const isP = c === 0;
-        const counts = this.model.counts(e.path);
-        const meta = counts ? [
-            counts.folders ? `${counts.folders} ${counts.folders === 1 ? 'folder' : 'folders'}` : '',
-            counts.files ? `${counts.files} ${counts.files === 1 ? 'file' : 'files'}` : ''
-        ].filter(Boolean).join(' · ') || 'empty' : '…';
-        const dir = isP && e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/') + 1) : '';
-        const came = isP && this.trail.length && e.path === this.trail[this.trail.length - 1] ? '<em class="came">came from</em>' : '';
-        const sub = !isP && counts?.folders ? `<span class="badge" title="Has subfolders">+${counts.folders}</span>` : '';
-        const name = isP && e.path === '' ? e.name : e.name;
-        return `<button class="node${isP ? ' parent' : ''}${it.empty ? ' empty' : ''}${ign}" ${pos} tabindex="-1">`
-            + `${folderIcon(isP ? 'fo p' : 'fo')}<span class="t"><b>${esc(name)}</b>`
-            + `${it.empty ? '' : `<small>${esc(dir + (dir ? ' · ' : '') + meta)}</small>`}</span>${came}${sub}`
-            + `${it.empty ? '<small class="none">empty</small>' : ''}</button>`;
+        return `<button class="node${isP ? ' parent' : ''}${it.empty ? ' empty' : ''}${ign}" ${pos}>`
+            + `${folderIcon()}<span class="t"><b>${esc(e.name)}</b>${it.empty ? '' : `<small>${esc(this.describe(e.path))}</small>`}</span>`
+            + `${it.empty ? '<small class="none">empty</small>' : this.countPill(e.path)}</button>`;
     }
 
-    protected applyFocusClasses(): void {
-        const gi = this.activeGroup();
-        for (const b of Array.from(this.nodesEl.children) as HTMLElement[]) {
-            const c = +b.dataset.c!, i = +b.dataset.i!;
-            const on = c === this.focus.c && i === this.focus.i;
-            const item = (c === 0 ? this.P : this.C)[i];
-            b.classList.toggle('focus', on);
-            b.classList.toggle('dim', item?.gi !== gi);
-            if (c === 0 && item) {
-                b.style.top = `${item.vy ?? item.y}px`;
-            }
-            b.setAttribute('aria-current', on ? 'true' : 'false');
+    protected describe(path: string): string {
+        const c = this.model.counts(path);
+        if (!c) {
+            return '…';
         }
-        this.renderEdges(gi);
+        return [c.folders ? `${c.folders} ${c.folders === 1 ? 'folder' : 'folders'}` : '', c.files ? `${c.files} ${c.files === 1 ? 'file' : 'files'}` : '']
+            .filter(Boolean).join(' · ') || 'empty';
     }
 
-    /**
-     * Routes. Every group gets one faint bracket: a trunk out of the parent and a
-     * spine beside its children, so a crowded layer stays calm. Only the active
-     * group gets ticks into each child, in the accent, and the focused child's
-     * tick is the brightest.
-     */
-    protected renderEdges(gi: number): void {
-        const { from, to } = this.win;
-        const out: string[] = [];
-        const hot: string[] = [];
-        const f = this.focused();
-        const ap = this.P.find(q => q.gi === gi);
-        if (!ap || ap.empty || this.kids[ap.gi].length < 2) {
-            this.placeTrunk(gi, undefined);
+    /** All visible items inside, folders and files, as a plain number. */
+    protected countPill(path: string): string {
+        const n = this.model.children(path)?.length ?? 0;
+        return n ? `<span class="badge">${n}</span>` : '';
+    }
+
+    /** Full redraw of the Folder View. */
+    protected draw(): void {
+        this.atlas.hideMinimap();
+        const g = this.graph;
+        g.className = 'sm-graph folder';
+        this.GW = CX + W;
+        g.style.width = this.GW + 'px';
+        g.style.height = this.GH + 'px';
+        g.innerHTML = '<div class="lens" aria-hidden="true"></div>'
+            + `<svg class="sm-edges kids" width="${this.GW}" height="${this.GH}" aria-hidden="true"><defs><linearGradient id="sm-kfade" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${H}">`
+            + '<stop offset="0" stop-color="rgba(255,255,255,0.05)"/><stop offset=".43" stop-color="rgba(255,255,255,0.22)"/><stop offset=".57" stop-color="rgba(255,255,255,0.22)"/><stop offset="1" stop-color="rgba(255,255,255,0.05)"/></linearGradient></defs><path class="kid"/></svg>'
+            + `<svg class="sm-edges st" width="${this.GW}" height="${this.GH}" aria-hidden="true"></svg><div class="sm-nodes"></div>`;
+        this.kfade = g.querySelector('#sm-kfade') as SVGLinearGradientElement;
+        this.win = { a: 0, b: -1 };
+        this.renderNodes(true);
+        this.updateChrome();
+    }
+
+    /** The children near the screen (all of them for normal folders), and the path. */
+    protected renderNodes(force: boolean): void {
+        const nodes = this.graph.querySelector('.sm-nodes');
+        if (!nodes) {
+            return;
         }
-        for (const p of this.P) {
-            if (p.empty || p.bot! < from || p.top! > to) {
-                continue;
+        let a = 0, b = this.C.length - 1;
+        if (this.C.length > ALL_ROWS) {
+            const Ht = this.stage.clientHeight || 800, s = this.cam.s || 1, ty = (Ht / 2) - (H / 2) * s;
+            const lo = Math.min(this.slide.x, this.KY), hi = Math.max(this.slide.x, this.KY);
+            const y0 = (-Ht - ty) / s - hi, y1 = (2 * Ht - ty) / s - lo;
+            if (!force && this.win.b >= this.win.a && this.C[this.win.a].y <= y0 && this.C[this.win.b].y >= y1) {
+                return;
             }
-            const ks = this.kids[p.gi], on = p.gi === gi, cls = on ? 'on' : 'off';
-            const py = (p.vy ?? p.y) + H / 2;
-            const ys = ks.map(ci => this.C[ci].y + this.C[ci].h / 2);
-            const y0 = ys[0], yn = ys[ys.length - 1];
-            let d: string;
-            if (ks.length === 1) {
-                d = elbow(W, py, SPINE, CX, y0, R);
+            const pad = Ht / s;
+            a = this.C.findIndex(c => c.y + c.h >= y0 - pad);
+            if (a < 0) {
+                a = this.C.length - 1;
+            }
+            b = a;
+            while (b < this.C.length - 1 && this.C[b + 1].y <= y1 + pad) {
+                b++;
+            }
+        } else if (!force && this.win.b === b && this.win.a === 0) {
+            return;
+        }
+        this.win = { a, b };
+        const html = this.P.map((p, i) => this.nodeHTML(p, 0, i));
+        for (let i = a; i <= b && i < this.C.length; i++) {
+            html.push(this.nodeHTML(this.C[i], 1, i));
+        }
+        nodes.innerHTML = html.join('');
+        this.rows = [...nodes.querySelectorAll<HTMLElement>('.node[data-c="1"]')].map(el => {
+            const c = this.C[+el.dataset.i!];
+            return { b: el, y: c.y + c.h / 2, h: c.h, o: '' };
+        });
+        this.renderEdges();
+        this.applyFocus();
+        this.fadeKids();
+    }
+
+    protected refreshCounts(): void {
+        this.graph.querySelectorAll<HTMLElement>('.sm-nodes .node:not(.file):not(.empty)').forEach(b => {
+            const path = b.dataset.path!;
+            const small = b.querySelector('.t small');
+            if (small) {
+                small.textContent = this.describe(path);
+            }
+            const pill = b.querySelector('.badge');
+            const n = this.model.children(path)?.length ?? 0;
+            if (pill) {
+                pill.textContent = String(n);
+            } else if (n) {
+                b.insertAdjacentHTML('beforeend', `<span class="badge">${n}</span>`);
+            }
+        });
+    }
+
+    protected applyFocus(): void {
+        for (const r of this.rows) {
+            const on = +r.b.dataset.i! === this.fi;
+            r.b.classList.toggle('focus', on);
+            r.b.setAttribute('aria-current', on ? 'true' : 'false');
+        }
+    }
+
+    /** Lines: the path line between parents (static), the children's spine and ticks (slide with them), the line into the focused child (on top). */
+    protected renderEdges(): void {
+        const st: string[] = [], p = this.P[0], py = H / 2;
+        const kid = this.graph.querySelector('svg.kids path') as SVGPathElement | null;
+        const stEl = this.graph.querySelector('svg.st');
+        if (!stEl || !kid) {
+            return;
+        }
+        if (p.hidden) {
+            stEl.innerHTML = '';
+            kid.setAttribute('d', '');
+            return;
+        }
+        for (const a of this.P) {
+            if (a.anc) {
+                st.push(`<path class="anc" d="M${a.x + W} ${py}H${a.x + CX}"/>`);
+            }
+        }
+        if (!p.empty && this.C.length) {
+            st.push(`<path class="anc" d="M${W} ${py}H${SPINE}"/>`);
+            const ys = this.C.map(c => c.y + c.h / 2), y0 = ys[0], yn = ys[ys.length - 1];
+            if (ys.length === 1) {
+                kid.setAttribute('d', `M${SPINE} ${y0}H${CX}`);
             } else {
                 const r = Math.min(R, (yn - y0) / 2);
-                d = `${on ? '' : `M${W} ${py}H${SPINE}`}M${CX} ${y0}H${SPINE + r}Q${SPINE} ${y0} ${SPINE} ${y0 + r}V${yn - r}Q${SPINE} ${yn} ${SPINE + r} ${yn}H${CX}`;
+                const ticks: string[] = [];
+                for (let i = Math.max(1, this.win.a); i <= Math.min(ys.length - 2, this.win.b); i++) {
+                    ticks.push(`M${SPINE} ${ys[i]}H${CX}`);
+                }
+                kid.setAttribute('d', `M${CX} ${y0}H${SPINE + r}Q${SPINE} ${y0} ${SPINE} ${y0 + r}V${yn - r}Q${SPINE} ${yn} ${SPINE + r} ${yn}H${CX}${ticks.join('')}`);
             }
-            out.push(`<path class="${cls}" data-g="${p.gi}" d="${d}"/>`);
-            if (on) {
-                const ticks = ys.slice(1, -1).map(y => `M${SPINE} ${y}H${CX}`).join('');
-                if (ticks && ks.length > 1) {
-                    out.push(`<path class="tick" data-g="${p.gi}" d="${ticks}"/>`);
-                }
-                this.placeTrunk(p.gi, ks.length > 1 ? (p.vy ?? p.y) + H / 2 : undefined);
-                if (f && this.focus.c === 1) {
-                    const fy = f.y + f.h / 2;
-                    const x0 = ks.length === 1 ? W : SPINE;
-                    hot.push(`<path class="hot" data-g="${p.gi}" d="${ks.length === 1 ? d : `M${x0} ${fy}H${CX}`}"/>`,
-                        `<circle class="port hot" data-g="${p.gi}" cx="${CX}" cy="${fy}" r="2.5"/>`);
-                }
+            st.push(`<path class="hot" d="M${W} ${py}H${CX}"/>`);
+        } else {
+            kid.setAttribute('d', '');
+        }
+        stEl.innerHTML = st.join('');
+    }
+
+    /** Like a picker wheel: the row on the path line and its neighbours are full strength, the rest fade with distance. */
+    protected fadeKids(): void {
+        const mid = H / 2 - this.slide.x;
+        if (this.kfade) {
+            this.kfade.setAttribute('y1', String(mid - 420));
+            this.kfade.setAttribute('y2', String(mid + 420));
+        }
+        for (const r of this.rows) {
+            const o = Math.max(0.38, 1 - Math.max(0, Math.abs(r.y - mid) - 62) / 360).toFixed(2);
+            if (o !== r.o) {
+                r.o = o;
+                r.b.style.opacity = o;
             }
         }
-        this.edgesSvg.innerHTML = '<defs><linearGradient id="sm-route" gradientUnits="userSpaceOnUse" x1="' + W + '" y1="0" x2="' + CX + '" y2="0">'
-            + '<stop offset="0" stop-color="#0a84ff" stop-opacity=".85"/><stop offset="1" stop-color="#0a84ff" stop-opacity=".35"/></linearGradient></defs>'
-            + out.join('') + hot.join('');
     }
+
+    /** The slide is a critically damped spring: each j/k only moves the target. */
+    protected slideTo(target: number, now: boolean): void {
+        const sl = this.slide;
+        if (now) {
+            cancelAnimationFrame(sl.raf);
+            sl.raf = 0; sl.x = target; sl.v = 0;
+            this.graph.style.setProperty('--ky', target + 'px');
+            this.renderNodes(false);
+            this.fadeKids();
+            return;
+        }
+        this.renderNodes(false);
+        if (sl.raf) {
+            return;
+        }
+        sl.last = performance.now();
+        const step = (t: number) => {
+            const dt = Math.min(0.034, (t - sl.last) / 1000), w = T.spring;
+            sl.last = t;
+            sl.v += (-2 * w * sl.v - w * w * (sl.x - this.KY)) * dt;
+            sl.x += sl.v * dt;
+            if (Math.abs(sl.x - this.KY) < 0.3 && Math.abs(sl.v) < 4) {
+                sl.x = this.KY; sl.v = 0; sl.raf = 0;
+            } else {
+                sl.raf = requestAnimationFrame(step);
+            }
+            this.graph.style.setProperty('--ky', sl.x + 'px');
+            this.fadeKids();
+        };
+        sl.raf = requestAnimationFrame(step);
+    }
+
+    /** The path row stays in the vertical centre; the children column slides so the focused child sits on it. */
+    protected drawFocus(pan = true): void {
+        const fc = this.C[this.fi];
+        this.KY = fc ? H / 2 - (fc.y + fc.h / 2) : 0;
+        if (fc && !this.top && this.P[0]) {
+            this.lastIn.set(this.P[0].e.path, fc.e.path);
+        }
+        const lens = this.graph.querySelector('.lens') as HTMLElement | null;
+        if (lens) {
+            lens.style.display = fc ? '' : 'none';
+            if (fc) {
+                Object.assign(lens.style, { left: CX - 10 + 'px', top: H / 2 - fc.h / 2 - 8 + 'px', width: W + 20 + 'px', height: fc.h + 16 + 'px' });
+            }
+        }
+        this.camera(pan);
+        this.slideTo(this.KY, !pan || this.calm());
+        this.applyFocus();
+        this.setTitle('Folder View', this.top ? '' : this.P[0].e.path);
+    }
+
+    protected camera(animated: boolean): void {
+        const Wd = this.stage.clientWidth, Ht = this.stage.clientHeight;
+        if (!Wd || !Ht) {
+            return;
+        }
+        const s = Math.max(0.6, Math.min(1, (Wd - 80) / this.GW));
+        const tx = Wd * FOCUS_X - (CX + W / 2) * s, ty = Ht / 2 - (H / 2) * s;
+        this.graph.style.transition = animated && !this.calm() ? `transform ${T.camera}ms ${EASE}` : 'none';
+        this.graph.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+        if (!animated) {
+            void this.graph.offsetWidth;
+        }
+        this.cam = { s, tx, ty };
+    }
+
+    protected layoutChanged(): void {
+        if (!this.model.root || this.leaf.isOpen) {
+            return;
+        }
+        if (this.zoom) {
+            this.atlas.render();
+        } else if (this.P.length) {
+            this.camera(false);
+            this.renderNodes(true);
+        }
+        this.fitTitle();
+    }
+
+    // ------------------------------------------------------------------ chrome
+
+    protected titleSegs: string[] = [];
+    /** The path you're at, top left; long paths fold their middle into "…". */
+    setTitle(view: string, path: string): void {
+        const root = this.model.root?.name ?? '';
+        this.titleSegs = [root, ...(path ? path.split('/') : [])];
+        const v = view.split(' ')[0].toLowerCase();
+        this.lvlEl.querySelectorAll('path').forEach(p => p.classList.toggle('on', p.dataset.v === v));
+        this.lvlEl.querySelector('span')!.textContent = view;
+        this.fitTitle();
+        this.showKeys();
+    }
+
+    protected fitTitle(): void {
+        const el = this.titleText, segs = this.titleSegs;
+        el.textContent = segs.join(' / ');
+        el.title = segs.join(' / ');
+        const max = this.ignoredBtn.getBoundingClientRect().left - el.getBoundingClientRect().left - 32;
+        if (max <= 0) {
+            return;
+        }
+        for (let cut = 1; el.scrollWidth > max && segs.length - cut > 2; cut++) {
+            el.textContent = [segs[0], '…', ...segs.slice(cut + 1)].join(' / ');
+        }
+    }
+
+    protected keysMode = '';
+    protected showKeys(): void {
+        const m = this.leaf.isOpen ? (this.leaf.inCode ? 'code' : 'tree') : this.zoom ? 'atlas' : 'folder';
+        if (m !== this.keysMode) {
+            this.keysMode = m;
+            this.keysEl.innerHTML = KEYS[m];
+        }
+    }
+
+    afterFocus(): void { /* notes hook (step 7) */ }
 
     protected updateChrome(): void {
         const root = this.model.root;
         this.host.classList.toggle('no-project', !root);
-        this.titleLabel.textContent = root ? `FOLDER MAP · ${root.name}` : 'FOLDER MAP';
         if (!root) {
             this.titleText.textContent = '';
         }
-        this.ignoredBtn.textContent = this.model.showIgnored ? 'Showing ignored files' : 'Ignored files hidden';
+        this.ignoredBtn.textContent = this.model.showIgnored ? 'Ignored shown' : 'Ignored hidden';
         this.ignoredBtn.classList.toggle('on', this.model.showIgnored);
+    }
+
+    protected toggleIgnored(): void {
+        this.model.showIgnored = !this.model.showIgnored;
+        this.flash(this.model.showIgnored ? 'Showing ignored files' : 'Hiding ignored files');
+        this.updateChrome();
     }
 
     // ------------------------------------------------------------------ no project
@@ -499,163 +674,272 @@ export class FolderMapView {
 
     protected onEmptyClick(e: MouseEvent): void {
         const b = (e.target as HTMLElement).closest('button');
-        if (!b) {
-            return;
-        }
-        if (b.dataset.uri) {
+        if (b?.dataset.uri) {
             this.workspaceService.open(new URI(b.dataset.uri));
-        } else if (b.dataset.open) {
+        } else if (b?.dataset.open) {
             this.commands.executeCommand(isOSX ? 'workspace:open' : 'workspace:openFolder');
         }
     }
 
     // ------------------------------------------------------------------ keys
 
-    /** Handles one map key. Returns false when the map is not taking keys. */
-    key(key: MapKey): boolean {
+    /** Handles a key for the views (not typed into a text field). Returns true when it was used. */
+    keyEvent(event: KeyboardEvent, jUp: boolean): boolean {
         if (!this.model.root) {
             return false;
         }
-        if (this.leaf.isOpen) {
-            return key === '.' || this.leaf.key(key);
-        }
-        if (key === '.') {
-            this.model.showIgnored = !this.model.showIgnored;
-            this.flash(this.model.showIgnored ? 'Showing ignored files' : 'Hiding ignored files');
-            this.pressKey(key);
+        const ctrl = event.ctrlKey && !event.metaKey && !event.altKey;
+        const k0 = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+        if (ctrl && k0 === 'o') {
+            this.pressKey('^o');
+            this.back();
             return true;
         }
-        if (!this.active) {
+        if (ctrl && k0 === 'i') {
+            this.pressKey('^i');
+            this.forward();
+            return true;
+        }
+        if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+            this.pressKey('^i');
+            this.forward();
+            return true;
+        }
+        if (event.metaKey || event.ctrlKey || event.altKey) {
             return false;
         }
-        this.pressKey(key);
-        if (!this.busy) {
-            this.go(key);
+        let k = k0;
+        if (!jUp && (k === 'j' || k === 'k')) {
+            k = k === 'j' ? 'k' : 'j';
         }
+        if (k === '.') {
+            this.pressKey('.');
+            this.toggleIgnored();
+            return true;
+        }
+        if (k === 'd' || k === 'f') {
+            this.pressKey(k);
+            k === 'd' ? this.keyD() : this.keyF();
+            return true;
+        }
+        if (!['h', 'j', 'k', 'l'].includes(k) || event.shiftKey) {
+            return k === ' ';
+        }
+        this.pressKey(k);
+        if (this.leaf.isOpen) {
+            if (k === 'h') {
+                this.flash('D Folder View · DD Atlas View');
+                return true;
+            }
+            return this.leaf.key(k);
+        }
+        if (this.zoom) {
+            const hint = this.atlas.key(k);
+            if (hint) {
+                this.flash(hint);
+            }
+            return true;
+        }
+        this.go(k);
         return true;
     }
 
-    protected async go(key: MapKey): Promise<void> {
-        let k = key;
-        if (k === 'l' && this.focus.c === 1) {
-            k = ' ';   /* right from the children: one layer deeper */
-        }
-        if (k === 'h' && this.focus.c === 0) {
-            k = 'up';  /* left from the parents: back up a layer */
-        }
-        const col = this.focus.c === 0 ? this.P : this.C;
-        if (k === 'j' && this.focus.i > 0) {
-            this.focus.i--;
-        } else if (k === 'k' && this.focus.i < col.length - 1) {
-            this.focus.i++;
-        } else if (k === 'h' && this.focus.c === 1) {
-            this.focus = { c: 0, i: this.P.findIndex(p => p.gi === this.C[this.focus.i].gi) };
-        } else if (k === 'l' && this.focus.c === 0) {
-            const p = this.P[this.focus.i], ks = this.kids[p.gi];
-            if (!ks.length) {
-                this.flash(`${p.e.name} is empty`);
-            } else {
-                const m = this.memo[p.gi];
-                this.focus = { c: 1, i: m !== undefined && ks.includes(m) ? m : ks[0] };
-            }
-        } else if (k === ' ') {
-            if (this.focus.c === 0) {
-                return this.go('l');
-            }
-            return this.deeper(this.C[this.focus.i]);
-        } else if (k === 'up') {
-            return this.back();
-        } else {
+    /** F: one view in. On a file in the Atlas it waits a moment for a second F (straight to the File View). */
+    protected keyF(): void {
+        if (this.leaf.isOpen) {
             return;
         }
-        if (this.focus.c === 1) {
-            this.memo[this.C[this.focus.i].gi] = this.focus.i;
+        if (this.zoom) {
+            const it = this.atlas.focused;
+            if (!it) {
+                return;
+            }
+            if (this.fWait) {
+                window.clearTimeout(this.fWait);
+                this.fWait = 0;
+                this.zoomTo(it.path, true);
+                return;
+            }
+            if (it.file) {
+                this.fWait = window.setTimeout(() => {
+                    this.fWait = 0;
+                    if (this.zoom) {
+                        this.zoomTo(this.atlas.focused!.path, false);
+                    }
+                }, D_WAIT);
+                return;
+            }
+            this.zoomTo(it.path, false);
+            return;
         }
-        this.drawFocus();
+        /* a second F just after the Atlas -> Folder View dive started: the file straight away */
+        const it = this.C[this.fi];
+        if (it?.file) {
+            this.openFile(it.e, this.nodeEl(this.fi)?.getBoundingClientRect());
+        } else {
+            this.flash('Already in the Folder View · F on a file opens it');
+        }
+    }
+
+    /** D: one view out. In the File View it waits a moment for a second D (straight to the Atlas). */
+    protected keyD(): void {
+        if (this.leaf.isOpen) {
+            if (this.leaf.inCode) {
+                return;
+            }
+            if (this.dWait) {
+                window.clearTimeout(this.dWait);
+                this.dWait = 0;
+                this.leaf.close();
+                this.zoomOut();
+                return;
+            }
+            this.dWait = window.setTimeout(() => {
+                this.dWait = 0;
+                if (this.leaf.isOpen && !this.leaf.inCode) {
+                    this.leaf.close();
+                }
+            }, D_WAIT);
+            return;
+        }
+        if (this.zoom) {
+            this.flash('Already showing the whole project');
+            return;
+        }
+        this.zoomOut();
+    }
+
+    protected go(k: string): void {
+        if (k === 'j' || k === 'k') {
+            const n = this.fi + (k === 'j' ? -1 : 1);
+            if (n >= 0 && n < this.C.length && !this.top) {
+                this.fi = n;
+                this.drawFocus();
+            }
+            return;
+        }
+        if (k === 'l') {
+            const it = this.C[this.fi];
+            if (!it) {
+                return;
+            }
+            if (it.file) {
+                this.flash('F File View');
+                return;
+            }
+            this.deeper(it);
+            return;
+        }
+        this.up();
     }
 
     protected async deeper(it: Item): Promise<void> {
-        if (it.file) {
-            this.openFile(it.e, this.nodeEl(1, this.focus.i)?.getBoundingClientRect());
+        const kids = await this.model.ensureFolder(it.e);
+        if (!kids.length) {
+            this.flash(`${it.e.name} is empty`);
             return;
         }
-        this.busy = true;
-        try {
-            const kids = await this.model.ensureFolder(it.e);
-            if (!kids.length) {
-                this.flash(`${it.e.name} is empty`);
-                return;
-            }
-            await this.model.ensureDepth(this.layer);
-            await this.withTimeout(this.model.ensureDepth(this.layer + 1), 250);
-            const fromRect = this.nodeEl(1, this.focus.i)?.getBoundingClientRect();
-            const ghost = this.makeGhost();
-            this.layer++;
-            this.memo = {};
+        this.mark();
+        const was = this.pathSnap();
+        if (this.top) {
+            this.top = false;
+        } else {
             this.trail.push(it.e.path);
-            this.layout();
-            const pi = this.P.findIndex(p => p.e.path === it.e.path);
-            this.focus = { c: 1, i: this.kids[this.P[pi].gi][0] };
-            this.draw(false);
-            this.transition('in', ghost, fromRect, this.nodeEl(0, pi), this.P[pi].gi);
-            this.prefetch();
-        } finally {
-            this.busy = false;
         }
+        this.layout();
+        const back = this.C.findIndex(c => c.e.path === this.lastIn.get(this.P[0].e.path));
+        this.fi = back >= 0 ? back : this.C.length > 2 ? 1 : 0;
+        this.draw();
+        this.drawFocus(false);
+        this.pathMove(was, undefined);
+        this.prefetch();
     }
 
-    protected async back(): Promise<void> {
-        if (this.layer === 1) {
-            this.flash('Already at the top layer');
+    protected up(): void {
+        if (this.top) {
+            this.flash('Already at the top folder');
             return;
         }
-        const back = this.trail[this.trail.length - 1];
-        const fromIndex = this.P.findIndex(p => p.e.path === back);
-        const fromRect = fromIndex >= 0 ? this.nodeEl(0, fromIndex)?.getBoundingClientRect() : undefined;
-        const ghost = this.makeGhost();
-        this.trail.pop();
-        this.layer--;
-        this.memo = {};
-        this.layout();
-        const ci = this.C.findIndex(c => c.e.path === back);
-        this.focus = ci >= 0 ? { c: 1, i: ci } : { c: 0, i: 0 };
-        if (ci >= 0) {
-            this.memo[this.C[ci].gi] = ci;
+        this.mark();
+        const was = this.pathSnap();
+        if (!this.trail.length) {
+            this.top = true;
+            this.layout();
+            this.fi = 0;
+            this.draw();
+            this.drawFocus(false);
+            this.pathMove(was, '');
+            return;
         }
-        this.draw(false);
-        this.transition('out', ghost, fromRect, this.nodeEl(this.focus.c, this.focus.i), this.focused()!.gi);
+        const back = this.trail.pop()!;
+        this.layout();
+        this.fi = Math.max(0, this.C.findIndex(c => c.e.path === back));
+        this.draw();
+        this.drawFocus(false);
+        this.pathMove(was, back);
+    }
+
+    /** Click a folder on the path: up to it, focused on the folder you came through. */
+    protected jumpUp(k: number): void {
+        this.mark();
+        const back = this.P[k - 1].e.path, was = this.pathSnap();
+        this.trail = this.trail.slice(0, this.trail.length - k);
+        this.layout();
+        this.fi = Math.max(0, this.C.findIndex(c => c.e.path === back));
+        this.draw();
+        this.drawFocus(false);
+        this.pathMove(was, back);
     }
 
     protected onClick(e: MouseEvent): void {
+        this.focusHost();
+        if (this.zoom) {
+            this.atlas.clickAt(e.target as HTMLElement);
+            return;
+        }
         const b = (e.target as HTMLElement).closest('.node') as HTMLElement | null;
         if (!b) {
             return;
         }
-        this.focus = { c: +b.dataset.c!, i: +b.dataset.i! };
-        if (this.focus.c === 1) {
-            this.memo[this.C[this.focus.i].gi] = this.focus.i;
+        const c = +b.dataset.c!, i = +b.dataset.i!;
+        if (c === 0) {
+            if (this.P[i]?.anc) {
+                this.jumpUp(i);
+            } else {
+                this.up();
+            }
+            return;
         }
-        this.focusHost();
+        this.fi = i;
         this.drawFocus();
     }
 
-    protected nodeEl(c: number, i: number): HTMLElement | undefined {
-        return this.nodesEl.querySelector(`.node[data-c="${c}"][data-i="${i}"]`) as HTMLElement ?? undefined;
+    protected nodeEl(i: number): HTMLElement | undefined {
+        return this.graph.querySelector(`.node[data-c="1"][data-i="${i}"]`) as HTMLElement ?? undefined;
     }
 
     protected pressKey(k: string): void {
-        this.keysEl.querySelectorAll(`[data-k="${k === ' ' ? ' ' : k}"]`).forEach(b => {
+        this.keysEl.querySelectorAll(`[data-k="${k}"]`).forEach(b => {
             b.classList.add('hit');
             window.setTimeout(() => b.classList.remove('hit'), 140);
         });
     }
 
     protected flashTimer: number | undefined;
-    protected flash(msg: string): void {
-        this.toastEl.textContent = msg;
-        this.toastEl.classList.add('show');
+    protected flashSwap: number | undefined;
+    /** A hint toast; a new hint while one is up dips out, swaps its text and fades back. */
+    flash(msg: string): void {
+        const t = this.toastEl;
+        window.clearTimeout(this.flashSwap);
+        if (t.classList.contains('show') && t.textContent !== msg && !this.calm()) {
+            t.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 320, easing: 'ease-in-out' });
+            this.flashSwap = window.setTimeout(() => t.textContent = msg, 140);
+        } else {
+            t.textContent = msg;
+        }
+        t.classList.add('show');
         window.clearTimeout(this.flashTimer);
-        this.flashTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 1400);
+        this.flashTimer = window.setTimeout(() => t.classList.remove('show'), this.leaf.isOpen ? 1800 : T.toast);
     }
 
     protected status(msg: string): void {
@@ -663,101 +947,392 @@ export class FolderMapView {
         this.statusEl.classList.toggle('show', !!msg);
     }
 
-    // ------------------------------------------------------------------ motion
+    // ------------------------------------------------------------------ Folder View motion
 
-    /** The "camera": fit the width, follow the focus up and down. */
-    protected camera(animated: boolean): void {
-        const Wd = this.stage.clientWidth, Ht = this.stage.clientHeight;
-        if (!Wd || !Ht) {
-            return;
+    protected pathSnap(): Snap | undefined {
+        if (this.calm() || this.zoom) {
+            return undefined;
         }
-        const s = Math.max(0.6, Math.min(1, (Wd - 80) / this.GW));
-        const it = this.focused();
-        let cy = this.GH / 2;
-        if (it && this.GH * s > Ht - 20) {
-            const half = (Ht - 20) / 2 / s;
-            cy = Math.min(Math.max(it.y + it.h / 2, half - 10), this.GH - half + 10);
-        }
-        const tx = Wd / 2 - (this.GW / 2) * s, ty = Ht / 2 - cy * s;
-        this.graph.style.transition = animated && !calm() ? `transform .38s ${EASE}` : 'none';
-        this.graph.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
-        if (!animated) {
-            void this.graph.offsetWidth;
-        }
-        this.cam = { s, tx, ty };
-    }
-
-    protected layoutChanged(): void {
-        if (this.P.length) {
-            this.camera(false);
-            this.renderNodes(false);
-        }
+        const rects = new Map<string, DOMRect>(), fills = new Map<string, [string, string]>();
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
+            rects.set(b.dataset.path!, b.getBoundingClientRect());
+            const cs = getComputedStyle(b);
+            fills.set(b.dataset.path!, [cs.backgroundColor, cs.color]);
+        });
+        return { rects, fills, ghost: this.makeGhost() };
     }
 
     protected makeGhost(): HTMLElement | undefined {
-        if (calm()) {
+        if (this.calm()) {
             return undefined;
         }
         const g = this.graph.cloneNode(true) as HTMLElement;
         g.classList.add('ghost');
         g.setAttribute('aria-hidden', 'true');
+        g.querySelector('#sm-kfade')?.removeAttribute('id');
         this.stage.appendChild(g);
         return g;
     }
 
-    protected transition(dir: 'in' | 'out', ghost: HTMLElement | undefined, fromRect: DOMRect | undefined, target: HTMLElement | undefined, gi: number): void {
-        if (!ghost || !target || !fromRect) {
-            ghost?.remove();
+    /** Going deeper glides into a new area; `backTo` set = going back up, a return to an existing place. */
+    protected pathMove(was: Snap | undefined, backTo: string | undefined): void {
+        if (!was) {
             return;
         }
-        /* old layer slides out sideways: left when going deeper, right when coming back */
-        const s = this.cam.s;
-        const dx = dir === 'in' ? -(CX * s) : CX * s, cur = ghost.style.transform;
-        ghost.style.transition = 'none';
-        ghost.animate([{ opacity: 1, transform: cur }, { opacity: 0, transform: `translateX(${dx}px) ${cur}` }],
-            { duration: 380, easing: EASE, fill: 'forwards' }).onfinish = () => ghost.remove();
-        /* the folder you picked travels to its new place (right column -> left column, or back) */
-        const tr = target.getBoundingClientRect();
-        target.animate([
-            { transform: `translate(${(fromRect.left - tr.left) / s}px,${(fromRect.top - tr.top) / s}px)` },
-            { transform: 'none' }
-        ], { duration: 420, easing: EASE });
-        /* its children fan out from it; everything else fades in behind */
-        const mine = new Set<Element>([target]);
-        if (dir === 'in') {
-            const ks = this.kids[gi] ?? [];
-            this.nodesEl.querySelectorAll('.node[data-c="1"]').forEach(n => {
-                const k = ks.indexOf(+(n as HTMLElement).dataset.i!);
-                if (k < 0) {
-                    return;
-                }
-                mine.add(n);
-                n.animate([{ opacity: 0, transform: 'translateX(-60px)' }, { opacity: 1, transform: 'none' }],
-                    { duration: 300, delay: 180 + Math.min(k, 20) * 35, easing: EASE, fill: 'backwards' });
-            });
-            this.edgesSvg.querySelectorAll(`[data-g="${gi}"]`).forEach(pth => {
-                mine.add(pth);
-                pth.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: 'backwards' });
-            });
+        const back = backTo !== undefined;
+        this.fillMove(was, back ? T.pathBack : T.layerMove);
+        if (back) {
+            this.pathBack(was, backTo!);
+            return;
         }
-        this.graph.querySelectorAll('.node, path, circle, .sm-area').forEach(el => {
-            if (mine.has(el)) {
+        const { rects, ghost } = was, now = new Set<string>();
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => now.add(b.dataset.path!));
+        if (ghost) {
+            ghost.querySelectorAll<HTMLElement>('.node').forEach(b => now.has(b.dataset.path!) && b.remove());
+            ghost.querySelectorAll('svg, .lens').forEach(s => s.remove());
+            ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' }).onfinish = () => ghost.remove();
+            window.setTimeout(() => ghost.remove(), 400);
+        }
+        const s = this.cam.s || 1, opt = { duration: T.layerMove, easing: EASE };
+        const fadeIn = { duration: T.nodeIn, delay: T.nodeDelay, easing: 'ease-out', fill: 'backwards' as FillMode };
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
+            const r0 = rects.get(b.dataset.path!), r1 = b.getBoundingClientRect();
+            if (r0) {
+                b.animate([{ transform: this.from(r0, r1, s) }, { transform: 'none' }], opt);
+            } else {
+                b.animate([{ opacity: 0 }, { opacity: b.style.opacity || 1 }], fadeIn);
+            }
+        });
+        this.graph.querySelector('svg.kids')?.animate([{ opacity: 0 }, { opacity: 1 }], fadeIn);
+        this.graph.querySelector('.lens')?.animate([{ opacity: 0 }, { opacity: 1 }], fadeIn);
+        /* lines between path nodes move with them; the line into the new focused child appears in place */
+        const p0 = this.graph.querySelector<HTMLElement>('.node[data-c="0"][data-i="0"]'), a0 = p0 && rects.get(p0.dataset.path!), b0 = p0?.getBoundingClientRect();
+        const st = this.graph.querySelector('svg.st');
+        if (a0 && b0 && st) {
+            const tr = `translate(${(a0.left - b0.left) / s}px,${(a0.top + a0.height / 2 - b0.top - b0.height / 2) / s}px)`;
+            st.querySelectorAll('.anc').forEach(el => el.animate([{ transform: tr }, { transform: 'none' }], opt));
+            st.querySelectorAll('.hot').forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], fadeIn));
+        }
+    }
+
+    protected from(a: DOMRect, r: DOMRect, s: number): string {
+        return `translate(${(a.left + a.width / 2 - r.left - r.width / 2) / s}px,${(a.top + a.height / 2 - r.top - r.height / 2) / s}px) scale(${a.width / r.width},${a.height / r.height})`;
+    }
+
+    /** Back up: the whole scene pans back as one piece, following the folder you came from into its slot. */
+    protected pathBack(was: Snap, backTo: string): void {
+        const { rects, ghost } = was, s = this.cam.s || 1, opt = { duration: T.pathBack, easing: SLOW };
+        const me = [...this.graph.querySelectorAll<HTMLElement>('.node')].find(b => b.dataset.path === backTo);
+        const r0 = rects.get(backTo), r1 = me?.getBoundingClientRect();
+        const px = r0 && r1 ? (r0.left + r0.width / 2) - (r1.left + r1.width / 2) : 0, py = r0 && r1 ? (r0.top + r0.height / 2) - (r1.top + r1.height / 2) : 0;
+        if (ghost) {
+            const now = new Set([...this.graph.querySelectorAll<HTMLElement>('.node')].map(b => b.dataset.path));
+            ghost.querySelectorAll<HTMLElement>('.node').forEach(b => now.has(b.dataset.path) && b.remove());
+            ghost.querySelectorAll('.lens').forEach(l => l.remove());
+            const cur = ghost.style.transform;
+            ghost.animate([{ opacity: 1, transform: cur }, { opacity: 0, transform: `translate(${-px}px,${-py}px) ${cur}` }], { ...opt, fill: 'forwards' }).onfinish = () => ghost.remove();
+            window.setTimeout(() => ghost.remove(), T.pathBack + 100);
+        }
+        const pan = `translate(${px / s}px,${py / s}px)`;
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
+            const a = rects.get(b.dataset.path!), r = b.getBoundingClientRect();
+            if (a) {
+                b.animate([{ transform: this.from(a, r, s) }, { transform: 'none' }], opt);
+            } else {
+                b.animate([{ transform: pan, opacity: 0 }, { opacity: 0, offset: 0.35 }, { transform: 'none', opacity: b.style.opacity || 1 }], opt);
+            }
+        });
+        this.graph.querySelector('svg.st')?.animate([{ transform: pan }, { transform: 'none' }], opt);
+        this.graph.querySelector('svg.kids')?.animate([{ transform: pan, opacity: 0 }, { opacity: 0, offset: 0.35 }, { transform: 'none', opacity: 1 }], opt);
+        this.graph.querySelector('.lens')?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], opt);
+    }
+
+    /** A folder that turns from child to parent (or back) fades its fill as it moves. */
+    protected fillMove(was: Snap, ms: number): void {
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
+            const f = was.fills.get(b.dataset.path!);
+            if (!f) {
                 return;
             }
-            el.animate([{ opacity: 0 }, { opacity: getComputedStyle(el).opacity }], { duration: 320, delay: 160, easing: 'ease-out', fill: 'backwards' });
+            const cs = getComputedStyle(b);
+            if (f[0] === cs.backgroundColor) {
+                return;
+            }
+            b.animate([{ backgroundColor: f[0], color: f[1] }, { backgroundColor: cs.backgroundColor, color: cs.color }], { duration: ms, easing: SLOW });
+            b.querySelectorAll('small, svg').forEach(el => el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: ms, easing: 'ease' }));
         });
     }
 
-    // ------------------------------------------------------------------ files (the leaf)
+    /** Inside the Folder View, glide to the folder that holds `path`, focused on it. */
+    protected folderAt(path: string): void {
+        const parts = path ? path.split('/') : [], nt = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('/'));
+        if (!!path === !this.top && nt.join('|') === this.trail.join('|')) {
+            const ci = this.C.findIndex(c => c.e.path === path);
+            if (ci >= 0) {
+                this.fi = ci;
+                this.drawFocus();
+            }
+            return;
+        }
+        const was = this.pathSnap();
+        this.top = !path;
+        this.trail = nt;
+        this.layout();
+        this.fi = Math.max(0, this.C.findIndex(c => c.e.path === path));
+        this.draw();
+        this.drawFocus(false);
+        this.pathMove(was, path ? parentOf(path) : '');
+    }
 
-    /** Opens a file: the map steps aside, the drawer closes, the leaf takes over. */
-    openFile(entry: MapEntry, fromRect?: DOMRect): void {
+    /** Lays out the Folder View on `path` (no motion), loading what it needs. */
+    protected async setFolderTo(path: string): Promise<void> {
+        const parts = path ? path.split('/') : [];
+        this.top = !path;
+        this.trail = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('/'));
+        const dir = this.model.entry(parentOf(path));
+        if (dir && path) {
+            await this.model.ensureFolder(dir);
+        }
+        this.layout();
+        this.fi = Math.max(0, this.C.findIndex(c => c.e.path === path));
+    }
+
+    // ------------------------------------------------------------------ Atlas <-> Folder View: a move on the z axis
+
+    protected focusPt(): { x: number; y: number } {
+        const el = this.graph.querySelector(this.zoom ? '.znode.focus' : '.node.focus'), sr = this.stage.getBoundingClientRect();
+        if (!el) {
+            return { x: sr.width / 2, y: sr.height / 2 };
+        }
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2 - sr.left, y: r.top + r.height / 2 - sr.top };
+    }
+
+    /** The transform that scales the view by k around screen point a, then shifts it by d. */
+    protected aroundPt(base: string, a: { x: number; y: number }, k: number, d: { x: number; y: number }): string {
+        const m = new DOMMatrix(base || 'none');
+        return `translate(${a.x + d.x + k * (m.e - a.x)}px,${a.y + d.y + k * (m.f - a.y)}px) scale(${k * m.a})`;
+    }
+
+    /** The view as it is on screen right now, even mid-move, as a ghost to fly through. */
+    protected leave(): Leave | undefined {
+        if (this.calm()) {
+            return undefined;
+        }
+        const from = this.focusPt();
+        const ghost = this.graph.cloneNode(true) as HTMLElement;
+        const live = [this.graph, ...this.graph.querySelectorAll<HTMLElement>('*')], copy = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')];
+        live.forEach((el, i) => {
+            if (!el.getAnimations().length || !copy[i]) {
+                return;
+            }
+            const cs = getComputedStyle(el);
+            Object.assign(copy[i].style, { transform: cs.transform === 'none' ? '' : cs.transform, opacity: cs.opacity });
+            el.getAnimations().forEach(a => a.cancel());
+        });
+        ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        ghost.classList.add('ghost', 'zghost');
+        ghost.style.transition = 'none';
+        this.stage.querySelectorAll('.sm-graph.ghost').forEach(g => g.remove());
+        this.stage.appendChild(ghost);
+        return { ghost, from };
+    }
+
+    protected arrive(lv: Leave | undefined, dir: 'out' | 'in'): void {
+        if (!lv) {
+            return;
+        }
+        const to = this.focusPt(), opt = { duration: T.zDive, easing: SLOW };
+        const d = { x: to.x - lv.from.x, y: to.y - lv.from.y }, back = { x: -d.x, y: -d.y };
+        const g = lv.ghost, gb = g.style.transform, nb = this.graph.style.transform;
+        const kg = dir === 'out' ? T.zFar : T.zNear, kn = dir === 'out' ? T.zNear : T.zFar;
+        g.animate([{ transform: gb, opacity: g.style.opacity || 1 }, { opacity: 0, offset: 0.45 }, { transform: this.aroundPt(gb, lv.from, kg, d), opacity: 0 }], { ...opt, fill: 'forwards' }).onfinish = () => g.remove();
+        window.setTimeout(() => g.remove(), T.zDive + 100);
+        const arr = this.graph.animate([{ transform: this.aroundPt(nb, to, kn, back), opacity: 0 }, { opacity: 0, offset: 0.3 }, { transform: nb, opacity: 1 }], opt);
+        this.fly = dir === 'in' ? { lv, arr, at: performance.now() } : undefined;
+    }
+
+    /** D: out to the Atlas View, on the item you were on. */
+    protected zoomOut(): void {
+        const path = this.here().path;
+        this.mark();
+        const lv = this.leave();
+        cancelAnimationFrame(this.slide.raf);
+        this.slide.raf = 0;
+        this.zoom = true;
+        this.atlas.build();
+        this.atlasCount = 0;
+        this.atlas.zf = Math.max(0, this.atlas.indexOf(path));
+        if (path === '' && this.atlas.ZI[0]?.kids.length) {
+            this.atlas.zf = 0;
+        }
+        this.atlas.render();
+        this.arrive(lv, 'out');
+        this.model.loadTree().catch(() => undefined);
+    }
+
+    /** F: into the Folder View on `path`; `openIt` = F F on a file, straight on into the File View. */
+    protected async zoomTo(path: string, openIt: boolean): Promise<void> {
+        this.mark();
+        const lv = this.leave();
+        this.atlas.stop();
+        this.zoom = false;
+        await this.setFolderTo(path);
+        this.draw();
+        this.drawFocus(false);
+        this.arrive(lv, 'in');
+        this.prefetch();
+        const it = this.C[this.fi];
+        if (openIt && it?.file) {
+            this.openFile(it.e, undefined, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ jump list
+
+    protected here(): Place {
+        if (this.leaf.isOpen) {
+            return { v: 'file', path: this.leaf.current?.path ?? '' };
+        }
+        if (this.zoom) {
+            return { v: 'atlas', path: this.atlas.focused?.path ?? '' };
+        }
+        return { v: 'folder', path: this.top ? '' : (this.C[this.fi] ?? this.P[0])?.e.path ?? '' };
+    }
+
+    /** Before every jump the place you leave is saved; a new jump after going back drops the places ahead. */
+    mark(): void {
+        if (this.jbusy || !this.model.root) {
+            return;
+        }
+        const h = this.here(), last = this.jl[this.jl.length - 1];
+        this.jl = this.jl.slice(0, this.ji);
+        if (!last || last.v !== h.v || last.path !== h.path || this.jl.length !== this.ji) {
+            const l2 = this.jl[this.jl.length - 1];
+            if (!l2 || l2.v !== h.v || l2.path !== h.path) {
+                this.jl.push(h);
+            }
+        }
+        if (this.jl.length > 100) {
+            this.jl.shift();
+        }
+        this.ji = this.jl.length;
+    }
+
+    protected back(): void {
+        if (this.ji === this.jl.length) {
+            const h = this.here(), l = this.jl[this.jl.length - 1];
+            if (!l || l.v !== h.v || l.path !== h.path) {
+                this.jl.push(h);
+            }
+            this.ji = this.jl.length - 1;
+        }
+        if (this.ji <= 0) {
+            this.flash('No earlier place');
+            return;
+        }
+        this.goPlace(this.jl[--this.ji]);
+    }
+
+    protected forward(): void {
+        if (this.ji >= this.jl.length - 1) {
+            this.flash('No later place');
+            return;
+        }
+        this.goPlace(this.jl[++this.ji]);
+    }
+
+    /** Goes to a saved place with the same moves as going there by hand. */
+    protected async goPlace(to: Place): Promise<void> {
+        this.jbusy = true;
+        try {
+            this.flash(`${to.v === 'atlas' ? 'Atlas' : to.v === 'file' ? 'File' : 'Folder'} · ${to.path || this.model.root?.name}`);
+            const entry = this.model.entry(to.path);
+            if (to.v === 'file') {
+                if (!entry) {
+                    return;
+                }
+                if (this.leaf.isOpen) {
+                    this.leaf.open(entry);
+                    return;
+                }
+                if (this.zoom) {
+                    await this.zoomTo(to.path, true);
+                    return;
+                }
+                if (this.C.some(c => c.e.path === to.path)) {
+                    this.fi = this.C.findIndex(c => c.e.path === to.path);
+                    this.drawFocus(false);
+                } else {
+                    await this.setFolderTo(to.path);
+                    this.draw();
+                    this.drawFocus(false);
+                }
+                this.openFile(entry, this.nodeEl(this.fi)?.getBoundingClientRect());
+                return;
+            }
+            if (this.leaf.isOpen) {
+                this.closing = to;
+                this.leaf.close();
+                return;
+            }
+            this.goView(to);
+        } finally {
+            this.jbusy = false;
+        }
+    }
+
+    /** a place to land on once the open file has closed (a jump out of the File View) */
+    protected closing: Place | undefined;
+
+    protected goView(to: Place): void {
+        if (to.v === 'atlas') {
+            if (!this.zoom) {
+                const was = this.jbusy;
+                this.jbusy = true;
+                this.zoomOut();
+                this.jbusy = was;
+                const i = this.atlas.indexOf(to.path);
+                if (i >= 0 && i !== this.atlas.zf) {
+                    this.atlas.zf = i;
+                    this.atlas.focus(false);
+                }
+                return;
+            }
+            const i = this.atlas.indexOf(to.path);
+            if (i >= 0) {
+                this.atlas.zf = i;
+                this.atlas.focus();
+            }
+            return;
+        }
+        if (this.zoom) {
+            const was = this.jbusy;
+            this.jbusy = true;
+            this.zoomTo(to.path, false).finally(() => this.jbusy = was);
+            return;
+        }
+        this.folderAt(to.path);
+    }
+
+    // ------------------------------------------------------------------ the File View (the leaf)
+
+    /** Opens a file: the views step aside, the drawer closes, the leaf takes over. */
+    openFile(entry: MapEntry, fromRect?: DOMRect, instant?: boolean): void {
         if (!this.leaf.isOpen) {
+            this.mark();
             this.drawerWasOpen = this.drawer.open;
+            if (this.zoom) {
+                /* opened from the drawer while in the Atlas: closing lands in the Folder View */
+                this.atlas.stop();
+                this.zoom = false;
+                this.setFolderTo(entry.path).then(() => { this.draw(); this.drawFocus(false); });
+            }
         }
         this.drawer.toggle(false);
         this.host.classList.add('leafing');
-        this.leaf.open(entry, fromRect);
+        this.leaf.open(entry, instant ? undefined : fromRect);
+        this.setTitle('File View', entry.path);
     }
 
     protected async leafClosed({ path, rect }: LeafClose): Promise<void> {
@@ -766,51 +1341,60 @@ export class FolderMapView {
             this.drawer.toggle(true);
         }
         this.focusHost();
-        /* land on the file in the map, moving to its folder's layer if it was opened from the drawer */
-        let i = this.C.findIndex(c => c.e.path === path);
-        if (i < 0 && this.model.root) {
-            const parts = path.split('/');
-            this.layer = parts.length;
-            this.trail = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('/'));
-            this.memo = {};
-            this.want = path;
-            await this.refresh();
-            i = this.C.findIndex(c => c.e.path === path);
+        const to = this.closing;
+        this.closing = undefined;
+        if (!this.jbusy) {
+            this.mark2(path);
         }
-        if (i >= 0) {
-            this.focus = { c: 1, i };
-            this.memo[this.C[i].gi] = i;
-            this.drawFocus(false);
-            this.arrive(rect);
+        /* land on the file in the Folder View, moving to its folder if it was opened from the drawer */
+        if (!this.C.some(c => c.e.path === path)) {
+            await this.setFolderTo(path);
         }
-    }
-
-    /** The file's card travels back from the leaf to its place in the map; the rest fades in. */
-    protected arrive(rect: DOMRect | undefined): void {
-        const target = this.nodeEl(this.focus.c, this.focus.i);
-        if (calm() || !target) {
+        this.zoom = false;
+        this.fi = Math.max(0, this.C.findIndex(c => c.e.path === path));
+        this.draw();
+        this.drawFocus(false);
+        if (to) {
+            this.jbusy = true;
+            try {
+                this.goView(to);
+            } finally {
+                this.jbusy = false;
+            }
             return;
         }
-        if (rect) {
-            const s = this.cam.s, tr = target.getBoundingClientRect();
-            target.animate([
-                { transform: `translate(${(rect.left - tr.left) / s}px,${(rect.top - tr.top) / s}px)` },
-                { transform: 'none' }
-            ], { duration: 420, easing: EASE });
-        }
-        this.graph.querySelectorAll('.node, path, circle, .sm-area').forEach(el => {
-            if (el !== target) {
-                el.animate([{ opacity: 0 }, { opacity: getComputedStyle(el).opacity }], { duration: 320, delay: 140, easing: 'ease-out', fill: 'backwards' });
-            }
-        });
-        this.titleText.parentElement!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 160, fill: 'backwards' });
+        this.arriveFromLeaf(rect);
     }
 
-    protected async withTimeout(p: Promise<unknown>, ms: number): Promise<void> {
-        await Promise.race([p, new Promise(r => window.setTimeout(r, ms))]);
+    /** Closing the file is a jump: the file is the place you leave. */
+    protected mark2(path: string): void {
+        this.jl = this.jl.slice(0, this.ji);
+        const l = this.jl[this.jl.length - 1];
+        if (!l || l.v !== 'file' || l.path !== path) {
+            this.jl.push({ v: 'file', path });
+        }
+        this.ji = this.jl.length;
+    }
+
+    /** The file's card glides back to its place; the rest fades in after the first third. */
+    protected arriveFromLeaf(rect: DOMRect | undefined): void {
+        const target = this.nodeEl(this.fi);
+        if (this.calm() || !target) {
+            return;
+        }
+        const opt = { duration: T.pathBack, easing: SLOW };
+        if (rect) {
+            target.animate([{ transform: this.from(rect, target.getBoundingClientRect(), this.cam.s) }, { transform: 'none' }], opt);
+        }
+        this.graph.querySelectorAll('.node, svg, .lens').forEach(el => {
+            if (el !== target) {
+                el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: (el as HTMLElement).style.opacity || 1 }], opt);
+            }
+        });
     }
 
     dispose(): void {
+        this.atlas.stop();
         this.toDispose.dispose();
     }
 }

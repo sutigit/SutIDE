@@ -999,3 +999,187 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .cm-card-body pre.cm-code { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.28); overflow-x: auto; font: 11.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace; white-space: pre; }
 .sutide-map .cm-card-body > :last-child { margin-bottom: 0; }
 .sutide-map .cm-thinking { display: flex; align-items: center; gap: 8px; color: rgba(235, 235, 245, 0.55); }
+
+/* ------------------------------------------------------------------------- */
+/* The three views: Atlas, Folder, File (step 8)                              */
+/* ------------------------------------------------------------------------- */
+
+/* header: which view you're in, then the path */
+.sutide-map .sm-title { top: 36px; gap: 0; max-width: calc(100% - 420px); }
+.sutide-map .sm-title b {
+  display: block;
+  max-width: 100%;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sutide-map .sm-lvl {
+  position: absolute;
+  top: 14px;
+  left: 22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--m-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: left .32s var(--m-ease), opacity .22s ease;
+}
+.sutide-map:not(.drawer-open) .sm-lvl { left: 60px; }
+.sutide-map .sm-lvl svg { flex: none; width: 20px; height: 16px; overflow: visible; }
+.sutide-map .sm-lvl path {
+  fill: transparent;
+  stroke: var(--m-text-3);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  transition: fill .3s, stroke .3s;
+}
+.sutide-map .sm-lvl path.on { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .sm-lvl span { transition: opacity .3s; }
+.sutide-map.no-project .sm-lvl { display: none; }
+.sutide-map.leafing .sm-lvl { opacity: 1; }
+
+/* ignored files: top right, left of New / Classic */
+.sutide-map .sm-ignored {
+  position: absolute;
+  top: 7px;
+  right: 152px;
+  z-index: 5;
+  margin: 0;
+}
+
+/* ---- Folder View ---- */
+
+.sutide-map .sm-graph.folder .node[data-c="1"],
+.sutide-map .sm-graph.folder svg.kids { translate: 0 var(--ky, 0px); }
+.sutide-map .sm-graph.folder .node[data-c="1"] { transition: background .12s, box-shadow .15s; }
+
+/* the lens: a quiet band on the path row, behind the focused child */
+.sutide-map .sm-graph .lens {
+  position: absolute;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+}
+
+/* folders on the path: raised, with the accent folder */
+.sutide-map .node.parent .fo { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .node.parent { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.35); }
+
+/* the focused child: accent ring, no halo */
+.sutide-map .sm-graph.folder .node.focus {
+  background: #26262a;
+  box-shadow: 0 0 0 1.5px var(--m-accent), 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.sutide-map .sm-edges path.anc { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.5; }
+.sutide-map .sm-edges path.kid { stroke: url(#sm-kfade); stroke-width: 1.25; }
+.sutide-map .sm-edges path.hot { filter: none; stroke-width: 2; }
+
+/* ---- Atlas View ---- */
+
+.sutide-map .sm-graph.atlas .zcol {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.sutide-map .sm-graph.atlas .zcol > svg,
+.sutide-map .sm-graph.atlas svg.zlinks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.sutide-map .sm-graph.atlas svg.zlinks { pointer-events: none; z-index: 2; }
+.sutide-map .sm-graph.atlas .zcol > svg path.off,
+.sutide-map .sm-graph.atlas svg.zlinks path.off { stroke: rgba(255, 255, 255, 0.09); stroke-width: 1.25; }
+.sutide-map .sm-graph.atlas .znodes { position: absolute; left: 0; top: 0; }
+
+.sutide-map .zarea {
+  position: absolute;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+  transition: box-shadow .3s, background .3s;
+  pointer-events: none;
+}
+.sutide-map .zarea.onpath { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.sutide-map .zarea.on {
+  background: rgba(28, 28, 30, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 14px 40px rgba(0, 0, 0, 0.4);
+}
+
+.sutide-map .znode {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(28, 28, 30, 0.6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color: var(--m-text-3);
+  font: 500 12px/1 var(--theia-ui-font-family);
+  text-align: left;
+  cursor: pointer;
+  transition: background .4s, color .4s, box-shadow .2s;
+}
+.sutide-map .znode:focus { outline: none; }
+.sutide-map .znode b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sutide-map .znode svg { flex: none; }
+.sutide-map .znode .fo { fill: transparent; stroke: currentColor; }
+.sutide-map .znode .fi { stroke: currentColor; }
+.sutide-map .znode .badge { min-width: 20px; height: 16px; padding: 0 5px; font-size: 10px; background: rgba(255, 255, 255, 0.05); color: inherit; }
+.sutide-map .znode.ignored b { font-style: italic; }
+
+/* the focused group */
+.sutide-map .znode.lit { background: var(--m-card); color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.sutide-map .znode.lit .badge { color: var(--m-text-2); }
+/* folders on the path: raised, accent folder */
+.sutide-map .znode.onpath { background: var(--m-raised); color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09); transition: background .24s, color .24s; }
+.sutide-map .znode.onpath .fo { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .znode.focus {
+  background: #26262a;
+  color: var(--m-text);
+  box-shadow: 0 0 0 1.5px var(--m-accent), 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 1;
+}
+.sutide-map .znode.focus .fo { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .znode.focus .fi { stroke: #64b0ff; }
+
+.sutide-map .zlens {
+  position: absolute;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  transition: left .16s var(--m-ease), top .16s var(--m-ease);
+}
+.sutide-map .zsnap .zlens { transition-duration: .16s; }
+
+/* fades the focused column toward its ends; moved, never redrawn */
+.sutide-map .zfade {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+    rgba(17, 17, 19, 0.6) 0%, rgba(17, 17, 19, 0.6) 14%, rgba(17, 17, 19, 0.18) 24%, rgba(17, 17, 19, 0) 28.5%,
+    rgba(17, 17, 19, 0) 71.5%, rgba(17, 17, 19, 0.18) 76%, rgba(17, 17, 19, 0.6) 86%, rgba(17, 17, 19, 0.6) 100%);
+  transition: transform .16s var(--m-ease);
+}
+
+.sutide-map .sm-minimap {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: .9;
+}
+.sutide-map.leafing .sm-minimap { opacity: 0; }

@@ -7,6 +7,8 @@ import { ConnectionContainerModule } from '@theia/core/lib/node/messaging/connec
 import { ContainerModule } from '@theia/core/shared/inversify';
 import { SUTIDE_AI_PATH, SutideAiClient } from '../common/sutide-ai-protocol.js';
 import { SutideAiServerImpl } from './sutide-ai-server.js';
+import { SUTIDE_TREE_PATH } from '../common/sutide-tree-protocol.js';
+import { SutideTreeServerImpl } from './sutide-tree-server.js';
 
 /* one server per window, so streams go back to the window that asked */
 const aiConnectionModule = ConnectionContainerModule.create(({ bind }) => {
@@ -23,4 +25,8 @@ const aiConnectionModule = ConnectionContainerModule.create(({ bind }) => {
 
 export default new ContainerModule(bind => {
     bind(ConnectionContainerModule).toConstantValue(aiConnectionModule);
+    bind(SutideTreeServerImpl).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(ctx =>
+        new RpcConnectionHandler(SUTIDE_TREE_PATH, () => ctx.container.get(SutideTreeServerImpl))
+    ).inSingletonScope();
 });

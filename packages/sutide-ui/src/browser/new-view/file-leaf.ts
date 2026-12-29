@@ -109,6 +109,11 @@ export class FileLeaf {
     readonly onDidChangeFile: Event<string> = this.onDidChangeFileEmitter.event;
 
     get isOpen(): boolean { return this._open; }
+    /** whether you're in the code (not the file list) */
+    get inCode(): boolean { return this._open && this.inEditor; }
+    protected readonly onDidChangeModeEmitter = new Emitter<boolean>();
+    /** fires when you go into the code or back to the file list */
+    readonly onDidChangeMode: Event<boolean> = this.onDidChangeModeEmitter.event;
     get current(): MapEntry | undefined { return this._open ? this.files[this.idx] : undefined; }
 
     /** Any file with unsaved changes, open or not. */
@@ -251,8 +256,7 @@ export class FileLeaf {
         switch (key) {
             case 'j': this.select(this.idx - 1, false); break;
             case 'k': this.select(this.idx + 1, false); break;
-            case 'l': case ' ': this.setInEditor(true, true); break;
-            case 'h': case 'up': this.close(); break;
+            case 'l': this.setInEditor(true, true); break;
         }
         return true;
     }
@@ -278,11 +282,6 @@ export class FileLeaf {
         if ((event.key === 'Escape' && !this.monacoWantsEscape())
             || (event.key === 'h' && !event.shiftKey && this.editor!.getControl().getPosition()?.column === 1)) {
             this.setInEditor(false, true);
-            return true;
-        }
-        /* Shift+Space closes the file */
-        if (event.key === ' ' && event.shiftKey) {
-            this.close();
             return true;
         }
         return false;
@@ -537,6 +536,7 @@ export class FileLeaf {
             return;
         }
         this.inEditor = on;
+        this.onDidChangeModeEmitter.fire(on);
         this.el.classList.toggle('rail', on);
         this.el.classList.toggle('coding', on);
         this.tipEl.classList.remove('show');

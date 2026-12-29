@@ -15,6 +15,7 @@ import { FileChangesEvent, FileChangeType } from '@theia/filesystem/lib/common/f
 import { FileSystemPreferences } from '@theia/filesystem/lib/common/filesystem-preferences';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import ignore from 'ignore';
+import { SutideTreeServer, TreeListing } from '../../common/sutide-tree-protocol.js';
 
 export interface MapEntry {
     /** Path relative to the project root, '' for the root itself. */
@@ -33,6 +34,7 @@ export interface FolderCounts {
 type IgnoreMatcher = ReturnType<typeof ignore.default>;
 
 const LOAD_CONCURRENCY = 24;
+const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 @injectable()
 export class FolderMapModel {
@@ -40,6 +42,7 @@ export class FolderMapModel {
     @inject(FileService) protected readonly fileService: FileService;
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(FileSystemPreferences) protected readonly fsPreferences: FileSystemPreferences;
+    @inject(SutideTreeServer) protected readonly treeServer: SutideTreeServer;
 
     /** Structure changed (files added/removed, ignore rules, root): re-lay out. */
     protected readonly onDidChangeEmitter = new Emitter<void>();
@@ -139,6 +142,20 @@ export class FolderMapModel {
         return level;
     }
 
+    /** The entry at `path`, if its parent folder is loaded ('' is the root). */
+    entry(path: string): MapEntry | undefined {
+        if (path === '') {
+            return this._root;
+        }
+        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        return this.listings.get(parent)?.find(e => e.path === path);
+    }
+
+    /** Whether a folder's listing has been read. */
+    isLoaded(path: string): boolean {
+        return this.listings.has(path);
+    }
+
     isFolder(path: string): boolean {
         if (path === '') {
             return !!this._root;
@@ -156,6 +173,101 @@ export class FolderMapModel {
             const missing = this.foldersAt(d).filter(f => !this.listings.has(f.path));
             await this.loadAll(missing);
         }
+    }
+
+    protected treeLoading: Promise<void> | undefined;
+    protected treeAgain = false;
+
+    /**
+     * Reads every visible folder of the project, a whole depth level per round trip
+     * (the Atlas View shows the whole project). Folders already read are kept.
+     * Ignored folders are only read while ignored files are shown.
+     */
+    loadTree(): Promise<void> {
+        if (this.treeLoading) {
+            this.treeAgain = true;
+            return this.treeLoading;
+        }
+        const run = async (): Promise<void> => {
+            do {
+                this.treeAgain = false;
+                await this.loadTreeOnce();
+            } while (this.treeAgain);
+        };
+        this.treeLoading = run().finally(() => this.treeLoading = undefined);
+        return this.treeLoading;
+    }
+
+    protected async loadTreeOnce(): Promise<void> {
+        const root = this._root;
+        if (!root) {
+            return;
+        }
+        const generation = this.generation;
+        const fileScheme = root.uri.scheme === 'file';
+        let level: MapEntry[] = [root];
+        for (let depth = 0; level.length && depth < 64; depth++) {
+            const missing = level.filter(e => !this.listings.has(e.path));
+            if (fileScheme) {
+                for (let i = 0; i < missing.length; i += 4000) {
+                    const chunk = missing.slice(i, i + 4000);
+                    let lists: TreeListing[];
+                    try {
+                        lists = await this.treeServer.list(chunk.map(e => e.uri.path.fsPath()));
+                    } catch {
+                        await this.loadAll(chunk);
+                        continue;
+                    }
+                    if (generation !== this.generation) {
+                        return;
+                    }
+                    let t = performance.now();
+                    for (let k = 0; k < chunk.length; k++) {
+                        await this.accept(chunk[k], lists[k]);
+                        /* keep frames short: give the screen a turn every few milliseconds */
+                        if (performance.now() - t > 6) {
+                            await new Promise(r => setTimeout(r, 0));
+                            t = performance.now();
+                            if (generation !== this.generation) {
+                                return;
+                            }
+                        }
+                    }
+                    this.fireLoad();
+                }
+            } else {
+                await this.loadAll(missing);
+            }
+            if (generation !== this.generation) {
+                return;
+            }
+            level = level.flatMap(e => (this.listings.get(e.path) ?? []).filter(c => c.isDir && (this._showIgnored || !c.ignored)));
+        }
+    }
+
+    /** Stores a listing read by the tree server, with the same rules as `read`. */
+    protected async accept(entry: MapEntry, raw: TreeListing): Promise<void> {
+        if (this.listings.has(entry.path)) {
+            return;
+        }
+        this.nestedGitignores.delete(entry.path);
+        if (raw && entry.path !== '' && raw.some(([n, d]) => n === '.gitignore' && !d)) {
+            try {
+                const content = await this.fileService.read(entry.uri.resolve('.gitignore'));
+                this.nestedGitignores.set(entry.path, ignore.default().add(content.value));
+            } catch {
+                // unreadable: no rules
+            }
+        }
+        const list = (raw ?? []).map(([name, isDir]) => {
+            const path = entry.path ? `${entry.path}/${name}` : name;
+            const e: MapEntry = { path, name, uri: entry.uri.resolve(name), isDir, ignored: false };
+            e.ignored = this.isIgnored(e);
+            return e;
+        });
+        list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
+        this.pending.delete(entry.path);
+        this.listings.set(entry.path, list);
     }
 
     async ensureFolder(entry: MapEntry): Promise<MapEntry[]> {
@@ -213,8 +325,7 @@ export class FolderMapModel {
                 e.ignored = this.isIgnored(e);
                 return e;
             });
-            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-            return list.sort((a, b) => (a.isDir === b.isDir ? collator.compare(a.name, b.name) : a.isDir ? -1 : 1));
+            return list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
         } catch {
             return [];
         }
