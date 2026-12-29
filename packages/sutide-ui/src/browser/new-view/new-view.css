@@ -1061,8 +1061,8 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sm-graph .lens {
   position: absolute;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
   pointer-events: none;
 }
 
@@ -1071,9 +1071,10 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .node.parent { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.35); }
 
 /* the focused child: accent ring, no halo */
+/* no ring (a ring over moving nodes hurts eye tracking): the band stays put, the focused node lifts */
 .sutide-map .sm-graph.folder .node.focus {
-  background: #26262a;
-  box-shadow: 0 0 0 1.5px var(--m-accent), 0 8px 22px rgba(0, 0, 0, 0.45);
+  background: #2a2a2d;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.55);
 }
 
 .sutide-map .sm-edges path.anc { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.5; }
@@ -1144,9 +1145,9 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .znode.onpath { background: var(--m-raised); color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09); transition: background .24s, color .24s; }
 .sutide-map .znode.onpath .fo { fill: var(--m-accent); stroke: var(--m-accent); }
 .sutide-map .znode.focus {
-  background: #26262a;
+  background: #2a2a2d;
   color: var(--m-text);
-  box-shadow: 0 0 0 1.5px var(--m-accent), 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 20px rgba(0, 0, 0, 0.55);
   z-index: 1;
 }
 .sutide-map .znode.focus .fo { fill: var(--m-accent); stroke: var(--m-accent); }
@@ -1155,7 +1156,7 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .zlens {
   position: absolute;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.07);
   pointer-events: none;
   transition: left .16s var(--m-ease), top .16s var(--m-ease);
 }
