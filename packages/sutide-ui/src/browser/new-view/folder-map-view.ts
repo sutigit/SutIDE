@@ -61,10 +61,10 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
 @injectable()
@@ -207,6 +207,26 @@ export class FolderMapView implements AtlasHost {
         }
         this.drawer.toggle();
         return true;
+    }
+
+    /** What has the focus in the view on screen: the item the chat talks about. */
+    focusInfo(): { path: string; file: boolean } | undefined {
+        if (!this.model.root) {
+            return undefined;
+        }
+        if (this.leaf.isOpen) {
+            const c = this.leaf.current;
+            return c ? { path: c.path, file: !c.isDir } : undefined;
+        }
+        if (this.zoom) {
+            const f = this.atlas.focused;
+            return f ? { path: f.path, file: !f.e.isDir } : undefined;
+        }
+        if (this.top) {
+            return { path: '', file: false };
+        }
+        const c = this.C[this.fi];
+        return c ? { path: c.e.path, file: !c.e.isDir } : { path: this.P[0]?.e.path ?? '', file: false };
     }
 
     focusHost(): void {
@@ -600,10 +620,19 @@ export class FolderMapView implements AtlasHost {
 
     protected layoutChanged(): void {
         if (!this.model.root || this.leaf.isOpen) {
+            if (this.model.root) {
+                this.fitTitle();
+            }
             return;
         }
         if (this.zoom) {
-            this.atlas.render();
+            /* only the width changed (the chat drawer): move the camera, keep the columns */
+            if (this.atlas.ZI.length && this.graph.classList.contains('atlas') && this.graph.querySelector('.zcol')) {
+                this.atlas.camera(false);
+                this.atlas.drawMinimap();
+            } else {
+                this.atlas.render();
+            }
         } else if (this.P.length) {
             this.camera(false);
             this.renderNodes(true);

@@ -18,7 +18,8 @@ import { setVerticalKeys } from '../new-view/leaf-vim.js';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { SUTIDE_J_UP } from '../sutide-preferences.js';
 import { SutideAi } from '../new-view/sutide-ai.js';
-import { SutideKeyRouter } from '../new-view/sutide-key-router.js';
+import { CHAT_KEYS, SutideKeyRouter } from '../new-view/sutide-key-router.js';
+import { ChatDrawer } from '../new-view/chat-drawer.js';
 
 export namespace SutideViewCommands {
     export const TOGGLE: Command = { id: 'sutide.view.toggle', label: 'SutIDE: Toggle Classic / New View' };
@@ -38,6 +39,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
     @inject(PreferenceService) protected readonly preferences: PreferenceService;
     @inject(SutideAi) protected readonly ai: SutideAi;
+    @inject(ChatDrawer) protected readonly chat: ChatDrawer;
 
     /** Ben's mapping (j up, k down) unless turned off in settings */
     protected jUp = true;
@@ -45,9 +47,12 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     onStart(): void {
         this.viewService.applyBodyClass();
         this.folderMap.mount(this.host('sutide-new-view-host'));
+        this.chat.mount(this.folderMap.host);
         createRoot(this.host('sutide-switch-host')).render(<ViewSwitcher service={this.viewService} shortcut={TOGGLE_SHORTCUT_LABEL} />);
 
         this.keyRouter.register(event => this.mapKey(event), 0);
+        /* ⌘L: the AI chat, from anywhere in the New view (also while typing) */
+        this.keyRouter.register(event => this.chat.key(event), CHAT_KEYS, true);
         /* ⌘S and Esc reach the open file even while typing in it */
         this.keyRouter.register(event => this.leaf.globalKey(event), 50, true);
         /* ⌘N closes an open note, even while typing in it */

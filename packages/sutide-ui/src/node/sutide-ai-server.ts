@@ -109,7 +109,7 @@ class ClaudeCode {
     protected bin: string | undefined;
     protected spare: { key: string; proc: ChildProcessWithoutNullStreams; timer: NodeJS.Timeout } | undefined;
 
-    protected async find(): Promise<string | undefined> {
+    async find(): Promise<string | undefined> {
         if (this.bin) {
             return this.bin;
         }
@@ -218,7 +218,7 @@ class ClaudeCode {
     }
 }
 
-function friendly(msg: string): string {
+export function friendly(msg: string): string {
     const m = msg.trim();
     if (/not logged in|please run \/login|invalid api key|oauth/i.test(m)) {
         return 'Claude Code is not signed in. Run claude in a terminal and sign in with your Claude account.';
@@ -229,7 +229,7 @@ function friendly(msg: string): string {
     return m.split('\n').filter(l => !/^\[claude-code:/.test(l)).join(' ').slice(0, 300);
 }
 
-const claudeCode = new ClaudeCode();
+export const claudeCode = new ClaudeCode();
 
 @injectable()
 export class SutideAiServerImpl implements SutideAiServer {

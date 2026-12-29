@@ -7,6 +7,8 @@ import { ConnectionContainerModule } from '@theia/core/lib/node/messaging/connec
 import { ContainerModule } from '@theia/core/shared/inversify';
 import { SUTIDE_AI_PATH, SutideAiClient } from '../common/sutide-ai-protocol.js';
 import { SutideAiServerImpl } from './sutide-ai-server.js';
+import { SUTIDE_CHAT_PATH, SutideChatClient } from '../common/sutide-chat-protocol.js';
+import { SutideChatServerImpl } from './sutide-chat-server.js';
 import { SUTIDE_TREE_PATH } from '../common/sutide-tree-protocol.js';
 import { SutideTreeServerImpl } from './sutide-tree-server.js';
 
@@ -16,6 +18,15 @@ const aiConnectionModule = ConnectionContainerModule.create(({ bind }) => {
     bind(ConnectionHandler).toDynamicValue(ctx =>
         new RpcConnectionHandler<SutideAiClient>(SUTIDE_AI_PATH, client => {
             const server = ctx.container.get(SutideAiServerImpl);
+            server.setClient(client);
+            client.onDidCloseConnection(() => server.dispose());
+            return server;
+        })
+    ).inSingletonScope();
+    bind(SutideChatServerImpl).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(ctx =>
+        new RpcConnectionHandler<SutideChatClient>(SUTIDE_CHAT_PATH, client => {
+            const server = ctx.container.get(SutideChatServerImpl);
             server.setClient(client);
             client.onDidCloseConnection(() => server.dispose());
             return server;

@@ -28,6 +28,8 @@ import { RemoteConnectionProvider, ServiceConnectionProvider } from '@theia/core
 import { SUTIDE_AI_PATH, SutideAiServer } from '../common/sutide-ai-protocol.js';
 import { SUTIDE_TREE_PATH, SutideTreeServer } from '../common/sutide-tree-protocol.js';
 import { SutideAi, SutideAiClientImpl } from './new-view/sutide-ai.js';
+import { SUTIDE_CHAT_PATH, SutideChatServer } from '../common/sutide-chat-protocol.js';
+import { ChatDrawer, SutideChatClientImpl } from './new-view/chat-drawer.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -95,5 +97,9 @@ export default new ContainerModule(bind => {
     bind(SutideAi).toSelf().inSingletonScope();
     bind(SutideTreeServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
         .createProxy<SutideTreeServer>(SUTIDE_TREE_PATH)).inSingletonScope();
+    bind(SutideChatClientImpl).toSelf().inSingletonScope();
+    bind(SutideChatServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
+        .createProxy<SutideChatServer>(SUTIDE_CHAT_PATH, ctx.container.get(SutideChatClientImpl))).inSingletonScope();
+    bind(ChatDrawer).toSelf().inSingletonScope();
     bind(PreferenceContribution).toConstantValue({ schema: sutidePreferenceSchema });
 });

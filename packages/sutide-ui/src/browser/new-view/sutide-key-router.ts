@@ -14,6 +14,9 @@ import { SutideViewService } from '../view-switcher/sutide-view-service.js';
 /** Returns true when it handled the key. */
 export type SutideKeyHandler = (event: KeyboardEvent) => boolean;
 
+/** Handlers from this priority up also see keys typed in the AI chat. */
+export const CHAT_KEYS = 300;
+
 const TEXT_FIELDS = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor';
 
 @injectable()
@@ -53,7 +56,12 @@ export class SutideKeyRouter {
         /* focus left behind in the hidden classic IDE does not count as a text field */
         const stale = !!target?.closest('#theia-app-shell');
         const inText = !!target && !stale && !!target.closest(TEXT_FIELDS);
-        for (const { handler, inTextFields } of this.handlers) {
+        /* keys typed in the AI chat stay in it: only the chat's own handlers (priority CHAT_KEYS and up) see them */
+        const inChat = !!target?.closest('.sm-chat');
+        for (const { handler, priority, inTextFields } of this.handlers) {
+            if (inChat && priority < CHAT_KEYS) {
+                continue;
+            }
             if ((inText ? inTextFields : !taken) && handler(event)) {
                 event.preventDefault();
                 event.stopPropagation();
