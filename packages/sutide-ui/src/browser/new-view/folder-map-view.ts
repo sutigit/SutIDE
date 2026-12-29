@@ -119,7 +119,6 @@ export class FolderMapView implements AtlasHost {
     protected fly: { lv: Leave; arr: Animation; at: number } | undefined;
     protected fWait = 0;
     protected dWait = 0;
-    protected lastD = 0;
 
     /* jump list */
     protected jl: Place[] = [];

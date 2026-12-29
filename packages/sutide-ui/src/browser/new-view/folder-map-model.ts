@@ -117,10 +117,6 @@ export class FolderMapModel {
         return all && (this._showIgnored ? all : all.filter(e => !e.ignored));
     }
 
-    subfolders(path: string): MapEntry[] {
-        return (this.children(path) ?? []).filter(e => e.isDir);
-    }
-
     counts(path: string): FolderCounts | undefined {
         const kids = this.children(path);
         if (!kids) {
@@ -128,18 +124,6 @@ export class FolderMapModel {
         }
         const folders = kids.filter(k => k.isDir).length;
         return { folders, files: kids.length - folders };
-    }
-
-    /** All visible folders at a depth (0 = the root), as far as listings are loaded. */
-    foldersAt(depth: number): MapEntry[] {
-        if (!this._root) {
-            return [];
-        }
-        let level: MapEntry[] = [this._root];
-        for (let d = 0; d < depth; d++) {
-            level = level.flatMap(f => this.subfolders(f.path));
-        }
-        return level;
     }
 
     /** The entry at `path`, if its parent folder is loaded ('' is the root). */
@@ -166,14 +150,6 @@ export class FolderMapModel {
     }
 
     // ---------------------------------------------------------------- loading
-
-    /** Loads the listings of every visible folder at depths 0..depth. */
-    async ensureDepth(depth: number): Promise<void> {
-        for (let d = 0; d <= depth; d++) {
-            const missing = this.foldersAt(d).filter(f => !this.listings.has(f.path));
-            await this.loadAll(missing);
-        }
-    }
 
     protected treeLoading: Promise<void> | undefined;
     protected treeAgain = false;
