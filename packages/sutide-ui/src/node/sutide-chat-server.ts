@@ -16,15 +16,17 @@
 // *****************************************************************************
 
 import { injectable } from '@theia/core/shared/inversify';
-import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process';
+import type { PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import * as path from 'path';
-import { ChatEvent, ChatSend, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../common/sutide-chat-protocol.js';
+import { ChatEvent, ChatSend, PlanItem, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../common/sutide-chat-protocol.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
 
 const SYSTEM = `You are the AI chat inside SutIDE, a code editor. The user browses their project in SutIDE and asks you about it.
 You explain and inspect code: what it does, how parts connect, where things happen, what changed and why.
 You never change anything. Do not write, edit, create, move or delete files, and do not run commands that change anything. If the user asks for a change, explain what you would change and where, and say they can make it in the editor.
+When a question needs several steps of looking around, first make a short plan with your task tools (three to five steps) and mark each step as you go; skip the plan for simple questions.
 Read the code before you answer, and name files as paths relative to the project folder. Keep answers short and concrete; use Markdown, with code in fenced blocks.
 Each message may start with a line like "[I am at: folder src/app]": that is what the user has focused in SutIDE, so "this" usually means it.`;
 
@@ -56,14 +58,52 @@ const READERS: Record<string, (args: string[]) => boolean> = {
 
 /** A shell line made only of reading commands, joined by pipes, && or ;, with no writes, expansions or redirections into files. */
 export function readOnlyCommand(cmd: string): boolean {
-    let s = cmd.replace(/\s+2>\s*\/dev\/null/g, ' ').replace(/\s+2>&1/g, ' ').replace(/\s+>\s*\/dev\/null/g, ' ');
-    if (/[`]|\$\(|<\(|>\(|>|\n/.test(s)) {
-        return false;
+    const s = cmd.replace(/\s+2>\s*\/dev\/null/g, ' ').replace(/\s+2>&1/g, ' ').replace(/\s+>\s*\/dev\/null/g, ' ').trim();
+    /* split into commands at |, ||, && and ; outside quotes; a quoted | (as in git log --format='%h | %s') stays */
+    const cmds: string[][] = [[]];
+    let word = '', has = false;
+    const end = () => {
+        if (has) {
+            cmds[cmds.length - 1].push(word);
+        }
+        word = '';
+        has = false;
+    };
+    for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (c === "'" || c === '"') {
+            const j = s.indexOf(c, i + 1);
+            if (j < 0) {
+                return false;
+            }
+            const inner = s.slice(i + 1, j);
+            if (c === '"' && /[`$]/.test(inner)) {
+                return false;
+            }
+            word += inner;
+            has = true;
+            i = j;
+        } else if (/[`$<>(){}\n\\]/.test(c)) {
+            /* expansions, subshells, redirections and escapes are not checked, so not allowed */
+            return false;
+        } else if (c === '|' || c === ';' || c === '&') {
+            if (c === '&' && s[i + 1] !== '&') {
+                return false;
+            }
+            end();
+            cmds.push([]);
+            if (s[i + 1] === c) {
+                i++;
+            }
+        } else if (/\s/.test(c)) {
+            end();
+        } else {
+            word += c;
+            has = true;
+        }
     }
-    s = s.trim();
-    const parts = s.split(/\|\||&&|;|\|/);
-    for (const part of parts) {
-        const words = (part.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(w => w.replace(/^["']|["']$/g, ''));
+    end();
+    for (const words of cmds) {
         while (words.length && /^[A-Z_][A-Z0-9_]*=/.test(words[0])) {
             if (!/^(GIT_PAGER|PAGER|LC_ALL|LANG)=/.test(words[0])) {
                 return false;
@@ -73,8 +113,24 @@ export function readOnlyCommand(cmd: string): boolean {
         if (!words.length) {
             return false;
         }
-        const name = path.basename(words[0]), check = READERS[name];
-        if (!check || !check(words.slice(1))) {
+        let args = words.slice(1);
+        const name = path.basename(words[0]);
+        if (name === 'git') {
+            /* options before the subcommand that take a value: -C <dir>, --git-dir, --work-tree, --no-pager … */
+            const rest: string[] = [];
+            for (let i = 0; i < args.length; i++) {
+                if (!rest.length && (args[i] === '-C' || args[i] === '--git-dir' || args[i] === '--work-tree')) {
+                    i++;
+                } else if (!rest.length && /^--(git-dir|work-tree)=|^--no-pager$|^-P$|^--no-optional-locks$/.test(args[i])) {
+                    continue;
+                } else {
+                    rest.push(args[i]);
+                }
+            }
+            args = rest;
+        }
+        const check = READERS[name];
+        if (!check || !check(args)) {
             return false;
         }
     }
@@ -98,15 +154,52 @@ function resultText(content: unknown): string {
     return t.length > 6000 ? t.slice(0, 6000) + '\n…' : t;
 }
 
+/** Claude Code's task tools: the chat shows them as its plan, not as steps. */
+const PLAN_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite']);
+
+/** A queue the SDK reads the user's messages from, for as long as the chat lives. */
+class Inbox implements AsyncIterable<SDKUserMessage> {
+    protected items: SDKUserMessage[] = [];
+    protected wake: (() => void) | undefined;
+    protected ended = false;
+    push(m: SDKUserMessage): void {
+        this.items.push(m);
+        this.wake?.();
+    }
+    end(): void {
+        this.ended = true;
+        this.wake?.();
+    }
+    async *[Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+        while (!this.ended) {
+            const m = this.items.shift();
+            if (m) {
+                yield m;
+            } else {
+                await new Promise<void>(r => this.wake = r);
+                this.wake = undefined;
+            }
+        }
+    }
+}
+
 interface Run {
-    proc: ChildProcessWithoutNullStreams;
+    q: Query;
+    inbox: Inbox;
     key: string;
+    model: string;
     busy: boolean;
+    closed?: boolean;
     idle?: NodeJS.Timeout;
     /** permission requests waiting for the user */
-    asks: Map<string, Record<string, unknown>>;
+    asks: Map<string, (allow: boolean) => void>;
     stopped?: boolean;
+    /** the plan the model keeps with its task tools; ids are Claude Code's task ids */
+    plan: { id: string; text: string; state: PlanItem['state'] }[];
 }
+
+/** Loaded on first use: the SDK is an ES module, and most sessions never open the chat. */
+let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
 
 @injectable()
 export class SutideChatServerImpl implements SutideChatServer {
@@ -141,8 +234,8 @@ export class SutideChatServerImpl implements SutideChatServer {
             return this.fake(req);
         }
         let run = this.runs.get(req.chatId);
-        const key = `${req.model}|${req.effort}|${req.cwd}`;
-        if (run && (run.key !== key || run.proc.exitCode !== null)) {
+        const key = `${req.effort}|${req.cwd}`;
+        if (run && (run.key !== key || run.closed)) {
             this.kill(req.chatId);
             run = undefined;
         }
@@ -153,6 +246,10 @@ export class SutideChatServerImpl implements SutideChatServer {
                 this.emit(req.chatId, { t: 'done', error: (e as Error).message });
                 return;
             }
+        } else if (run.model !== req.model) {
+            /* the same conversation goes on with the other model */
+            run.model = req.model;
+            await run.q.setModel(req.model).catch(() => undefined);
         }
         if (run.idle) {
             clearTimeout(run.idle);
@@ -160,9 +257,11 @@ export class SutideChatServerImpl implements SutideChatServer {
         }
         run.busy = true;
         run.stopped = false;
+        run.plan = [];
         const content: unknown[] = (req.images ?? []).map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } }));
         content.push({ type: 'text', text: req.text });
-        run.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        run.inbox.push({ type: 'user', message: { role: 'user', content: content as any }, parent_tool_use_id: null, session_id: '' } as SDKUserMessage);
     }
 
     protected async start(req: ChatSend, key: string): Promise<Run> {
@@ -170,27 +269,43 @@ export class SutideChatServerImpl implements SutideChatServer {
         if (!bin) {
             throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
         }
-        const env = { ...process.env };
+        const { query } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
+        const env: Record<string, string | undefined> = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
         for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
             delete env[k];
         }
-        const args = [
-            '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-            /* read-only tools; every Bash command and every read outside the project comes to us first */
-            '--tools', 'Read,Grep,Glob,Bash', '--permission-prompt-tool', 'stdio',
-            '--settings', JSON.stringify({ permissions: { ask: ['Bash'] } }),
-            '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands',
-            '--append-system-prompt', SYSTEM, '--model', req.model, '--effort', req.effort
-        ];
-        if (req.session) {
-            args.push('--resume', req.session);
-        }
-        const proc = spawn(bin, args, { cwd: req.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-        const run: Run = { proc, key, busy: false, asks: new Map() };
-        this.runs.set(req.chatId, run);
-        const id = req.chatId;
-        let stderr = '', buf = '', thinking = false, textBlocks = 0;
-        const tools = new Set<string>();
+        const id = req.chatId, inbox = new Inbox();
+        let stderr = '';
+        const run: Run = { q: undefined!, inbox, key, model: req.model, busy: false, asks: new Map(), plan: [] };
+        run.q = query({
+            prompt: inbox,
+            options: {
+                /* the Claude Code signed in on this Mac, so the chat runs on the Claude plan and updates with it */
+                pathToClaudeCodeExecutable: bin,
+                cwd: req.cwd, env, model: req.model, effort: req.effort as 'low' | 'high',
+                resume: req.session,
+                /* read-only tools; the task tools only keep the model's plan */
+                tools: ['Read', 'Grep', 'Glob', 'Bash', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'],
+                /* every Bash command comes to canUseTool, even ones Claude Code thinks are safe */
+                settings: { permissions: { ask: ['Bash'] } }, settingsDelivery: 'argv',
+                /* nothing from the project or the user's own Claude Code setup: no hooks, MCP servers, CLAUDE.md rules or skills */
+                settingSources: [], strictMcpConfig: true, extraArgs: { 'disable-slash-commands': null },
+                systemPrompt: { type: 'preset', preset: 'claude_code', append: SYSTEM },
+                thinking: { type: 'adaptive', display: 'summarized' },
+                includePartialMessages: true,
+                canUseTool: (name, input, o) => this.permission(id, run, req.cwd, name, input, o.toolUseID, o.signal),
+                stderr: d => { stderr = (stderr + d).slice(-2000); }
+            }
+        });
+        this.runs.set(id, run);
+        this.pump(id, run, req.cwd, () => stderr);
+        return run;
+    }
+
+    /** Turns the SDK's messages into the drawer's events. */
+    protected async pump(id: string, run: Run, cwd: string, stderr: () => string): Promise<void> {
+        let thinking = false, textBlocks = 0;
+        const tools = new Set<string>(), planTools = new Map<string, Record<string, unknown>>();
         const finish = (error?: string) => {
             if (run.busy) {
                 run.busy = false;
@@ -201,101 +316,143 @@ export class SutideChatServerImpl implements SutideChatServer {
                 this.emit(id, { t: 'done', error: run.stopped ? undefined : error });
             }
         };
-        proc.on('error', e => finish(`Could not start Claude Code: ${e.message}`));
-        proc.on('close', code => {
-            console.info(`[sutide-chat] Claude Code stopped (exit ${code})${code ? ': ' + stderr.slice(-300) : ''}`);
-            if (this.runs.get(id) === run) {
-                this.runs.delete(id);
-            }
-            finish(friendly(stderr) || 'Claude Code stopped without an answer');
-        });
-        proc.stderr.on('data', d => { stderr = (stderr + d).slice(-2000); });
-        proc.stdout.on('data', d => {
-            buf += d;
-            let i: number;
-            while ((i = buf.indexOf('\n')) >= 0) {
-                const line = buf.slice(0, i);
-                buf = buf.slice(i + 1);
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                let e: any;
-                try {
-                    e = JSON.parse(line);
-                } catch {
-                    continue;
-                }
+        const plan = () => this.emit(id, { t: 'plan', items: run.plan.map(p => ({ text: p.text, state: p.state })) });
+        try {
+            for await (const e of run.q) {
                 if (e.type === 'system' && e.subtype === 'init') {
-                    console.info(`[sutide-chat] Claude Code started (credentials: ${e.apiKeySource === 'none' ? 'Claude plan login' : e.apiKeySource}; tools: ${(e.tools ?? []).join(', ')})`);
-                    if (e.session_id) {
-                        this.emit(id, { t: 'session', id: e.session_id });
-                    }
+                    console.info(`[sutide-chat] Claude Code ${e.claude_code_version} (credentials: ${e.apiKeySource === 'none' ? 'Claude plan login' : e.apiKeySource}; tools: ${e.tools.join(', ')})`);
+                    this.emit(id, { t: 'session', id: e.session_id });
                 } else if (e.type === 'stream_event') {
                     const ev = e.event;
-                    if (ev?.type === 'message_start') {
+                    if (ev.type === 'message_start') {
                         textBlocks = 0;
-                    } else if (ev?.type === 'content_block_start' && ev.content_block?.type === 'thinking' && !thinking) {
-                        thinking = true;
-                        this.emit(id, { t: 'think', on: true });
-                    } else if (ev?.type === 'content_block_start' && thinking && ev.content_block?.type !== 'thinking') {
-                        thinking = false;
-                        this.emit(id, { t: 'think', on: false });
-                    }
-                    if (ev?.type === 'content_block_start' && ev.content_block?.type === 'text' && textBlocks++ > 0) {
-                        this.emit(id, { t: 'text', text: '\n\n' });
-                    }
-                    if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
-                        this.emit(id, { t: 'text', text: ev.delta.text });
+                    } else if (ev.type === 'content_block_start') {
+                        const on = ev.content_block.type === 'thinking';
+                        if (on !== thinking) {
+                            thinking = on;
+                            this.emit(id, { t: 'think', on });
+                        }
+                        if (ev.content_block.type === 'text' && textBlocks++ > 0) {
+                            this.emit(id, { t: 'text', text: '\n\n' });
+                        }
+                    } else if (ev.type === 'content_block_delta') {
+                        if (ev.delta.type === 'text_delta' && ev.delta.text) {
+                            this.emit(id, { t: 'text', text: ev.delta.text });
+                        } else if (ev.delta.type === 'thinking_delta' && ev.delta.thinking) {
+                            this.emit(id, { t: 'thought', text: ev.delta.thinking });
+                        }
                     }
                 } else if (e.type === 'assistant') {
-                    for (const b of e.message?.content ?? []) {
-                        if (b.type === 'tool_use' && !tools.has(b.id)) {
-                            tools.add(b.id);
-                            this.emit(id, { t: 'tool', id: b.id, name: b.name, arg: toolArg(b.name, b.input ?? {}, req.cwd) });
+                    for (const b of e.message.content) {
+                        if (b.type !== 'tool_use' || tools.has(b.id)) {
+                            continue;
+                        }
+                        tools.add(b.id);
+                        const input = (b.input ?? {}) as Record<string, unknown>;
+                        if (PLAN_TOOLS.has(b.name)) {
+                            planTools.set(b.id, { name: b.name, ...input });
+                            if (this.planned(run, b.name, input, b.id)) {
+                                plan();
+                            }
+                        } else {
+                            this.emit(id, { t: 'tool', id: b.id, name: b.name, arg: toolArg(b.name, input, cwd) });
                         }
                     }
                 } else if (e.type === 'user') {
-                    const c = e.message?.content;
+                    const c = e.message.content;
                     for (const b of Array.isArray(c) ? c : []) {
-                        if (b.type === 'tool_result') {
+                        if (b.type !== 'tool_result') {
+                            continue;
+                        }
+                        const p = planTools.get(b.tool_use_id);
+                        if (p) {
+                            /* a new task gets its id from Claude Code's answer */
+                            const item = p.name === 'TaskCreate' ? run.plan.find(x => x.id === 'tool:' + b.tool_use_id) : undefined;
+                            const no = /#?(\d+)/.exec(resultText(b.content))?.[1];
+                            if (item && no) {
+                                item.id = no;
+                            }
+                        } else {
                             this.emit(id, { t: 'toolResult', id: b.tool_use_id, text: resultText(b.content), error: !!b.is_error });
                         }
                     }
-                } else if (e.type === 'control_request' && e.request?.subtype === 'can_use_tool') {
-                    this.permission(id, run, req.cwd, e.request_id, e.request);
                 } else if (e.type === 'result') {
-                    if (e.session_id) {
-                        this.emit(id, { t: 'session', id: e.session_id });
+                    this.emit(id, { t: 'session', id: e.session_id });
+                    if (run.plan.some(p => p.state !== 'done') && !run.stopped) {
+                        /* a finished answer leaves no step half done */
+                        run.plan.forEach(p => p.state = 'done');
+                        plan();
                     }
-                    finish(e.is_error || e.subtype !== 'success' ? friendly(String(e.result ?? e.errors?.join(' ') ?? e.subtype)) : undefined);
+                    finish(e.subtype === 'success' ? (e.is_error ? friendly(e.result) : undefined) : friendly(e.errors?.join(' ') || e.subtype));
                     /* an idle chat gives its process back after a while; it resumes from its session */
                     run.idle = setTimeout(() => this.kill(id), 10 * 60 * 1000);
                 }
             }
-        });
-        return run;
+            finish(friendly(stderr()) || 'Claude Code stopped without an answer');
+        } catch (err) {
+            finish(friendly(stderr()) || friendly((err as Error).message) || 'Claude Code stopped without an answer');
+        } finally {
+            run.closed = true;
+            if (this.runs.get(id) === run) {
+                this.runs.delete(id);
+            }
+        }
     }
 
-    /** Read tools in the project and reading commands ask the user; anything that could write is refused here. */
-    protected permission(chatId: string, run: Run, cwd: string, reqId: string, r: Record<string, unknown>): void {
-        const name = String(r.tool_name ?? ''), input = (r.input ?? {}) as Record<string, unknown>;
-        const toolId = String(r.tool_use_id ?? '');
-        const deny = (message: string) => this.reply(run, reqId, { behavior: 'deny', message });
+    /** Applies one task tool call to the plan; true if the plan changed. */
+    protected planned(run: Run, name: string, input: Record<string, unknown>, toolId: string): boolean {
+        const state = (s: unknown): PlanItem['state'] => s === 'completed' ? 'done' : s === 'in_progress' ? 'doing' : 'todo';
+        if (name === 'TodoWrite' && Array.isArray(input.todos)) {
+            run.plan = (input.todos as { content?: string; status?: string }[]).map((t, i) => ({ id: String(i + 1), text: String(t.content ?? ''), state: state(t.status) }));
+            return true;
+        }
+        if (name === 'TaskCreate' && input.subject) {
+            run.plan.push({ id: 'tool:' + toolId, text: String(input.subject), state: 'todo' });
+            return true;
+        }
+        if (name === 'TaskUpdate') {
+            const item = run.plan.find(p => p.id === String(input.taskId)) ?? run.plan[Number(input.taskId) - 1];
+            if (!item) {
+                return false;
+            }
+            if (input.status === 'deleted') {
+                run.plan.splice(run.plan.indexOf(item), 1);
+            } else {
+                if (input.status) {
+                    item.state = state(input.status);
+                }
+                if (input.subject) {
+                    item.text = String(input.subject);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** Read tools outside the project and reading commands ask the user; anything that could write is refused here, in code. */
+    protected permission(chatId: string, run: Run, cwd: string, name: string, input: Record<string, unknown>, toolId: string, signal: AbortSignal): Promise<PermissionResult> {
+        const deny = (message: string): Promise<PermissionResult> => Promise.resolve({ behavior: 'deny', message });
+        if (PLAN_TOOLS.has(name)) {
+            return Promise.resolve({ behavior: 'allow', updatedInput: input });
+        }
         if (name === 'Bash' && !readOnlyCommand(String(input.command ?? ''))) {
             this.emit(chatId, { t: 'toolResult', id: toolId, text: 'Not run: the chat only runs commands that read.', error: true });
-            deny('SutIDE\'s chat only runs commands that read (git log, git show, ls, grep, …). This command could change something, so it was not run. Answer without it, or tell the user what to run themselves.');
-            return;
+            return deny('SutIDE\'s chat only runs commands that read (git log, git show, ls, grep, …). This command could change something, so it was not run. Answer without it, or tell the user what to run themselves.');
         }
         if (name !== 'Bash' && !READ_TOOLS.has(name)) {
-            deny('This tool is not available in SutIDE\'s chat.');
-            return;
+            return deny('This tool is not available in SutIDE\'s chat.');
         }
-        run.asks.set(reqId, input);
-        this.emit(chatId, { t: 'ask', req: reqId, id: toolId, name, arg: toolArg(name, input, cwd) });
-    }
-
-    protected reply(run: Run, reqId: string, response: Record<string, unknown>): void {
-        if (run.proc.exitCode === null) {
-            run.proc.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: reqId, response } }) + '\n');
-        }
+        const req = `${toolId}:${Date.now().toString(36)}`;
+        this.emit(chatId, { t: 'ask', req, id: toolId, name, arg: toolArg(name, input, cwd) });
+        return new Promise<PermissionResult>(resolve => {
+            const done = (allow: boolean) => {
+                run.asks.delete(req);
+                resolve(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user denied this. Answer without it.' });
+            };
+            run.asks.set(req, done);
+            signal.addEventListener('abort', () => done(false), { once: true });
+        });
     }
 
     async answer(chatId: string, req: string, allow: boolean): Promise<void> {
@@ -306,12 +463,7 @@ export class SutideChatServerImpl implements SutideChatServer {
             r(allow);
             return;
         }
-        const run = this.runs.get(chatId), input = run?.asks.get(req);
-        if (!run || !input) {
-            return;
-        }
-        run.asks.delete(req);
-        this.reply(run, req, allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user denied this. Answer without it.' });
+        this.runs.get(chatId)?.asks.get(req)?.(allow);
     }
 
     async stop(chatId: string): Promise<void> {
@@ -324,9 +476,12 @@ export class SutideChatServerImpl implements SutideChatServer {
         }
         const run = this.runs.get(chatId);
         if (run?.busy) {
-            /* the session keeps what was said so far; the next message resumes it */
+            /* stops the answer, keeps the process and what was said so far */
             run.stopped = true;
-            this.kill(chatId);
+            for (const done of [...run.asks.values()]) {
+                done(false);
+            }
+            await run.q.interrupt().catch(() => this.kill(chatId));
         }
     }
 
@@ -341,7 +496,9 @@ export class SutideChatServerImpl implements SutideChatServer {
             if (run.idle) {
                 clearTimeout(run.idle);
             }
-            run.proc.kill();
+            run.closed = true;
+            run.inbox.end();
+            run.q.close();
         }
     }
 

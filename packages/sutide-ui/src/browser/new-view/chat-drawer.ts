@@ -19,7 +19,7 @@ import { isOSX } from '@theia/core/lib/common/os';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { StorageService } from '@theia/core/lib/browser/storage-service';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
-import { ChatEvent, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../../common/sutide-chat-protocol.js';
+import { ChatEvent, GitDetails, PlanItem, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../../common/sutide-chat-protocol.js';
 import { SUTIDE_AI_PROVIDER } from '../sutide-preferences.js';
 import { FolderMapModel } from './folder-map-model.js';
 import { FolderMapView } from './folder-map-view.js';
@@ -37,9 +37,10 @@ export class SutideChatClientImpl implements SutideChatClient {
 // ---------------------------------------------------------------------- data
 
 interface Att { name: string; size: number; kind: 'image' | 'video' | 'file'; url?: string; data?: string; mediaType?: string; text?: string }
-interface ThinkStep { k: 'think'; live: boolean; t0: number; ms: number }
+interface ThinkStep { k: 'think'; live: boolean; t0: number; ms: number; text?: string }
+interface PlanStep { k: 'plan'; items: PlanItem[]; live?: boolean }
 interface ToolStep { k: 'tool'; id: string; name: string; arg: string; res?: string; err?: boolean; live: boolean; ask?: string }
-type Step = ThinkStep | ToolStep;
+type Step = ThinkStep | PlanStep | ToolStep;
 interface Msg {
     me: boolean;
     text: string;
@@ -104,38 +105,72 @@ const I = {
 /** Markdown for answers: fenced code (with Copy), headings, lists, bold, italic, inline code. Unclosed fences render as code while streaming. */
 export function md(t: string): string {
     const out: string[] = [];
-    const parts = t.split(/^```/m);
-    for (let i = 0; i < parts.length; i++) {
-        if (i % 2 === 1) {
-            const nl = parts[i].indexOf('\n');
-            const code = nl < 0 ? '' : parts[i].slice(nl + 1).replace(/\n$/, '');
-            out.push(`<pre><button class="ch-cpy" type="button" data-a="copycode">Copy</button><code>${esc(code)}</code></pre>`);
+    const inl = (x: string) => esc(x).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>');
+    const LI = /^\s*([-*+]|\d+[.)])\s+/;
+    const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+    const lines = t.split('\n');
+    let para: string[] = [], list: { ol: boolean; items: string[] } | undefined;
+    const flush = () => {
+        if (para.length) {
+            out.push(`<p>${inl(para.join('\n')).replace(/\n/g, '<br>')}</p>`);
+            para = [];
+        }
+        if (list) {
+            out.push(`<${list.ol ? 'ol' : 'ul'}>${list.items.map(x => `<li>${inl(x)}</li>`).join('')}</${list.ol ? 'ol' : 'ul'}>`);
+            list = undefined;
+        }
+    };
+    for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const fence = /^(\s*)(```+|~~~+)/.exec(l);
+        if (fence) {
+            /* a code block, also one indented inside a list */
+            flush();
+            const code: string[] = [], pad = fence[1].length;
+            for (i++; i < lines.length && !new RegExp(`^\\s*${fence[2][0]}{${fence[2].length},}\\s*$`).test(lines[i]); i++) {
+                code.push(lines[i].slice(Math.min(pad, /^\s*/.exec(lines[i])![0].length)));
+            }
+            out.push(`<pre><button class="ch-cpy" type="button" data-a="copycode">Copy</button><code>${esc(code.join('\n'))}</code></pre>`);
             continue;
         }
-        const inl = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>');
-        for (const block of parts[i].replace(/^\n+|\n+$/g, '').split(/\n{2,}/)) {
-            if (!block.trim()) {
-                continue;
+        if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] ?? '')) {
+            flush();
+            const head = cells(l), rows: string[][] = [];
+            for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) {
+                rows.push(cells(lines[i]));
             }
-            const lines = block.split('\n');
-            if (lines.every(l => /^\s*([-*+]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) {
-                const ol = /^\s*\d/.test(lines[0]);
-                const items: string[] = [];
-                for (const l of lines) {
-                    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
-                        items.push(l.replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
-                    } else if (items.length) {
-                        items[items.length - 1] += ' ' + l.trim();
-                    }
-                }
-                out.push(`<${ol ? 'ol' : 'ul'}>${items.map(x => `<li>${inl(x)}</li>`).join('')}</${ol ? 'ol' : 'ul'}>`);
-            } else if (/^#{1,6}\s/.test(lines[0])) {
-                out.push(`<p class="ch-h">${inl(lines[0].replace(/^#+\s*/, ''))}</p>` + (lines.length > 1 ? `<p>${inl(lines.slice(1).join('\n')).replace(/\n/g, '<br>')}</p>` : ''));
-            } else {
-                out.push(`<p>${inl(block).replace(/\n/g, '<br>')}</p>`);
+            i--;
+            out.push(`<div class="ch-tbl"><table><thead><tr>${head.map(c => `<th>${inl(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inl(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+            continue;
+        }
+        if (!l.trim()) {
+            flush();
+        } else if (/^#{1,6}\s/.test(l)) {
+            flush();
+            out.push(`<p class="ch-h">${inl(l.replace(/^#+\s*/, ''))}</p>`);
+        } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) {
+            flush();
+            out.push('<hr>');
+        } else if (LI.test(l)) {
+            if (para.length) {
+                flush();
             }
+            const ol = /^\s*\d/.test(l);
+            if (list && list.ol !== ol && !/^\s{2,}/.test(l)) {
+                flush();
+            }
+            list ??= { ol, items: [] };
+            list.items.push(l.replace(LI, ''));
+        } else if (list && /^\s+\S/.test(l)) {
+            list.items[list.items.length - 1] += ' ' + l.trim();
+        } else {
+            if (list) {
+                flush();
+            }
+            para.push(l.replace(/^>\s?/, ''));
         }
     }
+    flush();
     return out.join('');
 }
 
@@ -760,7 +795,14 @@ export class ChatDrawer {
         for (const s of m.steps ?? []) {
             if (s.k === 'think') {
                 const sec = Math.max(1, Math.round(s.ms / 1000));
-                h += `<div class="ch-step think">${s.live ? '<span class="ch-spin"></span><b>Thinking…</b>' : `<span class="ok">${I.check}</span>Thought for ${sec}s`}</div>`;
+                const head = s.live ? '<span class="ch-spin"></span><b>Thinking…</b>' : `<span class="ok">${I.check}</span>Thought for ${sec}s`;
+                h += s.text?.trim()
+                    ? `<details class="ch-step think"><summary>${head}<span class="chev">${I.chev}</span></summary><div class="body prose">${esc(s.text.trim())}</div></details>`
+                    : `<div class="ch-step think">${head}</div>`;
+                continue;
+            }
+            if (s.k === 'plan') {
+                h += `<div class="ch-plan">${s.items.map(p => `<div class="it ${p.state}">${p.state === 'doing' ? '<span class="ch-spin"></span>' : `<span class="ok">${p.state === 'done' ? I.check : ''}</span>`}<span>${esc(p.text)}</span></div>`).join('')}</div>`;
                 continue;
             }
             if (s.ask) {
@@ -958,6 +1000,26 @@ export class ChatDrawer {
                 }
                 break;
             }
+            case 'thought': {
+                const s = steps.find((x): x is ThinkStep => x.k === 'think');
+                if (s) {
+                    s.text = (s.text ?? '') + e.text;
+                }
+                break;
+            }
+            case 'plan': {
+                let s = steps.find((x): x is PlanStep => x.k === 'plan');
+                if (!s) {
+                    s = { k: 'plan', items: [] };
+                    const at = steps.findIndex(x => x.k === 'think');
+                    steps.splice(at + 1, 0, s);
+                }
+                s.items = e.items;
+                if (!e.items.length) {
+                    steps.splice(steps.indexOf(s), 1);
+                }
+                break;
+            }
             case 'text':
                 m.text += e.text;
                 break;
@@ -999,6 +1061,9 @@ export class ChatDrawer {
                     }
                     if (s.k === 'tool') {
                         delete s.ask;
+                    }
+                    if (s.k === 'plan') {
+                        s.items = s.items.map(p => p.state === 'doing' ? { ...p, state: 'todo' } : p);
                     }
                 }
                 if (g.stopped) {

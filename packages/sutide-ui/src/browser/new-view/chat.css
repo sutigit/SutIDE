@@ -366,3 +366,22 @@ body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px
   .sutide-map .sm-chat, .sutide-map .sm-chat * { transition: none !important; animation: none !important; }
 }
 .sutide-map.sutide-map .sm-title b { text-overflow: ellipsis; }
+
+/* thinking summary and the model's plan */
+.sm-chat .ch-step.think summary { padding: 3px 2px; }
+.sm-chat .ch-step .body.prose { font: 12.5px/1.55 inherit; font-family: inherit; white-space: pre-wrap; color: var(--m-text-3); background: none; padding: 2px 0 4px 0; margin-left: 22px; }
+.sm-chat .ch-plan { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--ch-field); }
+.sm-chat .ch-plan .it { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--m-text-2); min-width: 0; }
+.sm-chat .ch-plan .it > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-chat .ch-plan .it .ok { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border-radius: 50%; }
+.sm-chat .ch-plan .it.todo .ok { box-shadow: inset 0 0 0 1.2px var(--m-text-3); width: 11px; height: 11px; margin: 0 1.5px; }
+.sm-chat .ch-plan .it.done { color: var(--m-text-3); }
+.sm-chat .ch-plan .it.done > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--m-text-3) 50%, transparent); }
+.sm-chat .ch-tbl { overflow-x: auto; margin: 8px 0; }
+.sm-chat .ch-tbl table { border-collapse: collapse; font-size: 12.5px; min-width: 60%; }
+.sm-chat .ch-tbl th, .sm-chat .ch-tbl td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--m-line, rgba(255,255,255,.08)); vertical-align: top; }
+.sm-chat .ch-tbl th { font-weight: 500; color: var(--m-text-3); }
+.sm-chat .ch-bub hr { border: none; border-top: 1px solid var(--m-line, rgba(255,255,255,.08)); margin: 10px 0; }
+.sm-chat .ch-tbl th, .sm-chat .ch-tbl code { white-space: nowrap; }
+.sm-chat details.ch-step.think { display: block; padding: 0; }
+.sm-chat details.ch-step.think summary { display: flex; }

@@ -29,12 +29,18 @@ export interface ChatSend {
 export type ChatEvent =
     | { t: 'session'; id: string }
     | { t: 'think'; on: boolean }
+    /** a piece of the model's thinking summary */
+    | { t: 'thought'; text: string }
+    /** the model's plan for this answer, whole, each time it changes */
+    | { t: 'plan'; items: PlanItem[] }
     | { t: 'text'; text: string }
     | { t: 'tool'; id: string; name: string; arg: string }
     | { t: 'toolResult'; id: string; text: string; error?: boolean }
     /** a tool waits for the user's answer (permission card) */
     | { t: 'ask'; req: string; id: string; name: string; arg: string }
     | { t: 'done'; error?: string };
+
+export interface PlanItem { text: string; state: 'todo' | 'doing' | 'done' }
 
 export interface StatDetails { file: boolean; size: number; mtime: number; language: string }
 export interface TallyDetails { folders: number; files: number; languages: [string, number][] }
