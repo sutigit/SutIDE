@@ -398,6 +398,7 @@ export class FolderMapModel {
             return;
         }
         let changed = false;
+        const reread = new Set<string>();
         for (const change of event.changes) {
             const rel = root.uri.relative(change.resource)?.toString();
             if (rel === undefined) {
@@ -419,8 +420,9 @@ export class FolderMapModel {
                     }
                 }
             }
-            if (rel !== '' && change.type !== FileChangeType.UPDATED && this.drop(parent)) {
-                changed = true;
+            /* something added or removed: read the folder again, keeping what is shown until the new listing is in */
+            if (rel !== '' && change.type !== FileChangeType.UPDATED && this.listings.has(parent)) {
+                reread.add(parent);
             }
             if (change.type === FileChangeType.DELETED) {
                 for (const key of [...this.listings.keys()]) {
@@ -434,6 +436,26 @@ export class FolderMapModel {
         if (changed) {
             this.fireChange(false);
         }
+        for (const path of reread) {
+            this.reread(path);
+        }
+    }
+
+    protected async reread(path: string): Promise<void> {
+        const entry = this.entry(path);
+        if (!entry) {
+            return;
+        }
+        const generation = this.generation;
+        this.pending.delete(path);
+        const list = await this.read(entry);
+        if (generation !== this.generation || !this.listings.has(path)) {
+            return;
+        }
+        this.listings.set(path, list);
+        /* the whole tree stays loaded: new folders get their listings too */
+        await this.loadAll(list.filter(e => e.isDir && !e.ignored && !this.listings.has(e.path)));
+        this.fireChange(false);
     }
 
     protected drop(path: string): boolean {

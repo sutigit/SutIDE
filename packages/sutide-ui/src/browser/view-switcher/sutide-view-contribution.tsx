@@ -12,6 +12,7 @@ import { FrontendApplicationContribution, KeybindingContribution, KeybindingRegi
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView } from '../new-view/folder-map-view.js';
+import { NoteBox } from '../new-view/note-box.js';
 import { FileLeaf } from '../new-view/file-leaf.js';
 import { setVerticalKeys } from '../new-view/leaf-vim.js';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
@@ -49,6 +50,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.keyRouter.register(event => this.mapKey(event), 0);
         /* ⌘S and Esc reach the open file even while typing in it */
         this.keyRouter.register(event => this.leaf.globalKey(event), 50, true);
+        /* ⌘N closes an open note, even while typing in it */
+        this.keyRouter.register(event => NoteBox.key(event), 100, true);
         this.keyRouter.start();
         const applyKeys = () => {
             this.jUp = this.preferences.get<boolean>(SUTIDE_J_UP) ?? true;

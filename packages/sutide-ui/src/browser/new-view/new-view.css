@@ -1362,3 +1362,92 @@ body.sutide-mode-new #theia-app-shell {
   font: 600 11px/1.3 'SF Mono', ui-monospace, Menlo, monospace;
 }
 .sutide-map .ft-lgo:hover { background: var(--m-raised); }
+
+/* ---- Notes (step 7): a light tab on noted things, the brightest mark on a dark screen ---- */
+
+.sutide-map .node.has-note,
+.sutide-map .ft-item.has-note { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3); overflow: visible; }
+.sutide-map .node.has-note::before,
+.sutide-map .ft-item.has-note::before {
+  content: 'NOTE';
+  position: absolute;
+  top: -9px;
+  right: 14px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f5f5f7;
+  color: #111113;
+  font: 700 9px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  letter-spacing: .06em;
+  pointer-events: none;
+}
+.sutide-map .node.has-note.focus,
+.sutide-map .ft-item.has-note.focus { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.75), 0 10px 26px rgba(0, 0, 0, 0.55); }
+/* the rail: a small tab only */
+.sutide-map .sm-leaf.rail .ft-item.has-note::before { content: ''; top: -3px; right: 9px; width: 14px; height: 4px; padding: 0; border-radius: 2px; }
+/* the Atlas: a small light square */
+.sutide-map .znode.has-note { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.5); }
+.sutide-map .znode.has-note::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 2px;
+  background: #f5f5f7;
+}
+
+/* noted lines: bold number, a bar in the gutter, the note's first line as a tag at the end */
+.sutide-map .monaco-editor .sn-ln { color: #f5f5f7 !important; font-weight: 700; }
+.sutide-map .monaco-editor .sn-gut { background: #f5f5f7; width: 3px !important; margin-left: 4px; border-radius: 2px; }
+.sutide-map .monaco-editor .sn-ltag {
+  margin-left: 18px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: #f5f5f7;
+  color: #111113 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* the note box */
+.sutide-map .sn-zonehost { position: absolute; inset: 0; pointer-events: none; }
+.sutide-map .sn-box {
+  position: absolute;
+  z-index: 9;
+  display: none;
+  box-sizing: border-box;
+  width: 320px;
+  padding: 10px 12px 8px;
+  border-radius: 12px;
+  background: rgba(44, 44, 48, 0.97);
+  border: 1px solid rgba(245, 245, 247, 0.5);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  color: var(--m-text, #f5f5f7);
+  pointer-events: auto;
+}
+.sutide-map .sn-box.open { display: block; animation: sn-in .18s var(--m-ease, ease-out); }
+@keyframes sn-in { from { opacity: 0; transform: translateY(4px); } }
+.sutide-map .sn-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--m-text-2, rgba(235, 235, 245, 0.7)); font-size: 11px; font-weight: 600; min-width: 0; }
+.sutide-map .sn-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sutide-map .sn-tag { flex: none; padding: 2px 6px; border-radius: 5px; background: #f5f5f7; color: #111113; font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.sutide-map .sn-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--m-text, #f5f5f7);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+}
+.sutide-map .sn-foot { margin-top: 6px; color: var(--m-text-3, rgba(235, 235, 245, 0.4)); font-size: 11px; }
+.sutide-map .sn-foot kbd { font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 2px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); }
+.sutide-map .sn-input:focus, .sutide-map .sn-input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }

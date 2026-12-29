@@ -32,6 +32,8 @@ import { kindOf } from './kind.js';
 import { LeafVim } from './leaf-vim.js';
 import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
+import { NotesStore } from './notes-store.js';
+import { LineNotes } from './line-notes.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
 const SLOW = 'cubic-bezier(.45,0,.25,1)';
@@ -76,6 +78,8 @@ export class FileLeaf {
     @inject(MonacoTextModelService) protected readonly textModels: MonacoTextModelService;
     @inject(ContextKeyService) protected readonly contextKeys: ContextKeyService;
     @inject(SutideAi) protected readonly ai: SutideAi;
+    @inject(NotesStore) protected readonly notes: NotesStore;
+    protected lineNotes: LineNotes | undefined;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
 
@@ -140,6 +144,19 @@ export class FileLeaf {
     /** the focused item: a file, or a folder of the tree */
     get current(): MapEntry | undefined { return this._open ? this.items[this.idx] : undefined; }
     /** where the cursor is, while in the code */
+    /** the focused tree item on screen (a note box sits by it) */
+    itemRect(): DOMRect | undefined {
+        return this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
+    }
+
+    /** notes changed: the tree's note tabs follow */
+    notesChanged(): void {
+        if (this._open) {
+            this.renderRows(true);
+            this.paint();
+        }
+    }
+
     get codePlace(): CodePlace | undefined {
         const pos = this.inCode && this.shown ? this.editor?.getControl().getPosition() : undefined;
         return pos && this.shown ? { path: this.shown, line: pos.lineNumber, column: pos.column } : undefined;
@@ -308,10 +325,20 @@ export class FileLeaf {
         if (!this._open) {
             return false;
         }
+        const mod = isOSX ? event.metaKey : event.ctrlKey;
+        /* ⌘N in the code: a note on the cursor line (from insert mode too; not while a ⌘I prompt is open) */
+        if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n' && this.inEditor && this.editor?.isFocused()) {
+            if (this.code?.busy) {
+                this.flash('Close the ⌘I prompt first');
+            } else {
+                this.vim?.toNormal();
+                this.lineNotes?.toggle();
+            }
+            return true;
+        }
         if (this.code?.key(event)) {
             return true;
         }
-        const mod = isOSX ? event.metaKey : event.ctrlKey;
         if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
             this.save();
             return true;
@@ -506,6 +533,7 @@ export class FileLeaf {
             control.setPosition({ lineNumber: 1, column: 1 });
         }
         this.shown = entry.path;
+        this.lineNotes?.show(entry.path);
         control.updateOptions({ readOnly: !!ref.object.readOnly });
         this.updateHeader();
     }
@@ -555,6 +583,7 @@ export class FileLeaf {
                 this.updateHeader();
             }
         });
+        m.onDidSaveModel(() => this.lineNotes?.saved(path));
         m.onDirtyChanged(() => {
             this.itemsEl.querySelector(`.ft-item[data-path="${CSS.escape(path)}"]`)?.classList.toggle('dirty', m.dirty);
             if (this.shown === path) {
@@ -567,6 +596,7 @@ export class FileLeaf {
         for (const [path, ref] of [...this.refs]) {
             const inFront = this._open && (path === keep || path === this.shown);
             if (!inFront && !ref.object.dirty && !this.touched.has(path)) {
+                this.lineNotes?.forget(path);
                 ref.dispose();
                 this.refs.delete(path);
                 this.views.delete(path);
@@ -643,6 +673,8 @@ export class FileLeaf {
                 this.vim = new LeafVim(control, this.el.querySelector('.sl-vimbar') as HTMLElement, () => this.updateHeader(), m => this.flash(m),
                     { save: () => this.save(), close: () => this.close() });
                 this.vim.attach();
+                this.lineNotes = new LineNotes(control, this.notes, m => this.flash(m));
+                this.lineNotes.show(this.shown);
                 this.vim.onJump = (line, column) => {
                     if (this.shown && this.inEditor) {
                         this.onDidJumpEmitter.fire({ path: this.shown, line, column });
@@ -771,7 +803,7 @@ export class FileLeaf {
         const html: string[] = [];
         for (let i = a; i <= b; i++) {
             const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
-            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}`;
+            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}`;
             html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
                 + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
                 + `${f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`}</button>`);

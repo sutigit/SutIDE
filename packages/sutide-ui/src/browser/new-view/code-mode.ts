@@ -434,6 +434,8 @@ export class CodeMode implements Disposable {
         const one = kind === 'line' || count === 1;
         const ask = this.mode === 'ask';
         this.box.classList.toggle('ask', ask);
+        /* the chip shows the key that sends: Enter asks, ⌘I generates */
+        (this.box.querySelector('.cm-tag') as HTMLElement).textContent = ask ? 'Enter' : '⌘I';
         this.box.querySelectorAll<HTMLElement>('.cm-switch span').forEach(el => el.classList.toggle('on', el.dataset.mode === this.mode));
         this.what.textContent = ask
             ? (kind === 'write' ? 'Ask about the code here' : one ? 'Ask about this line' : `Ask about ${count} lines`)
@@ -447,7 +449,7 @@ export class CodeMode implements Disposable {
     protected footHint(): string {
         return this.mode === 'ask'
             ? '<kbd>Enter</kbd> ask <i>·</i> <kbd>Shift</kbd><kbd>Enter</kbd> new line <i>·</i> <kbd>Tab</kbd> code <i>·</i> <kbd>Esc</kbd> close'
-            : '<kbd>⌘I</kbd> generate <i>·</i> <kbd>Enter</kbd> new step <i>·</i> <kbd>Tab</kbd> ask <i>·</i> <kbd>Esc</kbd> cancel';
+            : '<kbd>⌘I</kbd> generate <i>·</i> <kbd>Tab</kbd> ask <i>·</i> <kbd>Esc</kbd> cancel';
     }
 
     // ------------------------------------------------------------------ the answer card
@@ -802,7 +804,7 @@ export class CodeMode implements Disposable {
         this.box.classList.remove('busy');
         this.box.classList.add('done');
         const n = this.shown;
-        this.setBar(`<b>${n} ${n === 1 ? 'line' : 'lines'}</b> <i>·</i> ${(this.took / 1000).toFixed(1)}s <i>·</i> <kbd>Tab</kbd> accept <i>·</i> <kbd>Esc</kbd> reject <i>·</i> <kbd>⌘I</kbd> accept and prompt <i>·</i> <kbd>[</kbd> <kbd>]</kbd> start and end`, 'review');
+        this.setBar(`<b>${n} ${n === 1 ? 'line' : 'lines'}</b> <i>·</i> ${(this.took / 1000).toFixed(1)}s <i>·</i> <kbd>Tab</kbd> accept <i>·</i> <kbd>Esc</kbd> reject <i>·</i> <kbd>⌘I</kbd> accept and prompt`, 'review');
         const first = this.target!.end + 1;
         this.control.focus();
         this.control.setPosition({ lineNumber: first, column: this.control.getModel()!.getLineFirstNonWhitespaceColumn(first) || 1 });

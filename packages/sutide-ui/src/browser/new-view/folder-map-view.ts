@@ -23,6 +23,8 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import { kindOf } from './kind.js';
 import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
+import { NotesStore } from './notes-store.js';
+import { NoteBox } from './note-box.js';
 import { AtlasHost, AtlasView, FOCUS_X, fileIcon, folderIcon } from './atlas-view.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
@@ -59,10 +61,10 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
 @injectable()
@@ -73,6 +75,8 @@ export class FolderMapView implements AtlasHost {
     @inject(CommandService) protected readonly commands: CommandService;
     @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
+    @inject(NotesStore) protected readonly notes: NotesStore;
+    protected noteBox: NoteBox;
 
     protected drawerWasOpen = false;
 
@@ -143,6 +147,8 @@ export class FolderMapView implements AtlasHost {
             </div>`;
         const q = <E extends Element>(s: string) => host.querySelector(s) as E;
         this.mainEl = q('.sm-main');
+        this.noteBox = new NoteBox(this.mainEl);
+        this.toDispose.push(this.notes.onDidChange(() => this.markNotes()));
         this.titleText = q('.sm-title b');
         this.lvlEl = q('.sm-lvl');
         this.ignoredBtn = q('.sm-ignored');
@@ -230,6 +236,9 @@ export class FolderMapView implements AtlasHost {
         }
         this.emptyEl.style.display = 'none';
         const fresh = root.uri.toString() !== this.rootKey;
+        if (fresh) {
+            this.notes.load(root.uri);
+        }
         if (fresh) {
             /* a different project: start in the Atlas View, on the first top-level item */
             this.rootKey = root.uri.toString();
@@ -358,7 +367,7 @@ export class FolderMapView implements AtlasHost {
         if (it.hidden) {
             return '';
         }
-        const e = it.e, ign = e.ignored ? ' ignored' : '';
+        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '');
         const pos = `data-c="${c}" data-i="${i}" data-path="${esc(e.path)}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
         if (it.file) {
             return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small></button>`;
@@ -711,6 +720,11 @@ export class FolderMapView implements AtlasHost {
         if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
             this.pressKey('^i');
             this.forward();
+            return true;
+        }
+        if ((isOSX ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && k0 === 'n') {
+            this.pressKey('n');
+            this.noteKey();
             return true;
         }
         if (event.metaKey || event.ctrlKey || event.altKey) {
@@ -1380,6 +1394,58 @@ export class FolderMapView implements AtlasHost {
     }
 
     // ------------------------------------------------------------------ the File View (the leaf)
+
+    // ------------------------------------------------------------------ notes
+
+    /** ⌘N on the focused node (Atlas, Folder View) or the focused item of the File View's tree. */
+    protected noteKey(): void {
+        if (this.noteBox.isOpen) {
+            this.noteBox.close();
+            return;
+        }
+        let entry: MapEntry | undefined, rect: DOMRect | undefined;
+        if (this.leaf.isOpen) {
+            entry = this.leaf.current;
+            rect = this.leaf.itemRect();
+        } else if (this.zoom) {
+            const f = this.atlas.focused;
+            entry = f && this.model.entry(f.path);
+            rect = this.atlas.focusRect();
+        } else if (!this.top || this.C.length) {
+            const it = this.C[this.fi] ?? this.P[0];
+            entry = it?.e;
+            rect = this.nodeEl(this.fi)?.getBoundingClientRect();
+        }
+        if (!entry || !rect) {
+            this.flash('Nothing here to note');
+            return;
+        }
+        const e = entry, was = this.notes.get(e.path, e.isDir);
+        this.noteBox.open({
+            what: e.path ? e.name : this.model.root?.name ?? '',
+            text: was,
+            done: async text => {
+                this.focusHost();
+                if (text.trim() === was.trim()) {
+                    return;
+                }
+                await this.notes.set(e.path, e.isDir, text);
+                this.flash(!text.trim() ? 'Note deleted' : was ? 'Note saved' : 'Note added');
+            }
+        });
+        this.noteBox.placeBy(rect);
+    }
+
+    noted(path: string): boolean {
+        return this.notes.has(path);
+    }
+
+    /** Notes changed: every view's marks follow. */
+    protected markNotes(): void {
+        this.graph.querySelectorAll<HTMLElement>('.node[data-path]').forEach(b => b.classList.toggle('has-note', this.notes.has(b.dataset.path!)));
+        this.atlas.markNotes();
+        this.leaf.notesChanged();
+    }
 
     /** Where the Folder View's nodes are on screen, by path. */
     protected graphRects(): Rects {

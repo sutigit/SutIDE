@@ -25,6 +25,8 @@ export interface AtlasHost {
     calm(): boolean;
     setTitle(view: string, path: string): void;
     afterFocus(): void;
+    /** whether a folder or file has a note */
+    noted(path: string): boolean;
 }
 
 export interface ZItem {
@@ -249,7 +251,7 @@ export class AtlasView {
         for (let k = a; k < ids.length && ZI[ids[k]].y <= hi; k++) {
             const i = ids[k], it = ZI[i];
             const all = it.file ? 0 : model.children(it.path)?.length ?? 0;
-            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
+            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
                 + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : ''}</button>`);
             if (it.kids.length) {
                 const x1 = it.x + S.w;
@@ -277,6 +279,18 @@ export class AtlasView {
     }
 
     /** Sets the state classes on one column's rendered nodes and frames. */
+    /** Notes changed: the note marks follow, without a re-render. */
+    markNotes(): void {
+        for (const col of this.cols ?? []) {
+            for (const [i, el] of col.els) {
+                const it = this.ZI[i];
+                if (it) {
+                    el.classList.toggle('has-note', this.h.noted(it.path));
+                }
+            }
+        }
+    }
+
     protected classes(c: number): void {
         const col = this.cols[c], ZI = this.ZI, f = ZI[this.zf];
         if (!f) {
@@ -284,6 +298,9 @@ export class AtlasView {
         }
         for (const [i, el] of col.els) {
             const it = ZI[i];
+            if (!it) {
+                continue;
+            }
             el.classList.toggle('focus', i === this.zf);
             el.classList.toggle('onpath', i !== this.zf && this.onPath.has(i));
             el.classList.toggle('lit', it.pi === f.pi && f.pi >= 0);
@@ -424,9 +441,11 @@ export class AtlasView {
             return;
         }
         const [o, p, n] = this.line;
-        p.setAttribute('d', this.lineSet.keep.map(i => this.linkD(i)).join(''));
-        n.setAttribute('d', this.lineSet.add.map(i => this.linkD(i)).join(''));
-        o.setAttribute('d', this.lineSet.old.filter(i => this.ZI[i] && this.ZI[i].pi >= 0).map(i => this.linkD(i)).join(''));
+        /* after a rebuild (a folder appeared) the saved ids may point past the new tree */
+        const ok = (i: number) => !!this.ZI[i] && this.ZI[i].pi >= 0 && !!this.ZI[this.ZI[i].pi];
+        p.setAttribute('d', this.lineSet.keep.filter(ok).map(i => this.linkD(i)).join(''));
+        n.setAttribute('d', this.lineSet.add.filter(ok).map(i => this.linkD(i)).join(''));
+        o.setAttribute('d', this.lineSet.old.filter(ok).map(i => this.linkD(i)).join(''));
     }
 
     // ------------------------------------------------------------------ focus
