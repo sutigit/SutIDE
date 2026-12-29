@@ -22,7 +22,7 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import { kindOf } from './kind.js';
-import { FileLeaf, LeafClose } from './file-leaf.js';
+import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
 import { AtlasHost, AtlasView, FOCUS_X, fileIcon, folderIcon } from './atlas-view.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
@@ -52,7 +52,7 @@ interface Item {
     hidden?: boolean;
 }
 
-interface Place { v: ViewName; path: string }
+interface Place { v: ViewName | 'code'; path: string; line?: number; column?: number }
 interface Snap { rects: Map<string, DOMRect>; fills: Map<string, [string, string]>; ghost?: HTMLElement }
 interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 
@@ -61,8 +61,8 @@ const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')
 const KEYS: Record<string, string> = {
     folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
     atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
-    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward'
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward',
+    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
 @injectable()
@@ -161,7 +161,10 @@ export class FolderMapView implements AtlasHost {
             this.setTitle('File View', path);
         });
         this.leaf.onDidChangeMode(() => this.showKeys());
-        this.drawer.onDidOpenFile(({ entry, rect }) => this.openFile(entry, rect));
+        this.leaf.onDidJump(p => this.pushPlace({ v: 'code', path: p.path, line: p.line, column: p.column }));
+        this.leaf.flasher = m => this.flash(m);
+        this.leaf.onNav = back => back ? this.back() : this.forward();
+        this.drawer.onDidOpenFile(({ entry }) => this.openFile(entry));
         this.drawer.onDidToggle(open => host.classList.toggle('drawer-open', open));
         q<HTMLElement>('.sm-drawer-toggle').addEventListener('click', () => {
             this.toggleDrawer();
@@ -169,6 +172,11 @@ export class FolderMapView implements AtlasHost {
         });
         q<HTMLElement>('.sm-drawer').addEventListener('click', () => this.focusHost());
         this.graph.addEventListener('click', e => this.onClick(e));
+        this.keysEl.addEventListener('click', e => {
+            if ((e.target as HTMLElement).closest('.sm-vimkeys')) {
+                this.flash('A guide to the vim keys is coming · for now they work as in vim');
+            }
+        });
         this.ignoredBtn.addEventListener('click', () => { this.toggleIgnored(); this.focusHost(); });
         this.emptyEl.addEventListener('click', e => this.onEmptyClick(e));
         let wh = '';
@@ -722,6 +730,10 @@ export class FolderMapView implements AtlasHost {
             k === 'd' ? this.keyD() : this.keyF();
             return true;
         }
+        if (event.shiftKey && this.leaf.isOpen && ['h', 'j', 'k', 'l'].includes(k)) {
+            this.pressKey(k.toUpperCase());
+            return this.leaf.scrollKey(k, event);
+        }
         if (!['h', 'j', 'k', 'l'].includes(k) || event.shiftKey) {
             return k === ' ';
         }
@@ -775,7 +787,7 @@ export class FolderMapView implements AtlasHost {
         /* a second F just after the Atlas -> Folder View dive started: the file straight away */
         const it = this.C[this.fi];
         if (it?.file) {
-            this.openFile(it.e, this.nodeEl(this.fi)?.getBoundingClientRect());
+            this.openFile(it.e, this.graphRects());
         } else {
             this.flash('Already in the Folder View · F on a file opens it');
         }
@@ -790,8 +802,7 @@ export class FolderMapView implements AtlasHost {
             if (this.dWait) {
                 window.clearTimeout(this.dWait);
                 this.dWait = 0;
-                this.leaf.close();
-                this.zoomOut();
+                this.leafToAtlas();
                 return;
             }
             this.dWait = window.setTimeout(() => {
@@ -1115,13 +1126,13 @@ export class FolderMapView implements AtlasHost {
     }
 
     /** The view as it is on screen right now, even mid-move, as a ghost to fly through. */
-    protected leave(): Leave | undefined {
+    protected leave(src: HTMLElement = this.graph, at?: { x: number; y: number }): Leave | undefined {
         if (this.calm()) {
             return undefined;
         }
-        const from = this.focusPt();
-        const ghost = this.graph.cloneNode(true) as HTMLElement;
-        const live = [this.graph, ...this.graph.querySelectorAll<HTMLElement>('*')], copy = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')];
+        const from = at ?? this.focusPt();
+        const ghost = src.cloneNode(true) as HTMLElement;
+        const live = [src, ...src.querySelectorAll<HTMLElement>('*')], copy = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')];
         live.forEach((el, i) => {
             if (!el.getAnimations().length || !copy[i]) {
                 return;
@@ -1133,30 +1144,38 @@ export class FolderMapView implements AtlasHost {
         ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
         ghost.classList.add('ghost', 'zghost');
         ghost.style.transition = 'none';
-        this.stage.querySelectorAll('.sm-graph.ghost').forEach(g => g.remove());
-        this.stage.appendChild(ghost);
+        this.mainEl.querySelectorAll('.ghost').forEach(g => g.remove());
+        if (src === this.graph) {
+            this.stage.appendChild(ghost);
+        } else {
+            ghost.style.transformOrigin = '0 0';
+            ghost.style.pointerEvents = 'none';
+            this.mainEl.appendChild(ghost);
+        }
         return { ghost, from };
     }
 
-    protected arrive(lv: Leave | undefined, dir: 'out' | 'in'): void {
+    protected arrive(lv: Leave | undefined, dir: 'out' | 'in', target: HTMLElement = this.graph, at?: { x: number; y: number }): void {
         if (!lv) {
             return;
         }
-        const to = this.focusPt(), opt = { duration: T.zDive, easing: SLOW };
+        const to = at ?? this.focusPt(), opt = { duration: T.zDive, easing: SLOW };
         const d = { x: to.x - lv.from.x, y: to.y - lv.from.y }, back = { x: -d.x, y: -d.y };
-        const g = lv.ghost, gb = g.style.transform, nb = this.graph.style.transform;
+        const g = lv.ghost, gb = g.style.transform, nb = target.style.transform;
         const kg = dir === 'out' ? T.zFar : T.zNear, kn = dir === 'out' ? T.zNear : T.zFar;
         g.animate([{ transform: gb, opacity: g.style.opacity || 1 }, { opacity: 0, offset: 0.45 }, { transform: this.aroundPt(gb, lv.from, kg, d), opacity: 0 }], { ...opt, fill: 'forwards' }).onfinish = () => g.remove();
         window.setTimeout(() => g.remove(), T.zDive + 100);
-        const arr = this.graph.animate([{ transform: this.aroundPt(nb, to, kn, back), opacity: 0 }, { opacity: 0, offset: 0.3 }, { transform: nb, opacity: 1 }], opt);
+        const arr = target.animate([{ transform: this.aroundPt(nb, to, kn, back), opacity: 0 }, { opacity: 0, offset: 0.3 }, { transform: nb || 'none', opacity: 1 }], opt);
         this.fly = dir === 'in' ? { lv, arr, at: performance.now() } : undefined;
     }
 
     /** D: out to the Atlas View, on the item you were on. */
-    protected zoomOut(): void {
-        const path = this.here().path;
-        this.mark();
-        const lv = this.leave();
+    protected zoomOut(given?: Leave, at?: string): void {
+        const path = at ?? this.here().path;
+        if (!given) {
+            this.mark();
+        }
+        const lv = given ?? this.leave();
         cancelAnimationFrame(this.slide.raf);
         this.slide.raf = 0;
         this.zoom = true;
@@ -1180,19 +1199,38 @@ export class FolderMapView implements AtlasHost {
         await this.setFolderTo(path);
         this.draw();
         this.drawFocus(false);
-        this.arrive(lv, 'in');
-        this.prefetch();
         const it = this.C[this.fi];
         if (openIt && it?.file) {
-            this.openFile(it.e, undefined, true);
+            /* F F: the File View itself comes in; the Folder View is never shown */
+            this.jbusy = true;
+            try {
+                this.openFile(it.e);
+            } finally {
+                this.jbusy = false;
+            }
+            this.arrive(lv, 'in', this.leaf.el, this.leaf.focusPoint());
+            return;
         }
+        this.arrive(lv, 'in');
+        this.prefetch();
+    }
+
+    /** D D: the File View, exactly as it looks, dives out while the Atlas comes in. */
+    protected leafToAtlas(): void {
+        const path = this.leaf.current?.path ?? '';
+        this.mark();
+        const lv = this.leave(this.leaf.el, this.leaf.focusPoint());
+        this.landing = false;
+        this.leaf.close(false);
+        this.zoomOut(lv, path);
     }
 
     // ------------------------------------------------------------------ jump list
 
     protected here(): Place {
         if (this.leaf.isOpen) {
-            return { v: 'file', path: this.leaf.current?.path ?? '' };
+            const c = this.leaf.codePlace;
+            return c ? { v: 'code', path: c.path, line: c.line, column: c.column } : { v: 'file', path: this.leaf.current?.path ?? '' };
         }
         if (this.zoom) {
             return { v: 'atlas', path: this.atlas.focused?.path ?? '' };
@@ -1205,13 +1243,21 @@ export class FolderMapView implements AtlasHost {
         if (this.jbusy || !this.model.root) {
             return;
         }
-        const h = this.here(), last = this.jl[this.jl.length - 1];
+        this.pushPlace(this.here());
+    }
+
+    protected same(a: Place | undefined, b: Place): boolean {
+        return !!a && a.v === b.v && a.path === b.path && a.line === b.line && a.column === b.column;
+    }
+
+    /** Saves a place in the jump list (also vim's own jumps in the code: one list for the whole app). */
+    protected pushPlace(h: Place): void {
+        if (this.jbusy) {
+            return;
+        }
         this.jl = this.jl.slice(0, this.ji);
-        if (!last || last.v !== h.v || last.path !== h.path || this.jl.length !== this.ji) {
-            const l2 = this.jl[this.jl.length - 1];
-            if (!l2 || l2.v !== h.v || l2.path !== h.path) {
-                this.jl.push(h);
-            }
+        if (!this.same(this.jl[this.jl.length - 1], h)) {
+            this.jl.push(h);
         }
         if (this.jl.length > 100) {
             this.jl.shift();
@@ -1221,8 +1267,8 @@ export class FolderMapView implements AtlasHost {
 
     protected back(): void {
         if (this.ji === this.jl.length) {
-            const h = this.here(), l = this.jl[this.jl.length - 1];
-            if (!l || l.v !== h.v || l.path !== h.path) {
+            const h = this.here();
+            if (!this.same(this.jl[this.jl.length - 1], h)) {
                 this.jl.push(h);
             }
             this.ji = this.jl.length - 1;
@@ -1246,8 +1292,26 @@ export class FolderMapView implements AtlasHost {
     protected async goPlace(to: Place): Promise<void> {
         this.jbusy = true;
         try {
-            this.flash(`${to.v === 'atlas' ? 'Atlas' : to.v === 'file' ? 'File' : 'Folder'} · ${to.path || this.model.root?.name}`);
+            const label = { atlas: 'Atlas', file: 'File', folder: 'Folder', code: 'Code' }[to.v];
+            this.flash(`${label} · ${to.path || this.model.root?.name}${to.line ? ` · line ${to.line}` : ''}`);
             const entry = this.model.entry(to.path);
+            if (to.v === 'code') {
+                if (!entry) {
+                    return;
+                }
+                if (!this.leaf.isOpen) {
+                    if (this.zoom) {
+                        await this.zoomTo(to.path, true);
+                    } else {
+                        await this.setFolderTo(to.path);
+                        this.draw();
+                        this.drawFocus(false);
+                        this.openFile(entry, this.graphRects());
+                    }
+                }
+                await this.leaf.goCode(entry, to.line ?? 1, to.column ?? 1);
+                return;
+            }
             if (to.v === 'file') {
                 if (!entry) {
                     return;
@@ -1268,7 +1332,7 @@ export class FolderMapView implements AtlasHost {
                     this.draw();
                     this.drawFocus(false);
                 }
-                this.openFile(entry, this.nodeEl(this.fi)?.getBoundingClientRect());
+                this.openFile(entry, this.graphRects());
                 return;
             }
             if (this.leaf.isOpen) {
@@ -1317,8 +1381,17 @@ export class FolderMapView implements AtlasHost {
 
     // ------------------------------------------------------------------ the File View (the leaf)
 
-    /** Opens a file: the views step aside, the drawer closes, the leaf takes over. */
-    openFile(entry: MapEntry, fromRect?: DOMRect, instant?: boolean): void {
+    /** Where the Folder View's nodes are on screen, by path. */
+    protected graphRects(): Rects {
+        const r: Rects = new Map();
+        if (!this.zoom) {
+            this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => r.set(b.dataset.path!, b.getBoundingClientRect()));
+        }
+        return r;
+    }
+
+    /** Opens a file: the Folder View steps aside, the drawer closes, the File View takes over. */
+    openFile(entry: MapEntry, from?: Rects): void {
         if (!this.leaf.isOpen) {
             this.mark();
             this.drawerWasOpen = this.drawer.open;
@@ -1331,26 +1404,56 @@ export class FolderMapView implements AtlasHost {
         }
         this.drawer.toggle(false);
         this.host.classList.add('leafing');
-        this.leaf.open(entry, instant ? undefined : fromRect);
+        this.leaf.open(entry, from);
         this.setTitle('File View', entry.path);
     }
 
-    protected async leafClosed({ path, rect }: LeafClose): Promise<void> {
+    /** false while D D dives out: the Folder View is never drawn */
+    protected landing = true;
+
+    protected async leafClosed({ path, rects, enter, file }: LeafClose): Promise<void> {
         this.host.classList.remove('leafing');
         if (this.drawerWasOpen) {
             this.drawer.toggle(true);
         }
         this.focusHost();
+        if (!this.landing) {
+            this.landing = true;
+            return;
+        }
         const to = this.closing;
         this.closing = undefined;
         if (!this.jbusy) {
-            this.mark2(path);
-        }
-        /* land on the file in the Folder View, moving to its folder if it was opened from the drawer */
-        if (!this.C.some(c => c.e.path === path)) {
-            await this.setFolderTo(path);
+            this.mark2(file ?? path);
         }
         this.zoom = false;
+        if (enter !== undefined) {
+            /* l on a folder of the tree: into it in the Folder View; the folder becomes the parent,
+               "Open in Folder View" turns into the child you land on */
+            const e = this.model.entry(enter);
+            if (e) {
+                await this.model.ensureFolder(e);
+            }
+            const parts = enter.split('/');
+            this.top = false;
+            this.trail = parts.map((_, k) => parts.slice(0, k + 1).join('/'));
+            this.layout();
+            const back = this.C.findIndex(c => c.e.path === this.lastIn.get(enter));
+            this.fi = back >= 0 ? back : this.C.length > 2 ? 1 : 0;
+            this.draw();
+            this.drawFocus(false);
+            const lgo = rects.get(LGO);
+            if (lgo && this.C[this.fi]) {
+                rects.set(this.C[this.fi].e.path, lgo);
+            }
+            this.arriveFromLeaf(rects);
+            this.prefetch();
+            return;
+        }
+        /* land on the item in the Folder View, moving to its folder if it was opened from the drawer */
+        if (!this.C.some(c => c.e.path === path) || this.top) {
+            await this.setFolderTo(path);
+        }
         this.fi = Math.max(0, this.C.findIndex(c => c.e.path === path));
         this.draw();
         this.drawFocus(false);
@@ -1363,34 +1466,30 @@ export class FolderMapView implements AtlasHost {
             }
             return;
         }
-        this.arriveFromLeaf(rect);
+        this.arriveFromLeaf(rects);
     }
 
     /** Closing the file is a jump: the file is the place you leave. */
     protected mark2(path: string): void {
-        this.jl = this.jl.slice(0, this.ji);
-        const l = this.jl[this.jl.length - 1];
-        if (!l || l.v !== 'file' || l.path !== path) {
-            this.jl.push({ v: 'file', path });
-        }
-        this.ji = this.jl.length;
+        this.pushPlace({ v: 'file', path });
     }
 
-    /** The file's card glides back to its place; the rest fades in after the first third. */
-    protected arriveFromLeaf(rect: DOMRect | undefined): void {
-        const target = this.nodeEl(this.fi);
-        if (this.calm() || !target) {
+    /** The items glide back to their places; the rest fades in after the first third. */
+    protected arriveFromLeaf(rects: Rects): void {
+        if (this.calm()) {
             return;
         }
-        const opt = { duration: T.pathBack, easing: SLOW };
-        if (rect) {
-            target.animate([{ transform: this.from(rect, target.getBoundingClientRect(), this.cam.s) }, { transform: 'none' }], opt);
-        }
-        this.graph.querySelectorAll('.node, svg, .lens').forEach(el => {
-            if (el !== target) {
-                el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: (el as HTMLElement).style.opacity || 1 }], opt);
+        const opt = { duration: T.pathBack, easing: SLOW }, s = this.cam.s || 1;
+        const late = (el: Element) => el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: (el as HTMLElement).style.opacity || 1 }], opt);
+        this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
+            const a = rects.get(b.dataset.path!);
+            if (a) {
+                b.animate([{ transform: this.from(a, b.getBoundingClientRect(), s) }, { transform: 'none' }], opt);
+            } else {
+                late(b);
             }
         });
+        this.graph.querySelectorAll('svg, .lens').forEach(late);
     }
 
     dispose(): void {

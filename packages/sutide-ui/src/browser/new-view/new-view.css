@@ -1184,3 +1184,181 @@ body.sutide-mode-new #theia-app-shell {
   opacity: .9;
 }
 .sutide-map.leafing .sm-minimap { opacity: 0; }
+
+/* path on top, the view indicator under it */
+.sutide-map .sm-title { top: 14px; }
+.sutide-map .sm-lvl { top: 40px; }
+.sutide-map.leafing .sm-title,
+.sutide-map.leafing .sm-keys,
+.sutide-map.leafing .sm-toast { opacity: 1; pointer-events: none; }
+.sutide-map.leafing .sm-toast:not(.show) { opacity: 0; }
+.sutide-map .sm-keys .sm-vimkeys {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-text-2);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.sutide-map .sm-keys .sm-vimkeys:hover { color: var(--m-text); background: rgba(255, 255, 255, 0.1); }
+
+/* ---- File View (step 9) ---- */
+
+.sutide-map .sm-leaf { inset: 72px 0 24px 0; transform-origin: 0 0; }
+.sutide-map .sm-leaf.ghost { display: block; z-index: 3; }
+
+.sutide-map .ft-tree {
+  position: absolute;
+  left: 20px;
+  top: 0;
+  bottom: 0;
+  width: 232px;
+  transition: width .32s var(--m-ease);
+}
+.sutide-map .ft-items { position: absolute; left: 0; top: 0; will-change: transform; }
+.sutide-map .ft-spine { position: absolute; left: 0; top: 0; width: 40px; overflow: visible; transition: opacity .2s; }
+.sutide-map .ft-spine path { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 1.25; stroke-linecap: round; }
+.sutide-map .sm-leaf.rail .ft-spine { opacity: 0; }
+
+.sutide-map .ft-item,
+.sutide-map .ft-head,
+.sutide-map .ft-lgo {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  font: 500 13px/1 var(--theia-ui-font-family);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.sutide-map .ft-item {
+  left: 36px;
+  width: 196px;
+  height: 38px;
+  border-radius: 10px;
+  background: #18181a;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.3);
+  color: var(--m-text);
+  transition: left .32s var(--m-ease), width .32s var(--m-ease), padding .32s var(--m-ease), background .2s, box-shadow .2s;
+}
+.sutide-map .ft-item:focus, .sutide-map .ft-head:focus, .sutide-map .ft-lgo:focus { outline: none; }
+.sutide-map .ft-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; }
+.sutide-map .ft-item svg { flex: none; }
+.sutide-map .ft-item .fi { stroke: var(--m-text-3); }
+.sutide-map .ft-item .kind {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-text-2);
+  font-size: 10px;
+  font-weight: 600;
+}
+.sutide-map .ft-item .dot { display: none; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--m-text); }
+.sutide-map .ft-item.dirty .dot { display: block; }
+.sutide-map .ft-item.ignored .nm { font-style: italic; color: var(--m-text-2); }
+/* folders only lead back out: muted */
+.sutide-map .ft-item.fold { background: rgba(255, 255, 255, 0.025); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04); color: var(--m-text-2); }
+.sutide-map .ft-item.fold .fo { fill: transparent; stroke: var(--m-text-3); }
+/* the focused item: lifted (the band stays put behind it) */
+.sutide-map .ft-item.focus { background: #2a2a2d; color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.55); }
+.sutide-map .ft-item.focus .fi { stroke: var(--m-text-2); }
+/* the file being edited */
+.sutide-map .ft-item.open { background: rgba(10, 132, 255, 0.2); box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.5), 0 10px 26px rgba(0, 0, 0, 0.5); }
+.sutide-map .ft-item.open .fi { stroke: #64b0ff; }
+
+.sutide-map .ft-head {
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 232px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--m-raised);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--m-text);
+  gap: 10px;
+  transition: width .32s var(--m-ease), padding .32s var(--m-ease);
+}
+.sutide-map .ft-head .fo { flex: none; fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .ft-head .t { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; transition: opacity .2s; }
+.sutide-map .ft-head .t b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.sutide-map .ft-head .t small { font-size: 11px; color: var(--m-text-2); }
+.sutide-map .ft-head .badge { transition: opacity .2s; }
+
+/* Editor View: the tree squeezes into a 40 px rail */
+.sutide-map .sm-leaf.rail .ft-tree { width: 40px; }
+.sutide-map .sm-leaf.rail .ft-head { width: 40px; padding: 0 12px; }
+.sutide-map .sm-leaf.rail .ft-head .t,
+.sutide-map .sm-leaf.rail .ft-head .badge { opacity: 0; }
+.sutide-map .sm-leaf.rail .ft-item { left: 0; width: 40px; padding: 0 12px; }
+.sutide-map .sm-leaf.rail .ft-item .nm,
+.sutide-map .sm-leaf.rail .ft-item .kind { opacity: 0; }
+.sutide-map .sm-leaf.rail .ft-item .dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; }
+
+/* the band behind the focused item, fixed on the center line; the line to the editor */
+.sutide-map .ft-lens {
+  position: absolute;
+  left: 46px;
+  top: calc(var(--hc, 300px) - 27px);
+  width: 216px;
+  height: 54px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  transition: left .32s var(--m-ease), width .32s var(--m-ease), opacity .13s;
+}
+.sutide-map .sm-leaf.rail .ft-lens { left: 12px; width: 56px; }
+.sutide-map .ft-hot {
+  position: absolute;
+  top: calc(var(--hc, 300px) - 1px);
+  left: var(--x1, 252px);
+  width: calc(var(--x0, 316px) - var(--x1, 252px));
+  height: 2px;
+  border-radius: 1px;
+  background: var(--m-accent);
+  pointer-events: none;
+  transition: left .32s var(--m-ease), width .32s var(--m-ease), opacity .13s;
+}
+.sutide-map .sm-leaf.sliding .ft-lens,
+.sutide-map .sm-leaf.sliding .ft-hot { opacity: 0; transition: none; }
+
+.sutide-map .sm-leaf .sl-editor {
+  left: var(--x0, 316px);
+  top: 0;
+  right: 20px;
+  bottom: 6px;
+  transition: left .32s var(--m-ease), box-shadow .2s, opacity .2s;
+}
+.sutide-map .sm-leaf.rail .sl-editor { left: var(--x0, 82px); }
+.sutide-map .sm-leaf.folder .sl-editor { opacity: 0; pointer-events: none; }
+.sutide-map .sl-editor header .sl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--m-text); font-weight: 600; font-size: 13px; }
+
+/* a folder in the tree: no editor, one node to go into it */
+.sutide-map .ft-lgo {
+  display: none;
+  left: var(--x0, 316px);
+  top: calc(var(--hc, 300px) - 19px);
+  height: 38px;
+  border-radius: 10px;
+  background: var(--m-card);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: var(--m-text);
+}
+.sutide-map .sm-leaf.folder .ft-lgo { display: flex; }
+.sutide-map .ft-lgo .fo { fill: var(--m-accent); stroke: var(--m-accent); }
+.sutide-map .ft-lgo kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--m-text-2);
+  font: 600 11px/1.3 'SF Mono', ui-monospace, Menlo, monospace;
+}
+.sutide-map .ft-lgo:hover { background: var(--m-raised); }

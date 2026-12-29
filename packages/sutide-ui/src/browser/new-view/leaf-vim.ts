@@ -41,12 +41,31 @@ export class LeafVim {
         protected readonly ex: { save(): Promise<void>; close(): void }
     ) { }
 
+    /** called with the place a vim jump (G, gg, %, /, n, *, ...) leaves, 1-based */
+    onJump: ((line: number, column: number) => void) | undefined;
+
+    /** Reports vim's own jumps to the app's jump list; one list for the whole app. */
+    protected hookJumps(): void {
+        const vim = (VimMode as unknown as { Vim: { getVimGlobalState_(): { jumpList: { add(cm: unknown, a: { line: number; ch: number }, b: unknown): void; __sutide?: boolean } } } }).Vim;
+        const jl = vim.getVimGlobalState_()?.jumpList;
+        if (!jl || jl.__sutide) {
+            return;
+        }
+        const add = jl.add.bind(jl);
+        jl.add = (cm, oldCur, newCur) => {
+            add(cm, oldCur, newCur);
+            current?.onJump?.(oldCur.line + 1, oldCur.ch + 1);
+        };
+        jl.__sutide = true;
+    }
+
     attach(): void {
         if (this.adapter) {
             return;
         }
         const a = initVimMode(this.control as never, this.bar) as unknown as Adapter;
         this.adapter = a;
+        this.hookJumps();
         a.on('vim-mode-change', (e: { mode: string; subMode?: string }) => {
             this.wasVisual = this.mode === 'visual';
             this.mode = e.mode;

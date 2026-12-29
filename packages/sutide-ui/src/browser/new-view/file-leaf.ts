@@ -1,18 +1,19 @@
 // *****************************************************************************
-// The leaf: an open file in the New view.
-// The file moves into a column with its sibling files on the left, and its
-// contents open on the right in a real Monaco editor, joined by a curve.
-// Behaviour follows the prototype's "leaf"; the look is SutIDE's own.
+// The File View: an open file in the New view, the last of the three views.
+// On the left the file's folder as a small tree (the folder as a header node,
+// then its folders and files); on the right the code in a real Monaco editor.
+// The focused item sits on the center line inside a fixed soft band, lifted;
+// j/k slide the tree past the band on the Folder View's spring. Behaviour and
+// motion follow the approved prototype; the look is SutIDE's own.
 //
-// Keys (Ben's mapping): in the file list j/k preview the previous/next sibling,
-// l or Space go into the code, h or Shift+Space close the file. In the code,
-// Esc goes back to the file list (step 4's vim layer moves this to normal mode).
-// ⌘S saves.
+// Keys (Ben's mapping): in the tree j/k move, l on a file goes into the code,
+// l on a folder goes into it in the Folder View; ⇧J/⇧K scroll the code, ⇧H/⇧L
+// pan it. In the code (the "Editor View") h at the start of a line goes back
+// to the tree; Esc stays vim's. D / DD leave (handled by the view). ⌘S saves.
 //
 // One Monaco editor is reused for every file; each file keeps its own text
 // model, so unsaved changes, undo history, cursor and scroll survive moving
-// around and closing the file. Plain editing for now: the vim layer (step 4)
-// plugs into `editor`.
+// around and closing the file.
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
@@ -28,16 +29,19 @@ import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
 import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
-import { elbow } from './route.js';
 import { LeafVim } from './leaf-vim.js';
 import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
-const EASE = 'cubic-bezier(.2,.8,.2,1)';
-const CARD = 40, HEADER = 44;
+const SLOW = 'cubic-bezier(.45,0,.25,1)';
 const MAX_SIZE = 10 * 1024 * 1024;
 const BINARY = /\.(png|jpe?g|gif|webp|bmp|ico|icns|tiff?|pdf|zip|gz|tgz|xz|bz2|7z|rar|jar|wasm|woff2?|ttf|otf|eot|mp[34]|mov|avi|webm|ogg|wav|flac|exe|dll|so|dylib|node|bin|class|o|a|sqlite|db)$/i;
+
+/* tree geometry, from the prototype: header W+12 wide, items W-24 wide, 38 high, 10 apart, 24 px ticks */
+const TW = 232, HH = 48, NW = 196, IH = 38, GAP = 10, FX = 36, SPX = 12;
+const TREE_LEFT = 20, EDGE = 64, RAIL = 40, RAIL_EDITOR = 82;
+const T = { glide: 480, rail: 320, spring: 19 };
 
 interface Ref { object: MonacoEditorModel; dispose(): void }
 type Control = ReturnType<MonacoEditor['getControl']>;
@@ -46,13 +50,22 @@ type ViewState = ReturnType<Control['saveViewState']>;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fileIcon = '<svg class="fi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
-const folderIcon = '<svg class="fo" width="14" height="14" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+const folderIcon = '<svg class="fo" width="15" height="15" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+
+/** Where things were on screen, by path; '' is the project root. LGO is the "Open in Folder View" node. */
+export type Rects = Map<string, DOMRect>;
+export const LGO = '\u0000lgo';
 
 export interface LeafClose {
     path: string;
-    /** where the file's card was, for the map's arrival animation */
-    rect?: DOMRect;
+    rects: Rects;
+    /** the folder to land in (l on a folder in the tree) */
+    enter?: string;
+    /** the file that was open in the editor */
+    file?: string;
 }
+
+export interface CodePlace { path: string; line: number; column: number }
 
 @injectable()
 export class FileLeaf {
@@ -66,31 +79,27 @@ export class FileLeaf {
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
 
-    protected el: HTMLElement;
-    protected listEl: HTMLElement;
-    protected dirEl: HTMLElement;
-    protected cardsEl: HTMLElement;
-    protected curve: SVGPathElement;
-    protected ports: SVGCircleElement[];
-    protected grad: SVGLinearGradientElement;
+    el: HTMLElement;
+    protected treeEl: HTMLElement;
+    protected itemsEl: HTMLElement;
+    protected headEl: HTMLElement;
+    protected spine: SVGPathElement;
+    protected spineSvg: SVGSVGElement;
     protected edEl: HTMLElement;
-    protected crumbsEl: HTMLElement;
+    protected nameEl: HTMLElement;
     protected metaEl: HTMLElement;
     protected codeEl: HTMLElement;
     protected noteEl: HTMLElement;
-    protected tipEl: HTMLElement;
-    protected toastEl: HTMLElement;
+    protected lgoEl: HTMLElement;
 
-    /** The editor, once a file has been opened. Step 4's vim layer attaches here. */
+    /** The editor, once a file has been opened. */
     editor: MonacoEditor | undefined;
-    /** vim on the editor (step 4) */
     vim: LeafVim | undefined;
-    /** ⌘I Code mode (step 5) */
     code: CodeMode | undefined;
     protected creating: Promise<MonacoEditor> | undefined;
 
     protected dir = '';
-    protected files: MapEntry[] = [];
+    protected items: MapEntry[] = [];
     protected idx = 0;
     protected inEditor = false;
     protected _open = false;
@@ -102,19 +111,39 @@ export class FileLeaf {
     protected readonly touched = new Set<string>();
     protected readonly views = new Map<string, ViewState>();
 
+    /* the tree's slide */
+    protected ky = 0;
+    protected readonly sl = { x: 0, v: 0, raf: 0, last: 0 };
+    protected win = { a: 0, b: -1 };
+    protected rows: { b: HTMLElement; y: number; o: string }[] = [];
+
+    /** shows a hint toast (the view's toast) */
+    flasher: (msg: string) => void = () => undefined;
+    /** ⌃O / ⌃I pressed in the code: the app's jump list, not vim's own */
+    onNav: (back: boolean) => void = () => undefined;
+
     protected readonly onDidCloseEmitter = new Emitter<LeafClose>();
     readonly onDidClose: Event<LeafClose> = this.onDidCloseEmitter.event;
     protected readonly onDidChangeFileEmitter = new Emitter<string>();
-    /** the file in front changed (for the drawer's highlight) */
+    /** the item in front changed (for the drawer's highlight and the title) */
     readonly onDidChangeFile: Event<string> = this.onDidChangeFileEmitter.event;
+    protected readonly onDidChangeModeEmitter = new Emitter<boolean>();
+    /** fires when you go into the code or back to the tree */
+    readonly onDidChangeMode: Event<boolean> = this.onDidChangeModeEmitter.event;
+    protected readonly onDidJumpEmitter = new Emitter<CodePlace>();
+    /** a jump in the code (G, gg, %, search ...): the place it leaves */
+    readonly onDidJump: Event<CodePlace> = this.onDidJumpEmitter.event;
 
     get isOpen(): boolean { return this._open; }
-    /** whether you're in the code (not the file list) */
+    /** whether you're in the code (not the tree) */
     get inCode(): boolean { return this._open && this.inEditor; }
-    protected readonly onDidChangeModeEmitter = new Emitter<boolean>();
-    /** fires when you go into the code or back to the file list */
-    readonly onDidChangeMode: Event<boolean> = this.onDidChangeModeEmitter.event;
-    get current(): MapEntry | undefined { return this._open ? this.files[this.idx] : undefined; }
+    /** the focused item: a file, or a folder of the tree */
+    get current(): MapEntry | undefined { return this._open ? this.items[this.idx] : undefined; }
+    /** where the cursor is, while in the code */
+    get codePlace(): CodePlace | undefined {
+        const pos = this.inCode && this.shown ? this.editor?.getControl().getPosition() : undefined;
+        return pos && this.shown ? { path: this.shown, line: pos.lineNumber, column: pos.column } : undefined;
+    }
 
     /** Any file with unsaved changes, open or not. */
     get hasUnsaved(): boolean {
@@ -125,57 +154,48 @@ export class FileLeaf {
         this.el = el;
         el.setAttribute('aria-hidden', 'true');
         el.innerHTML = `
-            <svg class="sl-curve" aria-hidden="true"><defs><linearGradient id="sl-route" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#0a84ff" stop-opacity=".85"/><stop offset="1" stop-color="#0a84ff" stop-opacity=".35"/></linearGradient></defs>
-              <path/><circle class="port src" r="2.5"/><circle class="port dst" r="2.5"/></svg>
-            <div class="sl-list" role="listbox" aria-label="Files in this folder">
-              <div class="sl-dir">${folderIcon}<span></span></div>
-              <div class="sl-cards"></div>
+            <div class="ft-lens" aria-hidden="true"></div>
+            <div class="ft-hot" aria-hidden="true"></div>
+            <div class="ft-tree" role="listbox" aria-label="This folder">
+              <div class="ft-items"><svg class="ft-spine" aria-hidden="true"><path/></svg><div class="ft-rows"></div></div>
+              <button class="ft-head" type="button" tabindex="-1"></button>
             </div>
+            <button class="ft-lgo" type="button" tabindex="-1">${folderIcon}<span>Open in Folder View</span><kbd>l</kbd></button>
             <section class="sl-editor">
-              <header><span class="sl-crumbs"></span><span class="sl-meta"></span></header>
+              <header><span class="sl-name"></span><span class="sl-meta"></span></header>
               <div class="sl-code"></div>
               <div class="sl-vimbar"></div>
               <div class="sl-note"></div>
-            </section>
-            <div class="sl-tip" role="tooltip"></div>
-            <div class="sl-toast" role="status"></div>`;
-        const q = <T extends Element>(s: string) => el.querySelector(s) as T;
-        this.curve = q('.sl-curve path');
-        this.ports = [q('.sl-curve .src'), q('.sl-curve .dst')];
-        this.grad = q('#sl-route');
-        this.listEl = q('.sl-list');
-        this.dirEl = q('.sl-dir span');
-        this.cardsEl = q('.sl-cards');
+            </section>`;
+        const q = <E extends Element>(s: string) => el.querySelector(s) as E;
+        this.treeEl = q('.ft-tree');
+        this.itemsEl = q('.ft-items');
+        this.headEl = q('.ft-head');
+        this.spineSvg = q('.ft-spine');
+        this.spine = q('.ft-spine path');
         this.edEl = q('.sl-editor');
-        this.crumbsEl = q('.sl-crumbs');
+        this.nameEl = q('.sl-name');
         this.metaEl = q('.sl-meta');
         this.codeEl = q('.sl-code');
         this.noteEl = q('.sl-note');
-        this.tipEl = q('.sl-tip');
-        this.toastEl = q('.sl-toast');
+        this.lgoEl = q('.ft-lgo');
 
-        this.cardsEl.addEventListener('click', e => this.onCardClick(e));
-        this.cardsEl.addEventListener('mouseover', e => this.showTip(e));
-        this.cardsEl.addEventListener('mouseleave', () => this.tipEl.classList.remove('show'));
-        this.listEl.addEventListener('scroll', () => this.placeCurve(), { passive: true });
+        this.itemsEl.addEventListener('click', e => this.onItemClick(e));
+        this.lgoEl.addEventListener('click', () => this.enterFolder());
+        this.headEl.addEventListener('click', () => this.flash('D Folder View · DD Atlas View'));
         /* clicking the code goes into it, like l */
         this.codeEl.addEventListener('mousedown', () => {
             if (this._open && !this.inEditor && this.shown) {
                 this.setInEditor(true, false);
             }
         });
-        new ResizeObserver(() => this._open && this.placeCurve()).observe(el);
-        this.edEl.addEventListener('transitionend', e => {
-            if (e.target === this.edEl && e.propertyName === 'left') {
-                this.placeCurve();
-                this.el.classList.remove('sliding');
-            }
-        });
-        this.model.onDidChange(() => this._open && this.reloadSiblings());
-        this.model.onDidLoad(() => this._open && this.reloadSiblings());
+        new ResizeObserver(() => this._open && this.place(true)).observe(el);
+        window.addEventListener('keyup', e => this.scrollKeyUp(e), true);
+        window.addEventListener('blur', () => this.scrollStop());
+        this.model.onDidChange(() => this._open && this.reloadItems());
+        this.model.onDidLoad(() => this._open && this.reloadItems());
         this.fileService.onDidFilesChange(event => {
-            const f = this.current;
+            const f = this.shownEntry();
             if (!f) {
                 return;
             }
@@ -188,67 +208,83 @@ export class FileLeaf {
         });
     }
 
+    protected shownEntry(): MapEntry | undefined {
+        return this.items.find(i => i.path === this.shown);
+    }
+
     // ------------------------------------------------------------------ open / close
 
-    /** Opens `entry` with its sibling files. `fromRect` is where it was on screen, for the animation. */
-    async open(entry: MapEntry, fromRect?: DOMRect): Promise<void> {
+    /**
+     * Opens `entry` with its folder as the tree. `from` holds where the Folder View's
+     * nodes were on screen (by path), for the glide; none = appear in place.
+     */
+    async open(entry: MapEntry, from?: Rects): Promise<void> {
         const dir = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
         if (this._open && dir === this.dir) {
-            this.select(this.files.findIndex(f => f.path === entry.path), this.inEditor);
+            this.select(this.items.findIndex(f => f.path === entry.path), this.inEditor);
             return;
         }
         this._open = true;
         this.dir = dir;
-        this.files = this.siblings(entry);
-        this.idx = Math.max(0, this.files.findIndex(f => f.path === entry.path));
+        this.items = this.list(entry);
+        this.idx = Math.max(0, this.items.findIndex(f => f.path === entry.path));
         this.inEditor = false;
         this.shown = undefined;
         this.el.setAttribute('aria-hidden', 'false');
         this.el.classList.add('open');
-        this.el.classList.remove('rail', 'coding');
-        /* the folder's own name; the full path is in the header and on hover */
-        this.dirEl.textContent = `${dir ? dir.slice(dir.lastIndexOf('/') + 1) : this.model.root?.name ?? ''}/`;
-        this.dirEl.title = dir || (this.model.root?.name ?? '');
-        this.renderCards();
-        this.scrollToCurrent(false);
+        this.el.classList.remove('rail', 'coding', 'folder', 'leaving');
+        this.el.getAnimations().forEach(a => a.cancel());
+        this.renderHead();
+        this.place(true);
         this.updateHeader();
-        this.placeCurve();
-        this.animateIn(fromRect);
+        this.animateIn(from);
         this.onDidChangeFileEmitter.fire(entry.path);
-        await this.show(entry);
+        await this.showItem();
     }
 
-    close(): void {
+    /** Where the header and the items are on screen, by path. */
+    rects(): Rects {
+        const r: Rects = new Map();
+        r.set(this.dir, this.headEl.getBoundingClientRect());
+        this.itemsEl.querySelectorAll<HTMLElement>('.ft-item').forEach(b => r.set(b.dataset.path!, b.getBoundingClientRect()));
+        if (this.el.classList.contains('folder')) {
+            r.set(LGO, this.lgoEl.getBoundingClientRect());
+        }
+        return r;
+    }
+
+    /** Closes the file. `animated` = the editor fades out by the middle of the glide back. */
+    close(animated = true, enter?: string): void {
         if (!this._open) {
             return;
         }
         this.code?.end(false);
-        const f = this.files[this.idx];
-        const rect = this.cardEl(this.idx)?.getBoundingClientRect();
+        this.scrollStop();
+        const f = this.items[this.idx];
+        const rects = this.rects();
         this.saveView();
         this._open = false;
         this.inEditor = false;
         this.vimModeKey?.set('');
         this.token++;
         this.el.setAttribute('aria-hidden', 'true');
-        this.tipEl.classList.remove('show');
         if (this.editor?.isFocused()) {
             (document.activeElement as HTMLElement | null)?.blur();
         }
-        const done = () => this.el.classList.remove('open', 'leaving');
-        if (calm()) {
+        const done = () => this.el.classList.remove('open', 'leaving', 'rail', 'coding', 'folder', 'sliding');
+        if (!animated || calm()) {
             done();
         } else {
             this.el.classList.add('leaving');
-            this.el.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.985)' }], { duration: 200, easing: 'ease-in' }).onfinish = done;
+            this.el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], { duration: T.glide, easing: SLOW }).onfinish = done;
         }
         this.releaseUntouched();
-        this.onDidCloseEmitter.fire({ path: f.path, rect });
+        this.onDidCloseEmitter.fire({ path: f?.path ?? this.dir, rects, enter, file: this.shown });
     }
 
     // ------------------------------------------------------------------ keys
 
-    /** Keys from the file list (focus is not in the code). */
+    /** Keys from the tree (focus is not in the code). */
     key(key: string): boolean {
         if (!this._open) {
             return false;
@@ -256,12 +292,18 @@ export class FileLeaf {
         switch (key) {
             case 'j': this.select(this.idx - 1, false); break;
             case 'k': this.select(this.idx + 1, false); break;
-            case 'l': this.setInEditor(true, true); break;
+            case 'l':
+                if (this.items[this.idx]?.isDir) {
+                    this.enterFolder();
+                } else {
+                    this.setInEditor(true, true);
+                }
+                break;
         }
         return true;
     }
 
-    /** Keys while anywhere in the New view, the code included: ⌘S and Esc. */
+    /** Keys while anywhere in the New view, the code included: ⌘S, ⌃O / ⌃I and h. */
     globalKey(event: KeyboardEvent): boolean {
         if (!this._open) {
             return false;
@@ -275,63 +317,137 @@ export class FileLeaf {
             return true;
         }
         const inCode = this.inEditor && !!this.editor?.isFocused() && (this.vim?.idle ?? true) && !this.code?.busy;
-        if (!inCode || mod || event.altKey || event.ctrlKey || event.metaKey) {
+        if (!inCode) {
             return false;
         }
-        /* vim normal mode with nothing half-typed: Esc, or h at the first column, back to the file list */
-        if ((event.key === 'Escape' && !this.monacoWantsEscape())
-            || (event.key === 'h' && !event.shiftKey && this.editor!.getControl().getPosition()?.column === 1)) {
+        /* one jump list for the whole app: ⌃O / ⌃I in the code walk it, not vim's own */
+        if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && this.vim?.mode === 'normal'
+            && (event.key.toLowerCase() === 'o' || event.key.toLowerCase() === 'i')) {
+            this.onNav(event.key.toLowerCase() === 'o');
+            return true;
+        }
+        if (mod || event.altKey || event.ctrlKey || event.metaKey) {
+            return false;
+        }
+        /* vim normal mode with nothing half-typed: h at the first column goes back to the tree */
+        if (event.key === 'h' && !event.shiftKey && this.editor!.getControl().getPosition()?.column === 1) {
             this.setInEditor(false, true);
             return true;
         }
         return false;
     }
 
-    /** Esc belongs to Monaco while one of its widgets is up, or to drop a selection or extra cursors. */
-    protected monacoWantsEscape(): boolean {
-        const control = this.editor!.getControl();
-        const sels = control.getSelections() ?? [];
-        if (sels.length > 1 || sels.some(s => !s.isEmpty())) {
+    // ------------------------------------------------------------------ ⇧J/⇧K/⇧H/⇧L: scroll the code from the tree
+
+    protected scr = { raf: 0, key: '', dx: 0, dy: 0, t0: 0, last: 0, moved: 0, step: 0, up: false };
+
+    /** `k` after the j/k swap: 'j' scrolls up, 'k' down, 'h' left, 'l' right. */
+    scrollKey(k: string, event: KeyboardEvent): boolean {
+        const control = this.editor?.getControl();
+        if (!this._open || this.inEditor || !control || !this.shown) {
+            return !!this._open;
+        }
+        if (event.repeat && this.scr.raf) {
             return true;
         }
-        return !!this.codeEl.querySelector('.suggest-widget.visible, .find-widget.visible, .parameter-hints-widget.visible, .rename-box, .zone-widget, .monaco-hover:not(.hidden)');
+        const vertical = k === 'j' || k === 'k';
+        const sign = k === 'j' || k === 'h' ? -1 : 1;
+        const s = this.scr;
+        cancelAnimationFrame(s.raf);
+        Object.assign(s, {
+            key: event.code, dx: vertical ? 0 : sign, dy: vertical ? sign : 0, t0: performance.now(), last: performance.now(), moved: 0,
+            step: vertical ? 4 * (control.getOption(66 /* lineHeight */) as unknown as number || 20) : 64, up: false
+        });
+        const speed = vertical ? 1100 : 700;
+        const tick = (t: number) => {
+            const dt = Math.min(0.034, (t - s.last) / 1000);
+            s.last = t;
+            const ease = Math.min(1, (t - s.t0) / 180);
+            let d = speed * (0.35 + 0.65 * ease) * dt;
+            if (s.up) {
+                d = Math.min(d, s.step - s.moved);
+            }
+            s.moved += d;
+            if (s.dy) {
+                control.setScrollTop(control.getScrollTop() + s.dy * d);
+            } else {
+                control.setScrollLeft(control.getScrollLeft() + s.dx * d);
+            }
+            s.raf = s.up && s.moved >= s.step - 0.5 ? 0 : requestAnimationFrame(tick);
+        };
+        s.raf = requestAnimationFrame(tick);
+        return true;
     }
 
-    // ------------------------------------------------------------------ files
+    /** Letting go glides on to the end of one step, then stops. */
+    protected scrollKeyUp(e: KeyboardEvent): void {
+        if (this.scr.raf && (e.code === this.scr.key || e.key === 'Shift')) {
+            this.scr.up = true;
+            if (this.scr.moved >= this.scr.step) {
+                this.scrollStop();
+            }
+        }
+    }
 
-    protected siblings(entry: MapEntry): MapEntry[] {
-        const kids = (this.model.children(this.dir) ?? []).filter(e => !e.isDir);
+    protected scrollStop(): void {
+        cancelAnimationFrame(this.scr.raf);
+        this.scr.raf = 0;
+    }
+
+    // ------------------------------------------------------------------ items
+
+    /** The folder's folders and files, folders first (the model's order). */
+    protected list(entry: MapEntry): MapEntry[] {
+        const kids = [...(this.model.children(this.dir) ?? [])];
         return kids.some(e => e.path === entry.path) ? kids : [...kids, entry];
     }
 
-    protected reloadSiblings(): void {
-        const cur = this.files[this.idx];
-        const kids = (this.model.children(this.dir) ?? []).filter(e => !e.isDir);
+    protected reloadItems(): void {
+        const cur = this.items[this.idx];
+        const kids = this.model.children(this.dir) ?? [];
         if (!kids.length && !this.model.isFolder(this.dir) && this.dir !== '') {
             return;
         }
-        this.files = kids.some(e => e.path === cur.path) ? kids : [...kids, cur];
-        this.idx = this.files.findIndex(f => f.path === cur.path);
-        this.renderCards();
-        this.placeCurve();
+        this.items = kids.some(e => e.path === cur.path) ? [...kids] : [...kids, cur];
+        this.idx = this.items.findIndex(f => f.path === cur.path);
+        this.renderHead();
+        this.place(true);
     }
 
     protected select(i: number, stayInEditor: boolean): void {
-        if (i < 0 || i >= this.files.length || i === this.idx) {
+        if (i < 0 || i >= this.items.length || i === this.idx) {
             return;
         }
-        this.saveView();
         this.idx = i;
-        this.renderCards();
-        this.scrollToCurrent(true);
-        this.placeCurve();
-        this.updateHeader();
-        this.onDidChangeFileEmitter.fire(this.files[i].path);
-        this.show(this.files[i]).then(() => {
+        this.place(false);
+        this.onDidChangeFileEmitter.fire(this.items[i].path);
+        this.showItem().then(() => {
             if (stayInEditor && this.idx === i) {
                 this.editor?.focus();
             }
         });
+    }
+
+    /** Puts the focused item on the right: a file's code, or the "Open in Folder View" node for a folder. */
+    protected async showItem(): Promise<void> {
+        const it = this.items[this.idx];
+        if (!it) {
+            return;
+        }
+        const wasFolder = this.el.classList.contains('folder');
+        this.el.classList.toggle('folder', it.isDir);
+        if (wasFolder !== it.isDir && !calm()) {
+            (it.isDir ? this.lgoEl : this.edEl).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
+        }
+        this.updateHeader();
+        if (it.isDir) {
+            this.code?.end(false);
+            return;
+        }
+        if (this.shown !== it.path) {
+            this.saveView();
+            await this.show(it);
+        }
     }
 
     /** Puts `entry` in the editor, loading its model if needed. */
@@ -394,6 +510,28 @@ export class FileLeaf {
         this.updateHeader();
     }
 
+    /** Goes to a place in the code (the jump list): the file must be in the tree already, or it opens. */
+    async goCode(entry: MapEntry, line: number, column: number): Promise<void> {
+        if (!this._open || entry.path.slice(0, entry.path.lastIndexOf('/') < 0 ? 0 : entry.path.lastIndexOf('/')) !== this.dir) {
+            await this.open(entry);
+        } else {
+            const i = this.items.findIndex(f => f.path === entry.path);
+            if (i !== this.idx) {
+                this.idx = i;
+                this.place(false);
+                this.onDidChangeFileEmitter.fire(entry.path);
+            }
+            await this.showItem();
+        }
+        if (this.shown !== entry.path) {
+            return;
+        }
+        const control = this.editor!.getControl();
+        control.setPosition({ lineNumber: line, column });
+        control.revealPositionInCenterIfOutsideViewport({ lineNumber: line, column });
+        this.setInEditor(true, true);
+    }
+
     protected async unsupported(entry: MapEntry): Promise<string | undefined> {
         if (BINARY.test(entry.name)) {
             return `${entry.name} is a binary file, so it has no text to show.`;
@@ -418,7 +556,7 @@ export class FileLeaf {
             }
         });
         m.onDirtyChanged(() => {
-            this.renderCards();
+            this.itemsEl.querySelector(`.ft-item[data-path="${CSS.escape(path)}"]`)?.classList.toggle('dirty', m.dirty);
             if (this.shown === path) {
                 this.updateHeader();
             }
@@ -446,7 +584,7 @@ export class FileLeaf {
     }
 
     protected async save(): Promise<void> {
-        const f = this.current;
+        const f = this.shownEntry();
         const ref = f && this.refs.get(f.path);
         if (!f || !ref) {
             return;
@@ -496,6 +634,8 @@ export class FileLeaf {
                 roundedSelection: true,
                 fixedOverflowWidgets: true,
                 stickyScroll: { enabled: false },
+                /* a textarea, not the native EditContext: macOS text keys (⌃O opens a line) must not slip past keys taken here */
+                editContext: false,
                 guides: { indentation: true }
             }).then(editor => {
                 this.editor = editor;
@@ -503,14 +643,19 @@ export class FileLeaf {
                 this.vim = new LeafVim(control, this.el.querySelector('.sl-vimbar') as HTMLElement, () => this.updateHeader(), m => this.flash(m),
                     { save: () => this.save(), close: () => this.close() });
                 this.vim.attach();
+                this.vim.onJump = (line, column) => {
+                    if (this.shown && this.inEditor) {
+                        this.onDidJumpEmitter.fire({ path: this.shown, line, column });
+                    }
+                };
                 this.code = new CodeMode(control, this.vim, this.ai, {
-                    path: () => this.files[this.idx]?.path ?? '',
+                    path: () => this.shown ?? '',
                     flash: m => this.flash(m),
                     changed: () => this.updateHeader()
                 }, this.edEl);
                 control.onDidChangeCursorPosition(() => this.updateHeader());
                 control.onDidFocusEditorText(() => {
-                    if (this._open && !this.inEditor) {
+                    if (this._open && !this.inEditor && this.shown && !this.items[this.idx]?.isDir) {
                         this.setInEditor(true, false);
                     }
                 });
@@ -522,6 +667,7 @@ export class FileLeaf {
 
     // ------------------------------------------------------------------ in and out of the code
 
+    protected railToast = 0;
     protected setInEditor(on: boolean, moveFocus: boolean): void {
         if (on && !this.shown) {
             if (this.el.classList.contains('noted')) {
@@ -539,15 +685,20 @@ export class FileLeaf {
         this.onDidChangeModeEmitter.fire(on);
         this.el.classList.toggle('rail', on);
         this.el.classList.toggle('coding', on);
-        this.tipEl.classList.remove('show');
+        /* the tree squeezes into a rail and the editor widens, gliding together; lines and band come back after */
         if (!calm()) {
             this.el.classList.add('sliding');
+            window.clearTimeout(this.slideTimer);
+            this.slideTimer = window.setTimeout(() => this.el.classList.remove('sliding'), T.rail * 0.6);
         }
-        this.renderCards();
+        if (on) {
+            this.flash('Editor mode on');
+            this.railToast = performance.now();
+        } else if (performance.now() - this.railToast < 1800) {
+            this.flash('Editor mode off');
+        }
+        this.place(true);
         this.updateHeader();
-        if (calm()) {
-            this.placeCurve();
-        }
         if (moveFocus) {
             if (on) {
                 this.editor?.focus();
@@ -556,65 +707,146 @@ export class FileLeaf {
                 (this.el.closest('.sutide-map') as HTMLElement | null)?.focus({ preventScroll: true });
             }
         }
-        window.setTimeout(() => this.scrollToCurrent(true), 340);
+    }
+    protected slideTimer = 0;
+
+    /** l on a folder of the tree: into it in the Folder View. */
+    protected enterFolder(): void {
+        const it = this.items[this.idx];
+        if (it?.isDir) {
+            this.close(true, it.path);
+        }
     }
 
     // ------------------------------------------------------------------ drawing
 
-    protected renderCards(): void {
+    protected get Hc(): number {
+        return Math.round(this.el.clientHeight / 2);
+    }
+
+    protected fy(i: number): number {
+        return i * (IH + GAP);
+    }
+
+    protected renderHead(): void {
+        const name = this.dir ? this.dir.slice(this.dir.lastIndexOf('/') + 1) : this.model.root?.name ?? '';
+        const c = this.model.counts(this.dir);
+        const meta = c ? [c.folders ? `${c.folders} ${c.folders === 1 ? 'folder' : 'folders'}` : '', c.files ? `${c.files} ${c.files === 1 ? 'file' : 'files'}` : '']
+            .filter(Boolean).join(' · ') : '';
+        const n = this.model.children(this.dir)?.length ?? 0;
+        this.headEl.dataset.path = this.dir;
+        this.headEl.title = this.dir || name;
+        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}`;
+    }
+
+    /** Lays out the right side, the band and the line, and slides the tree so the focused item is on the center line. */
+    protected place(now: boolean): void {
+        const W = this.el.clientWidth, rail = this.el.classList.contains('rail');
+        const x0 = rail ? RAIL_EDITOR : Math.min(TREE_LEFT + TW + EDGE, Math.max(TREE_LEFT + RAIL + 20, W - 500));
+        const x1 = TREE_LEFT + (rail ? RAIL : FX + NW);
+        const st = this.el.style;
+        st.setProperty('--x0', x0 + 'px');
+        st.setProperty('--x1', x1 + 'px');
+        st.setProperty('--hc', this.Hc + 'px');
+        this.ky = this.Hc - (this.fy(this.idx) + IH / 2);
+        this.slideTo(now || calm());
+        this.renderRows(true);
+    }
+
+    /** The rows near the screen (all of them for normal folders), the spine and the ticks. */
+    protected renderRows(force: boolean): void {
+        const Ht = this.el.clientHeight || 800, n = this.items.length, step = IH + GAP;
+        const lo = Math.min(this.sl.x, this.ky), hi = Math.max(this.sl.x, this.ky);
+        let a = Math.max(0, Math.floor((-Ht - hi) / step)), b = Math.min(n - 1, Math.ceil((2 * Ht - lo) / step));
+        if (n <= 400) {
+            a = 0; b = n - 1;
+        }
+        if (!force && a >= this.win.a && b <= this.win.b) {
+            return;
+        }
+        if (n > 400) {
+            a = Math.max(0, a - 20); b = Math.min(n - 1, b + 20);
+        }
+        this.win = { a, b };
         const html: string[] = [];
-        this.files.forEach((f, i) => {
-            const dirty = this.refs.get(f.path)?.object.dirty;
-            const cur = i === this.idx;
-            const cls = `sl-card${cur ? ' cur' : ''}${cur && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}`;
-            html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" aria-selected="${cur}" data-i="${i}" data-name="${esc(f.name)}">`
-                + `${fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
-                + `<small class="kind">${esc(kindOf(f.name))}</small></button>`);
-        });
-        this.cardsEl.innerHTML = html.join('');
+        for (let i = a; i <= b; i++) {
+            const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
+            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}`;
+            html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
+                + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
+                + `${f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`}</button>`);
+        }
+        const rowsEl = this.itemsEl.querySelector('.ft-rows')!;
+        rowsEl.innerHTML = html.join('');
+        this.rows = [...rowsEl.querySelectorAll<HTMLElement>('.ft-item')].map(b => ({ b, y: this.fy(+b.dataset.i!) + IH / 2, o: '' }));
+        /* spine from under the header to the last item, a 24 px tick into each item */
+        const hb = -GAP - 4, yn = this.fy(n - 1) + IH / 2, r = 8;
+        const ticks: string[] = [];
+        for (let i = a; i <= Math.min(b, n - 2); i++) {
+            ticks.push(`M${SPX} ${this.fy(i) + IH / 2}H${FX}`);
+        }
+        this.spineSvg.setAttribute('height', String(Math.max(1, yn + 4)));
+        this.spine.setAttribute('d', n ? `M${SPX} ${hb}V${yn - r}Q${SPX} ${yn} ${SPX + r} ${yn}H${FX}${ticks.join('')}` : '');
+        this.paint();
     }
 
-    protected cardEl(i: number): HTMLElement | undefined {
-        return this.cardsEl.querySelector(`.sl-card[data-i="${i}"]`) as HTMLElement ?? undefined;
-    }
-
-    protected scrollToCurrent(smooth: boolean): void {
-        const c = this.cardEl(this.idx);
-        if (!c) {
+    protected slideTo(now: boolean): void {
+        const sl = this.sl;
+        if (now) {
+            cancelAnimationFrame(sl.raf);
+            sl.raf = 0; sl.x = this.ky; sl.v = 0;
+            this.paint();
             return;
         }
-        const list = this.listEl;
-        const top = c.offsetTop - list.clientHeight / 2 + CARD / 2;
-        list.scrollTo({ top: Math.max(0, top), behavior: smooth && !calm() ? 'smooth' : 'auto' });
-    }
-
-    /** The route from the file's card to the editor's header: the map's bracket shape. */
-    protected placeCurve(): void {
-        const c = this.cardEl(this.idx);
-        if (!c || !this._open) {
+        if (sl.raf) {
             return;
         }
-        const box = this.el.getBoundingClientRect(), cr = c.getBoundingClientRect(), er = this.edEl.getBoundingClientRect();
-        const x1 = cr.right - box.left, y1 = Math.min(Math.max(cr.top + cr.height / 2 - box.top, 0), box.height);
-        const x2 = er.left - box.left, y2 = er.top - box.top + HEADER / 2;
-        const sx = Math.round((x1 + x2) / 2);
-        this.curve.setAttribute('d', elbow(x1, y1, sx, x2, y2, 10));
-        this.grad.setAttribute('x1', String(x1));
-        this.grad.setAttribute('x2', String(x2));
-        this.ports[0].setAttribute('cx', String(x1)); this.ports[0].setAttribute('cy', String(y1));
-        this.ports[1].setAttribute('cx', String(x2)); this.ports[1].setAttribute('cy', String(y2));
+        sl.last = performance.now();
+        const step = (t: number) => {
+            const dt = Math.min(0.034, (t - sl.last) / 1000), w = T.spring;
+            sl.last = t;
+            sl.v += (-2 * w * sl.v - w * w * (sl.x - this.ky)) * dt;
+            sl.x += sl.v * dt;
+            if (Math.abs(sl.x - this.ky) < 0.3 && Math.abs(sl.v) < 4) {
+                sl.x = this.ky; sl.v = 0; sl.raf = 0;
+            } else {
+                sl.raf = requestAnimationFrame(step);
+            }
+            this.renderRows(false);
+            this.paint();
+        };
+        sl.raf = requestAnimationFrame(step);
+    }
+
+    /** Moves the tree to the slide; the header sticks at the top and the items pass under it; distance fade. */
+    protected paint(): void {
+        const y = this.sl.x, hy = Math.max(0, y - GAP - 4 - HH);
+        this.itemsEl.style.transform = `translateY(${y}px)`;
+        this.headEl.style.transform = `translateY(${hy}px)`;
+        /* the items pass under the header: clip them (not the tree, which holds the header) */
+        this.itemsEl.style.clipPath = `inset(${hy + HH + 4 - y}px -2000px -100000px -60px)`;
+        const mid = this.Hc - y;
+        for (const r of this.rows) {
+            const on = +r.b.dataset.i! === this.idx;
+            r.b.classList.toggle('focus', on);
+            r.b.classList.toggle('open', on && this.inEditor);
+            const o = on ? '1' : Math.max(0.38, 1 - Math.max(0, Math.abs(r.y - mid) - 62) / 360).toFixed(2);
+            if (o !== r.o) {
+                r.o = o;
+                r.b.style.opacity = o;
+            }
+        }
     }
 
     protected updateHeader(): void {
         this.vimModeKey ??= this.contextKeys.createKey<string>('sutideVimMode', '');
         this.vimModeKey.set(this._open && this.inEditor && this.vim ? this.vim.mode : '');
-        const f = this.files[this.idx];
-        if (!f) {
+        const f = this.shownEntry() ?? this.items[this.idx];
+        if (!f || f.isDir) {
             return;
         }
-        const root = this.model.root?.name ?? '';
-        const parts = [root, ...f.path.split('/')];
-        this.crumbsEl.innerHTML = parts.map((p, i) => `<span${i === parts.length - 1 ? ' class="cur"' : ''}>${esc(p)}</span>`).join('<i>/</i>');
+        this.nameEl.textContent = f.name;
+        this.nameEl.title = f.path;
         const ref = this.shown === f.path ? this.refs.get(f.path) : undefined;
         const meta: string[] = [];
         if (ref?.object.dirty) {
@@ -641,75 +873,63 @@ export class FileLeaf {
         this.edEl.classList.toggle('focus', this.inEditor);
     }
 
-    protected showTip(e: MouseEvent): void {
-        const card = (e.target as HTMLElement).closest('.sl-card') as HTMLElement | null;
-        if (!card || !this.inEditor) {
-            this.tipEl.classList.remove('show');
+    protected onItemClick(e: MouseEvent): void {
+        const b = (e.target as HTMLElement).closest('.ft-item') as HTMLElement | null;
+        if (!b) {
             return;
         }
-        const box = this.el.getBoundingClientRect(), r = card.getBoundingClientRect();
-        this.tipEl.textContent = card.dataset.name ?? '';
-        this.tipEl.style.left = `${r.right - box.left + 10}px`;
-        this.tipEl.style.top = `${r.top - box.top + r.height / 2}px`;
-        this.tipEl.classList.add('show');
-    }
-
-    protected onCardClick(e: MouseEvent): void {
-        const card = (e.target as HTMLElement).closest('.sl-card') as HTMLElement | null;
-        if (!card) {
-            return;
-        }
-        const i = +card.dataset.i!;
+        const i = +b.dataset.i!;
         if (i === this.idx) {
-            this.setInEditor(true, true);
+            this.key('l');
             return;
         }
-        this.select(i, this.inEditor);
+        this.select(i, this.inEditor && !this.items[i].isDir);
         if (!this.inEditor) {
             (this.el.closest('.sutide-map') as HTMLElement | null)?.focus({ preventScroll: true });
         }
     }
 
-    protected flashTimer: number | undefined;
     flash(msg: string): void {
-        this.toastEl.textContent = msg;
-        this.toastEl.classList.add('show');
-        window.clearTimeout(this.flashTimer);
-        this.flashTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 1800);
+        this.flasher(msg);
+    }
+
+    /** The focused item's centre, relative to the leaf (for the dives). */
+    focusPoint(): { x: number; y: number } {
+        const box = this.el.getBoundingClientRect();
+        const r = this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top } : { x: box.width / 2, y: box.height / 2 };
     }
 
     // ------------------------------------------------------------------ motion
 
-    /** The file travels from the map into the column, its siblings slide in, the editor grows out of it. */
-    protected animateIn(fromRect?: DOMRect): void {
-        if (calm()) {
+    /** The folder (into the header) and its items glide from the Folder View; the editor and lines fade in after the first third. */
+    protected animateIn(from?: Rects): void {
+        if (calm() || !from) {
             return;
         }
-        const card = this.cardEl(this.idx);
-        if (card && fromRect) {
-            const r = card.getBoundingClientRect();
-            card.animate([
-                { transformOrigin: '0 0', transform: `translate(${fromRect.left - r.left}px,${fromRect.top - r.top}px) scale(${fromRect.width / r.width},${fromRect.height / r.height})` },
-                { transformOrigin: '0 0', transform: 'none' }
-            ], { duration: 420, easing: EASE });
-        }
-        this.cardsEl.querySelectorAll('.sl-card').forEach((n, k) => {
-            if (n === card) {
-                return;
+        const opt = { duration: T.glide, easing: SLOW };
+        const late = [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }];
+        const fl = (el: HTMLElement, a: DOMRect | undefined) => {
+            const r = el.getBoundingClientRect();
+            if (a && r.width) {
+                el.animate([{ transformOrigin: '50% 50%', transform: `translate(${a.left + a.width / 2 - r.left - r.width / 2}px,${a.top + a.height / 2 - r.top - r.height / 2}px) scale(${a.width / r.width},${a.height / r.height})` },
+                    { transformOrigin: '50% 50%', transform: 'none' }], opt);
+                return true;
             }
-            const d = Math.abs(k - this.idx);
-            n.animate([{ opacity: 0, transform: `translateY(${k < this.idx ? -14 : 14}px)` }, { opacity: 1, transform: 'none' }],
-                { duration: 300, delay: 140 + Math.min(d, 12) * 28, easing: EASE, fill: 'backwards' });
-        });
-        this.listEl.querySelector('.sl-dir')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: 'backwards' });
-        const er = this.edEl.getBoundingClientRect();
-        const from = fromRect ?? card?.getBoundingClientRect();
-        if (from && er.width) {
-            this.edEl.animate([
-                { transformOrigin: '0 0', opacity: 0.2, transform: `translate(${from.left - er.left}px,${from.top - er.top}px) scale(${from.width / er.width},${from.height / er.height})` },
-                { transformOrigin: '0 0', opacity: 1, transform: 'none' }
-            ], { duration: 460, delay: 60, easing: EASE, fill: 'backwards' });
+            return false;
+        };
+        /* the header has its own translate: glide its inner content instead */
+        const head = from.get(this.dir);
+        if (head) {
+            const r = this.headEl.getBoundingClientRect();
+            this.headEl.animate([{ translate: `${head.left - r.left}px ${head.top - r.top}px`, scale: `${head.width / r.width} ${head.height / r.height}`, transformOrigin: '0 0' },
+                { translate: '0 0', scale: '1 1', transformOrigin: '0 0' }], opt);
         }
-        this.curve.parentElement!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 380, fill: 'backwards' });
+        this.rows.forEach(({ b }) => {
+            if (!fl(b, from.get(b.dataset.path!))) {
+                b.animate(late, opt);
+            }
+        });
+        [this.edEl, this.lgoEl, this.el.querySelector('.ft-hot')!, this.el.querySelector('.ft-lens')!, this.spineSvg].forEach(el => el.animate(late, opt));
     }
 }
