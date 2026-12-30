@@ -1182,41 +1182,209 @@ body.sutide-mode-new #theia-app-shell {
 }
 .sutide-map .ft-lgo:hover { background: var(--m-raised); }
 
-/* ---- Notes (step 7): a light tab on noted things, the brightest mark on a dark screen ---- */
+/* ---- Node anatomy (step 11): the name row holds only icon, name and one right slot; the rest sits on the edges ----
+   note     a folded corner at the top right; in focus, a small NOTE tag off the corner
+   markers  a thin segmented stripe on the left edge; in focus, a named tag per marker off the right edge
+   (node-marks.ts makes the marker parts; the note is CSS only) */
 
-.sutide-map .node.has-note,
-.sutide-map .ft-item.has-note { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3); overflow: visible; }
 .sutide-map .node.has-note::before,
-.sutide-map .ft-item.has-note::before {
-  content: 'NOTE';
-  position: absolute;
-  top: -9px;
-  right: 14px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: #f5f5f7;
-  color: #111113;
-  font: 700 9px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  letter-spacing: .06em;
-  pointer-events: none;
-}
-.sutide-map .node.has-note.focus,
-.sutide-map .ft-item.has-note.focus { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.75), 0 10px 26px rgba(0, 0, 0, 0.55); }
-/* the rail: a small tab only */
-.sutide-map .sm-leaf.rail .ft-item.has-note::before { content: ''; top: -3px; right: 9px; width: 14px; height: 4px; padding: 0; border-radius: 2px; }
-/* the Atlas: a small light square */
-.sutide-map .znode.has-note { box-shadow: 0 0 0 1.5px rgba(245, 245, 247, 0.5); }
-.sutide-map .znode.has-note::after {
+.sutide-map .ft-item.has-note::before,
+.sutide-map .znode.has-note::before {
   content: '';
   position: absolute;
-  top: 50%;
-  right: -4px;
-  width: 7px;
-  height: 7px;
-  margin-top: -3.5px;
-  border-radius: 2px;
-  background: #f5f5f7;
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  background: #8e8e93;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  border-top-right-radius: 12px;
+  pointer-events: none;
+  transition: background-color .24s;
 }
+.sutide-map .node.file.has-note::before,
+.sutide-map .ft-item.has-note::before { border-top-right-radius: 10px; }
+.sutide-map .sm-leaf.rail .ft-item.has-note::before { width: 12px; height: 12px; }
+.sutide-map .znode.has-note::before { width: 10px; height: 10px; border-top-right-radius: 8px; }
+/* raised path nodes: a lighter corner */
+.sutide-map .node.parent.has-note::before { background: #aeaeb2; }
+
+.sutide-map .node.has-note::after,
+.sutide-map .ft-item.has-note::after,
+.sutide-map .znode.has-note::after {
+  content: 'NOTE';
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  padding: 0 7px 0 5px;
+  border-radius: 0 5px 5px 0;
+  background: #8e8e93;
+  color: #fff;
+  font: 700 9px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  letter-spacing: .06em;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sutide-map .znode.has-note::after { height: 12px; font-size: 7.5px; padding: 0 5px 0 4px; border-radius: 0 3px 3px 0; }
+.sutide-map .node.focus.has-note::after,
+.sutide-map .ft-item.focus.has-note::after,
+.sutide-map .znode.focus.has-note::after { opacity: 1; transform: none; }
+
+/* marker stripe: one segment per marker, top to bottom */
+.sutide-map .mk-stripe {
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.sutide-map .mk-stripe i { flex: 1; display: block; background: var(--mc); transition: background-color .24s; }
+.sutide-map .znode .mk-stripe { left: 2px; top: 6px; bottom: 6px; width: 3px; }
+.sutide-map .sm-leaf.rail .ft-item .mk-stripe { left: 3px; top: 7px; bottom: 7px; }
+
+/* in focus, the markers by name, stacked off the right edge under the NOTE tag */
+.sutide-map .mk-tags {
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+.sutide-map .has-note > .mk-tags { top: 20px; }
+.sutide-map .mk-tags i {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0 8px 0 6px;
+  border-radius: 0 5px 5px 0;
+  background: #2c2c2e;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--m-text);
+  font: 500 10.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-style: normal;
+  white-space: nowrap;
+}
+.sutide-map .mk-tags b { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.sutide-map .znode .mk-tags i { height: 14px; padding: 0 6px 0 4px; gap: 4px; font-size: 9.5px; border-radius: 0 3px 3px 0; }
+.sutide-map .znode .mk-tags b { width: 6px; height: 6px; }
+.sutide-map .znode.has-note > .mk-tags { top: 14px; }
+.sutide-map .node.focus > .mk-tags,
+.sutide-map .ft-item.focus > .mk-tags,
+.sutide-map .znode.focus > .mk-tags { opacity: 1; transform: none; }
+/* the code rail: no tags over the code */
+.sutide-map .sm-leaf.rail .mk-tags,
+.sutide-map .sm-leaf.rail .ft-item.has-note::after { display: none; }
+/* in the tree (not the code), the focused item's tags may reach over the editor's edge */
+.sutide-map .sm-leaf:not(.rail) .ft-tree { z-index: 1; }
+/* the tree's items clip their text while squeezing; tags and the NOTE tag need to show past the edge */
+.sutide-map .sm-leaf:not(.rail) .ft-item.focus { overflow: visible; }
+
+/* the Atlas: the focused column on top, so its tags are never under the next column (the path line stays above all) */
+.sutide-map .sm-graph.atlas .zcol.ztop { z-index: 1; }
+/* one dimming language: out of the focused group, indicators mute with the node, by mixing colors (never opacity: cheap to paint) */
+.sutide-map .znode:not(.lit):not(.focus):not(.onpath) .mk-stripe i { background: color-mix(in srgb, var(--mc) 55%, #1c1c1e); }
+.sutide-map .znode:not(.lit):not(.focus):not(.onpath).has-note::before { background: #5a5a5e; }
+
+/* the marker picker (⌘M) */
+.sutide-map .mk-pick {
+  position: absolute;
+  z-index: 9;
+  display: none;
+  box-sizing: border-box;
+  width: 260px;
+  padding: 10px 12px 8px;
+  border-radius: 12px;
+  background: rgba(44, 44, 48, 0.97);
+  border: 1px solid rgba(245, 245, 247, 0.5);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  color: var(--m-text);
+}
+.sutide-map .mk-pick.open { display: block; animation: sn-in .18s var(--m-ease, ease-out); }
+.sutide-map .mk-list { margin: 6px -6px 4px; }
+.sutide-map .mk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--m-text);
+  cursor: pointer;
+  transition: background .12s;
+}
+.sutide-map .mk-row.on { background: rgba(255, 255, 255, 0.09); }
+.sutide-map .mk-row i { flex: none; width: 12px; height: 12px; border-radius: 4px; }
+.sutide-map .mk-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sutide-map .mk-row.free span { color: var(--m-text-3); }
+.sutide-map .mk-row b { flex: none; width: 14px; text-align: center; font-weight: 600; color: var(--m-text); }
+.sutide-map .mk-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 1px;
+  border: 0;
+  border-bottom: 1px solid var(--m-text-2);
+  outline: none !important;
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+}
+.sutide-map .mk-ai { flex: none; font: 700 9px/1 -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: .06em; color: var(--m-text-3); font-style: normal; opacity: 0; transition: opacity .2s; }
+.sutide-map .mk-pick.mk-wait .mk-ai { opacity: 1; animation: mk-pulse 1.1s ease-in-out infinite; }
+@keyframes mk-pulse { 50% { opacity: .35; } }
+
+/* the legend (⇧⌘M): bottom left, above the key row, only while a marker is in use; not in the code */
+.sutide-map .mk-legend {
+  position: absolute;
+  left: 22px;
+  bottom: 34px;
+  z-index: 4;
+  display: none;
+  box-sizing: border-box;
+  width: 220px;
+  padding: 8px 10px 6px;
+  border-radius: 10px;
+  background: rgba(28, 28, 30, 0.94);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  color: var(--m-text);
+  transition: box-shadow .15s;
+}
+.sutide-map .mk-legend.show { display: block; }
+.sutide-map .mk-legend.on { box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.5), 0 12px 34px rgba(0, 0, 0, 0.5); background: rgba(44, 44, 48, 0.97); }
+.sutide-map .sm-leaf.coding ~ .mk-legend,
+.sutide-map.no-project .mk-legend { display: none; }
+.sutide-map .mk-lhd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; font-size: 10px; font-weight: 600; letter-spacing: .08em; color: var(--m-text-3); }
+.sutide-map .mk-lhd b { font-weight: 600; }
+.sutide-map .mk-lhd kbd { font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--m-text-3); }
+.sutide-map .mk-lrow { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0 -6px; padding: 0 6px; border-radius: 6px; font-size: 12px; }
+.sutide-map .mk-lrow.on { background: rgba(255, 255, 255, 0.09); }
+.sutide-map .mk-lrow.del span { color: #ff6369; }
+.sutide-map .mk-lrow i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.sutide-map .mk-lrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sutide-map .mk-lrow small { flex: none; color: var(--m-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sutide-map .mk-legend .sn-foot { margin-top: 4px; }
 
 /* noted lines: bold number, a bar in the gutter, the note's first line as a tag at the end */
 .sutide-map .monaco-editor .sn-ln { color: #f5f5f7 !important; font-weight: 700; }

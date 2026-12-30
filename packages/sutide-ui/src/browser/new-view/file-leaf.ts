@@ -33,6 +33,8 @@ import { LeafVim } from './leaf-vim.js';
 import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
 import { NotesStore } from './notes-store.js';
+import { MarkersStore } from './markers-store.js';
+import { markClass, markHTML, refreshMarks } from './node-marks.js';
 import { LineNotes } from './line-notes.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
@@ -79,6 +81,7 @@ export class FileLeaf {
     @inject(ContextKeyService) protected readonly contextKeys: ContextKeyService;
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(NotesStore) protected readonly notes: NotesStore;
+    @inject(MarkersStore) protected readonly markers: MarkersStore;
     protected lineNotes: LineNotes | undefined;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
@@ -147,6 +150,16 @@ export class FileLeaf {
     /** the focused tree item on screen (a note box sits by it) */
     itemRect(): DOMRect | undefined {
         return this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
+    }
+
+    /** markers changed: the tree's marks follow, without a redraw */
+    marksChanged(): void {
+        if (this._open) {
+            this.itemsEl.querySelectorAll<HTMLElement>('.ft-item[data-path]').forEach(b => refreshMarks(this.markers, b, b.dataset.path!));
+            if (this.headEl.dataset.path !== undefined) {
+                refreshMarks(this.markers, this.headEl, this.headEl.dataset.path);
+            }
+        }
     }
 
     /** notes changed: the tree's note tabs follow */
@@ -783,7 +796,7 @@ export class FileLeaf {
         const n = this.model.children(this.dir)?.length ?? 0;
         this.headEl.dataset.path = this.dir;
         this.headEl.title = this.dir || name;
-        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}`;
+        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}${markHTML(this.markers, this.dir)}`;
     }
 
     /** Lays out the right side, the band and the line, and slides the tree so the focused item is on the center line. */
@@ -818,10 +831,10 @@ export class FileLeaf {
         const html: string[] = [];
         for (let i = a; i <= b; i++) {
             const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
-            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}`;
+            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}`;
             html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
                 + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
-                + `${f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`}</button>`);
+                + `${f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`}${markHTML(this.markers, f.path)}</button>`);
         }
         const rowsEl = this.itemsEl.querySelector('.ft-rows')!;
         rowsEl.innerHTML = html.join('');

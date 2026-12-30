@@ -16,6 +16,8 @@
 
 import { MapEntry, FolderMapModel } from './folder-map-model.js';
 import { elbow } from './route.js';
+import { MarkersStore } from './markers-store.js';
+import { markClass, markHTML, refreshMarks } from './node-marks.js';
 
 export interface AtlasHost {
     readonly model: FolderMapModel;
@@ -27,6 +29,7 @@ export interface AtlasHost {
     afterFocus(): void;
     /** whether a folder or file has a note */
     noted(path: string): boolean;
+    readonly markers: MarkersStore;
 }
 
 export interface ZItem {
@@ -102,8 +105,13 @@ export class AtlasView {
 
     get focused(): ZItem | undefined { return this.ZI[this.zf]; }
 
+    /** path -> place in ZI, built once per layout */
+    protected pidx: { zi: ZItem[]; n: number; map: Map<string, number> } | undefined;
     indexOf(path: string): number {
-        return this.ZI.findIndex(it => it.path === path);
+        if (this.pidx?.zi !== this.ZI || this.pidx.n !== this.ZI.length) {
+            this.pidx = { zi: this.ZI, n: this.ZI.length, map: new Map(this.ZI.map((it, i) => [it.path, i])) };
+        }
+        return this.pidx.map.get(path) ?? -1;
     }
 
     /** Builds the tree from what the model has loaded (cone layout, as in the prototype). */
@@ -251,8 +259,8 @@ export class AtlasView {
         for (let k = a; k < ids.length && ZI[ids[k]].y <= hi; k++) {
             const i = ids[k], it = ZI[i];
             const all = it.file ? 0 : model.children(it.path)?.length ?? 0;
-            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
-                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : ''}</button>`);
+            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}${markClass(this.h.markers, it.path)}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
+                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : ''}${markHTML(this.h.markers, it.path)}</button>`);
             if (it.kids.length) {
                 const x1 = it.x + S.w;
                 paths.push(`M${x1} ${it.y + half}H${x1 + S.col / 2}`);
@@ -291,11 +299,28 @@ export class AtlasView {
         }
     }
 
+    /** Markers changed: the marks on the rendered nodes follow, and the minimap's dots. */
+    markMarkers(): void {
+        for (const col of this.cols ?? []) {
+            for (const [i, el] of col.els) {
+                const it = this.ZI[i];
+                if (it) {
+                    refreshMarks(this.h.markers, el, it.path);
+                }
+            }
+        }
+        if (this.mini?.isConnected) {
+            this.drawMinimap();
+        }
+    }
+
     protected classes(c: number): void {
         const col = this.cols[c], ZI = this.ZI, f = ZI[this.zf];
         if (!f) {
             return;
         }
+        /* the focused column on top, so its NOTE and marker tags are never under the next column */
+        col.el.classList.toggle('ztop', c === f.d);
         for (const [i, el] of col.els) {
             const it = ZI[i];
             if (!it) {
@@ -659,12 +684,45 @@ export class AtlasView {
         g.beginPath();
         g.roundRect(2.5, 4.5 + vy0 * sy, W2 - 5, Math.max(6, vh * sy), 4);
         g.stroke();
+        this.minimapDots(g, cw, sy);
         const f0 = ZI[this.zf];
         if (f0) {
             g.fillStyle = '#f5f5f7';
             g.beginPath();
             g.arc(6 + f0.d * cw + cw / 2, 4 + this.zy(f0) * sy, 3, 0, 7);
             g.fill();
+        }
+    }
+
+    /** marked nodes: a small rounded dot in each of their markers' colors, side by side */
+    protected miniDots: { ver: number; zi: ZItem[]; n: number; list: [number, string[]][] } | undefined;
+    protected minimapDots(g: CanvasRenderingContext2D, cw: number, sy: number): void {
+        const store = this.h.markers;
+        let d = this.miniDots;
+        if (!d || d.ver !== store.version || d.zi !== this.ZI || d.n !== this.ZI.length) {
+            const list: [number, string[]][] = [];
+            for (const [p, k] of store.all()) {
+                const i = this.indexOf(p);
+                if (i >= 0 && k.mask) {
+                    list.push([i, store.markers.filter(m => k.mask & (1 << m.slot)).map(m => m.color)]);
+                }
+            }
+            d = this.miniDots = { ver: store.version, zi: this.ZI, n: this.ZI.length, list };
+        }
+        if (!d.list.length) {
+            return;
+        }
+        g.lineWidth = 1;
+        g.strokeStyle = '#111113';
+        for (const [i, colors] of d.list) {
+            const it = this.ZI[i], x0 = 6 + it.d * cw, y = 4 + this.zy(it) * sy;
+            colors.forEach((c, k) => {
+                g.fillStyle = c;
+                g.beginPath();
+                g.roundRect(x0 + k * 5, y - 2, 4, 4, 1);
+                g.fill();
+                g.stroke();
+            });
         }
     }
 

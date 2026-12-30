@@ -57,6 +57,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.keyRouter.register(event => this.leaf.globalKey(event), 50, true);
         /* ⌘N closes an open note, even while typing in it */
         this.keyRouter.register(event => NoteBox.key(event), 100, true);
+        /* ⌘M marker picker, ⇧⌘M legend; while one is open it takes the keys (its name field too) */
+        this.keyRouter.register(event => this.folderMap.markerKey(event, this.jUp), 150, true);
         this.keyRouter.start();
         const applyKeys = () => {
             this.jUp = this.preferences.get<boolean>(SUTIDE_J_UP) ?? true;

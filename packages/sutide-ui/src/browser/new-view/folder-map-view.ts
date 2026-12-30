@@ -25,6 +25,10 @@ import { kindOf } from './kind.js';
 import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
 import { NotesStore } from './notes-store.js';
 import { NoteBox } from './note-box.js';
+import { MarkersStore } from './markers-store.js';
+import { markClass, markHTML, refreshMarks } from './node-marks.js';
+import { isLegendKey, isPickKey, MarkerLegend, MarkerPicker, nameFromPath, PickTarget } from './marker-ui.js';
+import { SutideAi } from './sutide-ai.js';
 import { AtlasHost, AtlasView, FOCUS_X, fileIcon, folderIcon } from './atlas-view.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
@@ -61,9 +65,9 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
     code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
@@ -76,7 +80,12 @@ export class FolderMapView implements AtlasHost {
     @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
     @inject(NotesStore) protected readonly notes: NotesStore;
+    @inject(MarkersStore) readonly markers: MarkersStore;
+    @inject(SutideAi) protected readonly ai: SutideAi;
     protected noteBox: NoteBox;
+    protected picker: MarkerPicker;
+    protected legend: MarkerLegend;
+    jUp = true;
 
     protected drawerWasOpen = false;
 
@@ -126,6 +135,8 @@ export class FolderMapView implements AtlasHost {
     protected jbusy = false;
 
     mount(host: HTMLElement): void {
+        // eslint-disable-next-line @typescript-eslint/no-this-alias
+        const view = this;
         this.host = host;
         host.classList.add('sutide-map');
         host.tabIndex = -1;
@@ -148,6 +159,18 @@ export class FolderMapView implements AtlasHost {
         this.mainEl = q('.sm-main');
         this.noteBox = new NoteBox(this.mainEl);
         this.toDispose.push(this.notes.onDidChange(() => this.markNotes()));
+        this.picker = new MarkerPicker(this.mainEl, this.markers, {
+            get jUp(): boolean { return view.jUp; },
+            suggest: t => this.suggestName(t),
+            fallbackName: t => nameFromPath(t.path, this.model.root?.name ?? ''),
+            closed: () => this.focusHost()
+        });
+        this.legend = new MarkerLegend(this.mainEl, this.markers, {
+            get jUp(): boolean { return view.jUp; },
+            flash: m => this.flash(m),
+            closed: () => this.focusHost()
+        });
+        this.toDispose.push(this.markers.onDidChange(() => this.markMarkers()));
         this.titleText = q('.sm-title b');
         this.lvlEl = q('.sm-lvl');
         this.ignoredBtn = q('.sm-ignored');
@@ -257,6 +280,7 @@ export class FolderMapView implements AtlasHost {
         const fresh = root.uri.toString() !== this.rootKey;
         if (fresh) {
             this.notes.load(root.uri);
+            this.markers.load(root.uri);
         }
         if (fresh) {
             /* a different project: start in the Atlas View, on the first top-level item */
@@ -386,15 +410,15 @@ export class FolderMapView implements AtlasHost {
         if (it.hidden) {
             return '';
         }
-        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '');
+        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '') + markClass(this.markers, e.path), mk = markHTML(this.markers, e.path);
         const pos = `data-c="${c}" data-i="${i}" data-path="${esc(e.path)}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
         if (it.file) {
-            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small></button>`;
+            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small>${mk}</button>`;
         }
         const isP = c === 0;
         return `<button class="node${isP ? ' parent' : ''}${it.empty ? ' empty' : ''}${ign}" ${pos}>`
             + `${folderIcon()}<span class="t"><b>${esc(e.name)}</b>${it.empty ? '' : `<small>${esc(this.describe(e.path))}</small>`}</span>`
-            + `${it.empty ? '<small class="none">empty</small>' : this.countPill(e.path)}</button>`;
+            + `${it.empty ? '<small class="none">empty</small>' : this.countPill(e.path)}${mk}</button>`;
     }
 
     protected describe(path: string): string {
@@ -730,6 +754,7 @@ export class FolderMapView implements AtlasHost {
 
     /** Handles a key for the views (not typed into a text field). Returns true when it was used. */
     keyEvent(event: KeyboardEvent, jUp: boolean): boolean {
+        this.jUp = jUp;
         if (!this.model.root) {
             return false;
         }
@@ -1462,6 +1487,80 @@ export class FolderMapView implements AtlasHost {
             }
         });
         this.noteBox.placeBy(rect);
+    }
+
+    // ------------------------------------------------------------------ markers
+
+    /**
+     * ⌘M (picker) and ⇧⌘M (legend), and every key while either is open.
+     * Sees keys typed in text fields too (the picker's name field, the code).
+     */
+    markerKey(event: KeyboardEvent, jUp: boolean): boolean {
+        this.jUp = jUp;
+        if (this.picker?.isOpen) {
+            return this.picker.key(event);
+        }
+        if (this.legend?.isActive) {
+            return this.legend.key(event);
+        }
+        const pick = isPickKey(event), leg = isLegendKey(event);
+        if ((!pick && !leg) || !this.model.root || this.noteBox.isOpen) {
+            return false;
+        }
+        this.pressKey('m');
+        if (this.leaf.inCode) {
+            this.flash('Markers go on nodes · h at the line start back to the tree');
+            return true;
+        }
+        if (leg) {
+            if (!this.legend.enter()) {
+                this.flash(`No markers yet · ${isOSX ? '⌘M' : 'Ctrl+M'} on a node to add one`);
+            }
+            return true;
+        }
+        const t = this.pickTarget();
+        if (!t) {
+            this.flash('Nothing here to mark');
+            return true;
+        }
+        if (this.markers.inUse().length < this.markers.markers.length) {
+            this.ai.warmMarkerName();
+        }
+        this.picker.open(t);
+        return true;
+    }
+
+    /** The focused node: Atlas, Folder View, or the File View's tree. */
+    protected pickTarget(): PickTarget | undefined {
+        let entry: MapEntry | undefined, rect: DOMRect | undefined;
+        if (this.leaf.isOpen) {
+            entry = this.leaf.current;
+            rect = this.leaf.itemRect();
+        } else if (this.zoom) {
+            const f = this.atlas.focused;
+            entry = f && this.model.entry(f.path);
+            rect = this.atlas.focusRect();
+        } else if (!this.top || this.C.length) {
+            const it = this.C[this.fi] ?? this.P[0];
+            entry = it?.e;
+            rect = this.nodeEl(this.fi)?.getBoundingClientRect();
+        }
+        if (!entry) {
+            return undefined;
+        }
+        return { path: entry.path, dir: entry.isDir, label: entry.path ? entry.name + (entry.isDir ? '/' : '') : (this.model.root?.name ?? '') + '/', rect };
+    }
+
+    protected suggestName(t: PickTarget): Promise<string | undefined> {
+        const kids = t.dir ? (this.model.children(t.path) ?? []).slice(0, 30).map(e => e.name + (e.isDir ? '/' : '')) : [];
+        return this.ai.suggestMarkerName(t.path, t.dir, kids, this.markers.inUse().map(m => m.name!));
+    }
+
+    /** Markers changed: every view's marks follow, without a redraw. */
+    protected markMarkers(): void {
+        this.graph?.querySelectorAll<HTMLElement>('.node[data-path]').forEach(b => refreshMarks(this.markers, b, b.dataset.path!));
+        this.atlas.markMarkers();
+        this.leaf.marksChanged();
     }
 
     noted(path: string): boolean {
