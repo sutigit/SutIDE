@@ -7,7 +7,8 @@
 // The marker picker (⌘M on a node) and the legend (⇧⌘M), both keyboard first.
 //   Picker: j k move, Space marks or unmarks; Space on "New marker" names a free color.
 //           The name field starts with a name made from the node's name; the AI's
-//           suggestion replaces it when it arrives, unless you've typed. Enter keeps it.
+//           suggestion replaces it when it arrives, unless you've typed. Tab keeps the name;
+//           once you've typed your own, Enter saves it too.
 //   Legend: the markers in use with their counts, bottom left. ⇧⌘M steps in:
 //           j k move, Enter renames, x twice deletes the marker everywhere.
 
@@ -107,8 +108,15 @@ export class MarkerPicker {
         }
         const nm = this.naming;
         if (nm) {
-            if (e.key === 'Enter') {
+            /* Tab keeps the name as it is (the suggestion, or what you typed); Enter saves only a name you typed */
+            if (e.key === 'Tab' && !e.shiftKey) {
                 this.keepName();
+                return true;
+            }
+            if (e.key === 'Enter') {
+                if (nm.touched) {
+                    this.keepName();
+                }
                 return true;
             }
             if (e.key === 'Escape') {
@@ -116,7 +124,7 @@ export class MarkerPicker {
                 this.render();
                 return true;
             }
-            return false;
+            return e.key === 'Tab';
         }
         if (isPickKey(e) || e.key === 'Escape') {
             this.close();
@@ -195,13 +203,18 @@ export class MarkerPicker {
         }).join('');
         this.el.classList.toggle('mk-wait', !!nm?.waiting);
         this.foot.innerHTML = nm
-            ? '<kbd>Enter</kbd> keep the name · <kbd>Esc</kbd> cancel'
+            ? (nm.touched ? '<kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel' : '<kbd>Tab</kbd> keep the name · <kbd>Esc</kbd> cancel')
             : '<kbd>j</kbd> <kbd>k</kbd> move · <kbd>Space</kbd> mark · <kbd>⌘M</kbd> close';
         const input = this.list.querySelector<HTMLInputElement>('.mk-name');
         if (input && nm) {
             nm.input = input;
             input.value = this.host.fallbackName(t);
-            input.addEventListener('input', () => nm.touched = true);
+            input.addEventListener('input', () => {
+                if (!nm.touched) {
+                    nm.touched = true;
+                    this.foot.innerHTML = '<kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel';
+                }
+            });
             input.addEventListener('blur', () => setTimeout(() => {
                 if (this.naming === nm && this.isOpen && !this.el.contains(document.activeElement)) {
                     input.focus();
