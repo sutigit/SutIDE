@@ -1522,6 +1522,13 @@ export class ChatDrawer {
                     set.add(s.name);
                     this.always.set(c.id, set);
                     this.toast(`${s.name === 'Bash' ? 'Reading commands are' : s.name + ' is'} always allowed in this chat`);
+                    /* the questions already waiting for the same tool are answered too */
+                    for (const o of m.steps ?? []) {
+                        if (o !== s && o.k === 'tool' && o.ask && o.name === s.name) {
+                            this.server.answer(c.id, o.ask, true);
+                            delete o.ask;
+                        }
+                    }
                 }
                 delete s.ask;
                 if (a === 'deny') {

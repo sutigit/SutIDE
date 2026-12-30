@@ -3,9 +3,9 @@
 //
 // Each chat runs the Claude Code signed in on this computer (the Claude plan,
 // no API key), in the project folder, with read-only tools: Read, Grep, Glob
-// and Bash. Bash only runs commands that read (git log, ls, grep, …) and only
-// after the user allows them in the chat; anything else is refused here before
-// it runs. Nothing in the project is written: no settings, hooks or sessions
+// and Bash. Bash only runs commands that read (git log, ls, grep, …); inside the
+// project they run without asking, and ones that reach outside it ask the user
+// first. Anything else is refused here before it runs. Nothing in the project is written: no settings, hooks or sessions
 // go into it (Claude Code keeps its sessions in ~/.claude, so a chat can go on
 // after a restart).
 //
@@ -135,6 +135,42 @@ export function readOnlyCommand(cmd: string): boolean {
         }
     }
     return true;
+}
+
+/**
+ * Whether every path a command names stays inside the project folder: absolute paths,
+ * ~ and .. that lead out make it ask. Words that only look like paths (a grep pattern
+ * such as /api/) make it ask too; that errs on the side of asking.
+ */
+export function staysInside(cmd: string, cwd: string): boolean {
+    const root = path.resolve(cwd);
+    for (const raw of cmd.split(/[\s|;&]+/)) {
+        const w = raw.replace(/^['"]|['"]$/g, '');
+        const v = w.startsWith('-') && w.includes('=') ? w.slice(w.indexOf('=') + 1) : w;
+        if (!v || !(v.startsWith('/') || v.startsWith('~') || /(^|\/)\.\.(\/|$)/.test(v))) {
+            continue;
+        }
+        if (v.startsWith('~')) {
+            return false;
+        }
+        const abs = path.resolve(root, v);
+        if (abs !== root && !abs.startsWith(root + path.sep)) {
+            return false;
+        }
+    }
+    /* git -C <dir> and --git-dir/--work-tree name folders too; checked above as paths when absolute or with .. */
+    return true;
+}
+
+/** A read tool's path: inside the project folder? (none given means the project folder) */
+function readsInside(input: Record<string, unknown>, cwd: string): boolean {
+    const root = path.resolve(cwd);
+    const p = input.file_path ?? input.path;
+    if (typeof p !== 'string' || !p) {
+        return true;
+    }
+    const abs = path.resolve(root, p);
+    return abs === root || abs.startsWith(root + path.sep);
 }
 
 function toolArg(name: string, input: Record<string, unknown>, cwd: string): string {
@@ -442,6 +478,10 @@ export class SutideChatServerImpl implements SutideChatServer {
         }
         if (name !== 'Bash' && !READ_TOOLS.has(name)) {
             return deny('This tool is not available in SutIDE\'s chat.');
+        }
+        /* reading and searching inside the project runs without asking; anything that reaches outside it asks */
+        if (name === 'Bash' ? staysInside(String(input.command ?? ''), cwd) : readsInside(input, cwd)) {
+            return Promise.resolve({ behavior: 'allow', updatedInput: input });
         }
         const req = `${toolId}:${Date.now().toString(36)}`;
         this.emit(chatId, { t: 'ask', req, id: toolId, name, arg: toolArg(name, input, cwd) });
