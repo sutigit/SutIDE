@@ -62,6 +62,8 @@ interface Job {
     writes: Map<string, string>;
     /** files this job writes (absolute), and whether a write of each has landed */
     files: Map<string, boolean>;
+    /** each file's text before this job first changed it */
+    before: Map<string, string | null>;
     timers: NodeJS.Timeout[];
 }
 
@@ -95,7 +97,7 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             this.emit(req.jobId, { t: 'done', error: 'This node is outside the project.' });
             return;
         }
-        const job: Job = { req, root, node, writes: new Map(), files: new Map(), timers: [] };
+        const job: Job = { req, root, node, writes: new Map(), files: new Map(), before: new Map(), timers: [] };
         this.jobs.set(req.jobId, job);
         if (req.provider === 'fake') {
             this.fake(job);
@@ -249,7 +251,7 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
      */
     protected async claim(job: Job, abs: string): Promise<string | undefined> {
         const inNode = job.req.file ? abs === job.node : this.inside(abs, job.node);
-        if (!inNode || abs.split(path.sep).includes('.git')) {
+        if (!inNode || abs.split(path.sep).includes('.git') || !(await this.realInside(job, abs))) {
             return 'outside';
         }
         const rel = this.rel(job, abs), name = '`' + rel + '`';
@@ -267,6 +269,7 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             this.originals.set(abs, await fs.readFile(abs, 'utf8').catch(() => null));
         }
         if (!job.files.has(abs)) {
+            job.before.set(abs, await fs.readFile(abs, 'utf8').catch(() => null));
             job.files.set(abs, false);
             this.emit(job.req.jobId, { t: 'file', path: rel, state: 'working' });
         }
@@ -277,8 +280,8 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
     protected async landed(job: Job, abs: string): Promise<void> {
         job.files.set(abs, true);
         const now = await fs.readFile(abs, 'utf8').catch(() => null);
-        const { add, del } = lineDiff(this.originals.get(abs) ?? null, now);
-        this.emit(job.req.jobId, { t: 'file', path: this.rel(job, abs), state: 'done', add, del });
+        const total = lineDiff(this.originals.get(abs) ?? null, now), mine = lineDiff(job.before.get(abs) ?? null, now);
+        this.emit(job.req.jobId, { t: 'file', path: this.rel(job, abs), state: 'done', add: mine.add, del: mine.del, totalAdd: total.add, totalDel: total.del });
     }
 
     protected fail(job: Job, error: string): void {
@@ -310,6 +313,27 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         this.emit(job.req.jobId, job.stopped ? { t: 'done', stopped: true } : { t: 'done', error: job.failed ?? error });
         const id = job.req.jobId;
         setTimeout(() => this.jobs.get(id) === job && this.jobs.delete(id), 60000);
+    }
+
+    /** The same check on the real path, so a link inside the node can't lead a write out of it. */
+    protected async realInside(job: Job, abs: string): Promise<boolean> {
+        const real = async (p: string): Promise<string> => {
+            let tail = '';
+            for (;;) {
+                try {
+                    return path.join(await fs.realpath(p), tail);
+                } catch {
+                    const up = path.dirname(p);
+                    if (up === p) {
+                        return path.join(p, tail);
+                    }
+                    tail = path.join(path.basename(p), tail);
+                    p = up;
+                }
+            }
+        };
+        const [a, node] = await Promise.all([real(abs), real(job.node)]);
+        return job.req.file ? a === node : this.inside(a, node);
     }
 
     protected inside(abs: string, dir: string): boolean {
@@ -346,6 +370,10 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         }
         later(400, async () => {
             const targets = await this.fakeTargets(job);
+            if (/\boutside\b/i.test(req.text)) {
+                /* a test: reach for a file next to the node, which the checks must refuse */
+                targets.unshift(path.join(path.dirname(job.node), 'outside-test.txt'));
+            }
             if (!targets.length) {
                 this.emit(id, { t: 'text', text: 'Nothing here to change.' });
                 this.finish(job);
@@ -364,10 +392,15 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
                 const abs = targets[k++];
                 const err = await this.claim(job, abs);
                 if (err) {
-                    this.fail(job, err === 'outside' ? 'outside' : err);
+                    this.fail(job, err === 'outside' ? `Couldn't change \`${this.rel(job, abs)}\`: it is outside this ${job.req.file ? 'file' : 'folder'}.` : err);
                     return;
                 }
-                later(900, async () => {
+                later(/\bslow\b/i.test(req.text) ? 5000 : 900, async () => {
+                    const again = await this.claim(job, abs);
+                    if (again) {
+                        this.fail(job, again);
+                        return;
+                    }
                     if (fails && k === 2) {
                         this.fail(job, `Couldn't change \`${this.rel(job, abs)}\`: the test asked to fail here.`);
                         return;

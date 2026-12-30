@@ -282,7 +282,7 @@ export class NodeJobs {
         if (c.jobId !== jobId || !m || m.done) {
             if (e.t === 'file' && e.state === 'done') {
                 /* landed after a stop: the file did change */
-                this.setDiff(e.path, e.add ?? 0, e.del ?? 0);
+                this.setDiff(e.path, e.totalAdd ?? e.add ?? 0, e.totalDel ?? e.del ?? 0);
             }
             if (e.t === 'done') {
                 this.byJob.delete(jobId);
@@ -308,7 +308,7 @@ export class NodeJobs {
                     f.state = 'done';
                     f.add = e.add ?? 0;
                     f.del = e.del ?? 0;
-                    this.setDiff(e.path, f.add, f.del);
+                    this.setDiff(e.path, e.totalAdd ?? f.add, e.totalDel ?? f.del);
                 }
             }
             this.changed.fire(c.path);

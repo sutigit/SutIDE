@@ -266,7 +266,7 @@ export class NodeAiBox {
         if (m.mode === 'code' && m.files && (m.files.length || m.done)) {
             const n = m.files.filter(f => f.state === 'done').length, all = m.files.length;
             const s = (k: number) => `${k} file${k === 1 ? '' : 's'}`;
-            const head = !m.done ? (all ? `Changing ${s(all)}` : '') : all ? `Changed ${s(n)}` : (m.a.trim() ? '' : 'Changed nothing');
+            const head = !m.done ? (all ? `Changing ${s(all)}` : '') : all ? `Changed ${s(n)}` : (m.a.trim() || m.err || m.stopped ? '' : 'Changed nothing');
             ai += head ? `<p class="nk-sum">${head}</p>` : '';
             if (all) {
                 ai += `<div class="nk-files">${m.files.map(f => `<div class="${f.state === 'done' ? '' : 'wait'}">${FILE}<span><bdi>${esc(f.path)}</bdi></span>`
