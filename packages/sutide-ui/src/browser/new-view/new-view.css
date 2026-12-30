@@ -1275,3 +1275,9 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map:focus, .sutide-map:focus-visible,
 .sutide-map .sm-main:focus, .sutide-map .sm-drawer:focus,
 .sutide-map .monaco-editor:focus, .sutide-map .monaco-editor .inputarea:focus { outline: none; }
+
+/* buttons: no focus outline after a click; keyboard focus shows a quiet gray ring instead of Theia's blue */
+.sutide-map button:focus:not(:focus-visible),
+.sutide-map [role="button"]:focus:not(:focus-visible) { outline: none; }
+.sutide-map button:focus-visible,
+.sutide-map [role="button"]:focus-visible { outline: 1px solid var(--m-text-2); outline-offset: 1px; }
