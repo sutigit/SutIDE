@@ -92,6 +92,16 @@ export class SutideAi {
         return this.server.generate({ ...req, provider: this.provider, model: this.model, effort: this.effort });
     }
 
+    /** ⌘M: a name for a new marker. Never asks for a key and never throws: undefined when there is none. */
+    suggestMarkerName(path: string, dir: boolean, children: string[], taken: string[]): Promise<string | undefined> {
+        return this.server.suggestMarkerName({ provider: this.provider, model: this.model, path, dir, children, taken }).catch(() => undefined);
+    }
+
+    /** Gets the provider ready for a marker name while the picker is open. */
+    warmMarkerName(): void {
+        this.server.warm(this.provider, this.model, 'low', 'name').catch(() => { });
+    }
+
     cancel(id: string): Promise<void> {
         return this.server.cancel(id);
     }

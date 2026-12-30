@@ -20,6 +20,7 @@ import { FolderMapModel } from './new-view/folder-map-model.js';
 import { FolderMapView } from './new-view/folder-map-view.js';
 import { FolderDrawer } from './new-view/folder-drawer.js';
 import { FileLeaf } from './new-view/file-leaf.js';
+import { MarkersStore } from './new-view/markers-store.js';
 import { NotesStore } from './new-view/notes-store.js';
 import { SutideKeyRouter } from './new-view/sutide-key-router.js';
 import { PreferenceContribution } from '@theia/core/lib/common/preferences';
@@ -90,6 +91,7 @@ export default new ContainerModule(bind => {
     bind(FolderDrawer).toSelf().inSingletonScope();
     bind(FileLeaf).toSelf().inSingletonScope();
     bind(NotesStore).toSelf().inSingletonScope();
+    bind(MarkersStore).toSelf().inSingletonScope();
     bind(SutideKeyRouter).toSelf().inSingletonScope();
     bind(SutideAiClientImpl).toSelf().inSingletonScope();
     bind(SutideAiServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)

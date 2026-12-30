@@ -30,7 +30,20 @@ export interface CodeRequest {
     answer?: string;
 }
 
-export type AiMode = 'code' | 'ask';
+export type AiMode = 'code' | 'ask' | 'name';
+
+/** ⌘M: a name for a new marker, from the node it goes on */
+export interface MarkerNameRequest {
+    provider: string;
+    model: string;
+    /** the node's path in the project ('' for the root) */
+    path: string;
+    dir: boolean;
+    /** a folder's first children, for context */
+    children: string[];
+    /** the markers already in use */
+    taken: string[];
+}
 
 export const SutideAiServer = Symbol('SutideAiServer');
 export interface SutideAiServer {
@@ -43,6 +56,8 @@ export interface SutideAiServer {
     cancel(id: string): Promise<void>;
     /** gets a provider ready ahead of a request (starts Claude Code while the prompt is typed) */
     warm(provider: string, model: string, effort: string, mode?: AiMode): Promise<void>;
+    /** a short name for a new marker; undefined when there is none (no sign-in, an error, too slow) */
+    suggestMarkerName(request: MarkerNameRequest): Promise<string | undefined>;
 }
 
 export const SutideAiClient = Symbol('SutideAiClient');

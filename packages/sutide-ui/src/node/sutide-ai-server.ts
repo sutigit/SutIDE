@@ -16,7 +16,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Anthropic from '@anthropic-ai/sdk';
-import { AiMode, CodeRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
+import { AiMode, CodeRequest, MarkerNameRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
 
 const SERVICE = 'SutIDE Claude API key';
 const ACCOUNT = os.userInfo().username;
@@ -94,8 +94,26 @@ The user marks some lines of a file (the target) and asks about them. The rest o
 Answer the question directly and briefly: a few sentences, or a short list. No preamble, no closing offer.
 Use Markdown: **bold**, \`inline code\`, and fenced code blocks with a language tag when code helps. Do not repeat the whole target back.`;
 
+const SYSTEM_NAME = `You name markers in a code map. A marker is a colored label that groups folders and files that belong to one topic, such as a feature, a layer or a piece of work.
+You get the path of the folder or file the new marker goes on. Reply with only the marker's name: one to three words, sentence case, no quotes, no punctuation at the end.
+Name the topic the node is about, not the node itself (for src/payments/stripe-client.ts: Payments). Do not repeat a name that is already taken.`;
+
 function systemFor(mode: AiMode | undefined): string {
-    return mode === 'ask' ? SYSTEM_ASK : SYSTEM;
+    return mode === 'ask' ? SYSTEM_ASK : mode === 'name' ? SYSTEM_NAME : SYSTEM;
+}
+
+function nameMessage(req: MarkerNameRequest): string {
+    return [
+        `${req.dir ? 'Folder' : 'File'}: ${req.path || '(the project root)'}`,
+        ...(req.children.length ? [`Inside: ${req.children.join(', ')}`] : []),
+        ...(req.taken.length ? [`Names taken: ${req.taken.join(', ')}`] : [])
+    ].join('\n');
+}
+
+/** One line, at most 40 characters, without quotes or a closing period. */
+function cleanName(text: string): string | undefined {
+    const n = text.trim().split('\n')[0].replace(/^["'`*]+|["'`*.]+$/g, '').trim().slice(0, 40);
+    return n || undefined;
 }
 
 /**
@@ -250,6 +268,44 @@ export class SutideAiServerImpl implements SutideAiServer {
     async warm(provider: string, model: string, effort: string, mode: AiMode = 'code'): Promise<void> {
         if (provider === 'claude-code') {
             await claudeCode.warm(model, effort, mode).catch(() => { /* reported on generate */ });
+        }
+    }
+
+    async suggestMarkerName(req: MarkerNameRequest): Promise<string | undefined> {
+        const timeout = new Promise<undefined>(r => setTimeout(() => r(undefined), 20000));
+        const ask = async (): Promise<string | undefined> => {
+            if (req.provider === 'fake') {
+                await new Promise(r => setTimeout(r, 600));
+                const last = (req.path.split('/').pop() || 'project').replace(/^\./, '').replace(/\.[a-z0-9]+$/i, '').replace(/[-_.]+/g, ' ').trim() || 'project';
+                return cleanName(`${last[0].toUpperCase()}${last.slice(1)} work`);
+            }
+            if (req.provider === 'claude-code') {
+                let text = '';
+                return new Promise<string | undefined>(resolve => {
+                    claudeCode.ask(req.model, 'low', 'name', nameMessage(req), t => text += t, error => resolve(error ? undefined : cleanName(text)))
+                        .catch(() => resolve(undefined));
+                });
+            }
+            const apiKey = await keyStore.get();
+            if (!apiKey) {
+                return undefined;
+            }
+            const msg = await new Anthropic({ apiKey }).messages.create({
+                model: req.model,
+                max_tokens: 2000,
+                output_config: { effort: 'low' },
+                system: SYSTEM_NAME,
+                messages: [{ role: 'user', content: nameMessage(req) }]
+            } as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming);
+            if (msg.stop_reason === 'refusal') {
+                return undefined;
+            }
+            return cleanName(msg.content.map(b => b.type === 'text' ? b.text : '').join(''));
+        };
+        try {
+            return await Promise.race([ask(), timeout]);
+        } catch {
+            return undefined;
         }
     }
 
