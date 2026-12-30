@@ -12,6 +12,8 @@ export const SUTIDE_J_UP = 'sutide.keys.jMovesUp';
 export const SUTIDE_AI_PROVIDER = 'sutide.ai.provider';
 export const SUTIDE_AI_MODEL = 'sutide.ai.model';
 export const SUTIDE_AI_EFFORT = 'sutide.ai.effort';
+/** how many nodes the AI works on at once (⌘I on nodes); more wait their turn */
+export const SUTIDE_NODE_JOBS = 'sutide.ai.nodeJobsAtOnce';
 
 export const sutidePreferenceSchema: PreferenceSchema = {
     title: 'SutIDE',
@@ -42,6 +44,13 @@ export const sutidePreferenceSchema: PreferenceSchema = {
             enum: ['low', 'medium', 'high', 'xhigh', 'max'],
             default: 'medium',
             description: 'How hard the model thinks before writing code. Lower is faster.'
+        },
+        [SUTIDE_NODE_JOBS]: {
+            type: 'number',
+            minimum: 1,
+            maximum: 10,
+            default: 3,
+            description: 'How many nodes the AI works on at the same time (⌘I on nodes). They share your Claude plan; more wait their turn.'
         }
     }
 };

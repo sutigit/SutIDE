@@ -31,6 +31,9 @@ import { SUTIDE_TREE_PATH, SutideTreeServer } from '../common/sutide-tree-protoc
 import { SutideAi, SutideAiClientImpl } from './new-view/sutide-ai.js';
 import { SUTIDE_CHAT_PATH, SutideChatServer } from '../common/sutide-chat-protocol.js';
 import { ChatDrawer, SutideChatClientImpl } from './new-view/chat-drawer.js';
+import { SUTIDE_NODE_AI_PATH, SutideNodeAiServer } from '../common/sutide-node-ai-protocol.js';
+import { NodeJobs, SutideNodeAiClientImpl } from './new-view/node-jobs.js';
+import { NodeAiBox } from './new-view/node-ai-box.js';
 import '../../src/browser/style/index.css';
 
 @injectable()
@@ -103,5 +106,10 @@ export default new ContainerModule(bind => {
     bind(SutideChatServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
         .createProxy<SutideChatServer>(SUTIDE_CHAT_PATH, ctx.container.get(SutideChatClientImpl))).inSingletonScope();
     bind(ChatDrawer).toSelf().inSingletonScope();
+    bind(SutideNodeAiClientImpl).toSelf().inSingletonScope();
+    bind(SutideNodeAiServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
+        .createProxy<SutideNodeAiServer>(SUTIDE_NODE_AI_PATH, ctx.container.get(SutideNodeAiClientImpl))).inSingletonScope();
+    bind(NodeJobs).toSelf().inSingletonScope();
+    bind(NodeAiBox).toSelf().inSingletonScope();
     bind(PreferenceContribution).toConstantValue({ schema: sutidePreferenceSchema });
 });

@@ -34,7 +34,8 @@ import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
 import { NotesStore } from './notes-store.js';
 import { MarkersStore } from './markers-store.js';
-import { markClass, markHTML, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
+import { NodeJobs } from './node-jobs.js';
 import { LineNotes } from './line-notes.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
@@ -82,6 +83,7 @@ export class FileLeaf {
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(NotesStore) protected readonly notes: NotesStore;
     @inject(MarkersStore) protected readonly markers: MarkersStore;
+    @inject(NodeJobs) protected readonly jobs: NodeJobs;
     protected lineNotes: LineNotes | undefined;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
@@ -150,6 +152,23 @@ export class FileLeaf {
     /** the focused tree item on screen (a note box sits by it) */
     itemRect(): DOMRect | undefined {
         return this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
+    }
+
+    /** the AI's state on a node changed (or a file's diff numbers): the tree follows, without a redraw */
+    aiChanged(path: string, diff = false): void {
+        if (!this._open) {
+            return;
+        }
+        this.itemsEl.querySelectorAll<HTMLElement>('.ft-item[data-path]').forEach(b => {
+            if (b.dataset.path !== path) {
+                return;
+            }
+            if (!diff) {
+                refreshAi(this.jobs, b, path);
+            } else if (!b.classList.contains('fold')) {
+                refreshDiff(this.jobs, b, path, `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>`);
+            }
+        });
     }
 
     /** markers changed: the tree's marks follow, without a redraw */
@@ -831,10 +850,10 @@ export class FileLeaf {
         const html: string[] = [];
         for (let i = a; i <= b; i++) {
             const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
-            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}`;
+            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}${aiClass(this.jobs, f.path)}`;
             html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
                 + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
-                + `${f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`}${markHTML(this.markers, f.path)}</button>`);
+                + `${f.isDir ? '' : diffHTML(this.jobs, f.path) || `<small class="kind">${esc(kindOf(f.name))}</small>`}${markHTML(this.markers, f.path)}${aiHTML(this.jobs, f.path)}</button>`);
         }
         const rowsEl = this.itemsEl.querySelector('.ft-rows')!;
         rowsEl.innerHTML = html.join('');

@@ -17,6 +17,9 @@ export type SutideKeyHandler = (event: KeyboardEvent) => boolean;
 /** Handlers from this priority up also see keys typed in the AI chat. */
 export const CHAT_KEYS = 300;
 
+/** The box of ⌘I on a node: while it has the focus, only its own handler sees keys. */
+export const NODE_AI_KEYS = 160;
+
 const TEXT_FIELDS = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor';
 
 @injectable()
@@ -62,8 +65,12 @@ export class SutideKeyRouter {
         const inText = !!target && !stale && !!target.closest(TEXT_FIELDS);
         /* keys typed in the AI chat stay in it: only the chat's own handlers (priority CHAT_KEYS and up) see them */
         const inChat = !!target?.closest('.sm-chat');
+        const inNodeAi = !!target?.closest('.sm-nask');
         for (const { handler, priority, inTextFields } of this.handlers) {
             if (inChat && priority < CHAT_KEYS) {
+                continue;
+            }
+            if (inNodeAi && priority !== NODE_AI_KEYS) {
                 continue;
             }
             if ((inText ? inTextFields : !taken) && handler(event)) {

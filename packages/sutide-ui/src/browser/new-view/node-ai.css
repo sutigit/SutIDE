@@ -1,0 +1,138 @@
+/* *****************************************************************************
+ * ⌘I on a node: the box (a small ⌘L chat, in SutIDE's dark look) and the AI's
+ * marks on the nodes, the same in the Atlas, the Folder View and the File View tree.
+ * Values follow the approved prototype (30 Dec); colours are SutIDE's.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+ * ***************************************************************************** */
+
+/* ---------- diff numbers in a file's right slot: + green, − red, tight */
+.sutide-map .diff { flex: none; display: inline-flex; gap: 3px; font: 600 10.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; font-variant-numeric: tabular-nums; }
+.sutide-map .diff b { font-weight: 600; color: #30a46c; }
+.sutide-map .diff s { text-decoration: none; color: #e5484d; }
+.sutide-map .znode .diff { margin-left: auto; font-size: 9.5px; }
+.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff b { color: color-mix(in srgb, #30a46c 65%, #1c1c1e); }
+.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff s { color: color-mix(in srgb, #e5484d 65%, #1c1c1e); }
+
+/* ---------- the AI on a node: its mark takes the right slot (count, diff or kind) */
+.sutide-map .aiw > .badge,
+.sutide-map .aiw > .kind,
+.sutide-map .aiw > .diff,
+.sutide-map .aiw > small.none { display: none; }
+.sutide-map .ai-mark { flex: none; margin-left: auto; width: 19px; height: 19px; box-sizing: border-box; border-radius: 50%; pointer-events: auto; }
+.sutide-map .znode .ai-mark { width: 15px; height: 15px; }
+.sutide-map .sm-leaf.rail .ft-item .ai-mark { display: none; }
+
+/* working: a thin spinner (0.8 s a turn) */
+.sutide-map .ai-spin { border: 2px solid rgba(255, 255, 255, 0.14); border-top-color: var(--m-text); animation: aiSpin .8s linear infinite; }
+.sutide-map .znode .ai-spin { border-width: 1.5px; }
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+
+/* waiting its turn: the same ring, still and dotted, no flow and no halo (quieter than working) */
+.sutide-map .ai-queue { border: 2px dotted rgba(255, 255, 255, 0.32); }
+.sutide-map .znode .ai-queue { border-width: 1.5px; }
+
+/* working: one long soft band flowing across the node without gaps (2.4 s a pass), moved
+   with a transform so it costs no painting, and a halo breathing around it (3.2 s) */
+.sutide-map .ai-flow { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.sutide-map .ai-flow > i {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 400%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.075) 50%, transparent 100%) 0 0 / 50% 100% repeat-x;
+  animation: aiFlow 2.4s linear infinite; will-change: transform;
+}
+@keyframes aiFlow { to { transform: translateX(-50%); } }
+.sutide-map .ai-halo { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 0 14px 2px rgba(255, 255, 255, 0.09); opacity: .2; animation: aiBreathe 3.2s ease-in-out infinite; }
+@keyframes aiBreathe { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
+/* the Atlas's small nodes keep the band and the spinner; no halo */
+.sutide-map .znode .ai-halo, .sutide-map .znode .ai-glow::before { display: none; }
+
+/* finished out of sight: a filled circle in the spinner's place (a check, or "!" in health red)
+   and a calm glow until the node's chat is opened */
+.sutide-map .ai-ok { display: grid; place-items: center; background: var(--m-text); color: #111113; font: 700 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+.sutide-map .ai-ok.fail { background: #e5484d; color: #fff; }
+.sutide-map .znode .ai-ok { font-size: 9px; }
+.sutide-map .znode .ai-ok svg { width: 7px; height: 7px; }
+.sutide-map .ai-glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(60% 120% at 30% 50%, rgba(255, 255, 255, 0.07), transparent 70%) 0 0 / 200% 100%; animation: aiDrift 7s ease-in-out infinite alternate; }
+.sutide-map .ai-glow::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 0 16px 2px rgba(255, 255, 255, 0.12); animation: aiBreathe 4.5s ease-in-out infinite; }
+@keyframes aiDrift { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+/* while the box is open, the focused node's NOTE tag and marker name tags step aside */
+.sutide-map.naskon .node.focus.has-note::after,
+.sutide-map.naskon .ft-item.focus.has-note::after,
+.sutide-map.naskon .znode.focus.has-note::after { opacity: 0; transform: translateX(-4px); }
+.sutide-map.naskon .focus > .mk-tags { opacity: 0; transform: translateX(-4px); }
+
+/* ---------- the box: the ⌘L chat in small, beside the node */
+.sutide-map .sm-nask {
+  position: absolute; z-index: 9; width: 460px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border-radius: 18px; background: var(--ch-bg); box-shadow: 0 0 0 1px var(--ch-line-2), 0 18px 48px rgba(0, 0, 0, 0.5);
+  color: var(--m-text); font: 13px/1.5 var(--theia-ui-font-family); user-select: text;
+}
+.sutide-map .sm-nask * { box-sizing: border-box; }
+.sm-nask.up { flex-direction: column; }
+.sm-nask:not(.up) { flex-direction: column-reverse; }
+.sm-nask .nk-conv { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 10px 10px 4px; scrollbar-width: thin; }
+.sm-nask:not(.up) .nk-conv { padding: 4px 10px 10px; }
+.sm-nask .nk-col { display: flex; flex-direction: column; gap: 14px; }
+.sm-nask.up .nk-col { margin-top: auto; }
+.sm-nask:not(.has) .nk-col { margin: auto 0; }
+/* the node's details, as in a fresh ⌘L chat, a little smaller */
+.sm-nask .ch-empty { padding: 0 4px; }
+.sm-nask .ch-ename { font-size: 18px; }
+.sm-nask .ch-empty dl { grid-template-columns: 96px 1fr; gap: 10px 0; margin-top: 14px; }
+.sm-nask .ch-cpy { display: none; }
+
+.sm-nask .nk-msg.me { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.sm-nask .nk-ml { font: 600 9.5px/1 var(--theia-ui-font-family); letter-spacing: .08em; text-transform: uppercase; color: var(--m-text-3); }
+.sm-nask .nk-bub { max-width: 85%; padding: 7px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--ch-line-2); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sm-nask .nk-msg.ai { font-size: 13px; }
+.sm-nask .nk-msg.ai:empty { display: none; }
+.sm-nask .ai .ch-bub { font-size: 13px; }
+.sm-nask .nk-sum { margin: 0 0 6px; color: var(--m-text-2); }
+.sm-nask .nk-files { margin: 0 0 8px; padding: 4px 0; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ch-line-2); }
+.sm-nask .nk-files > div { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font: 12px 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text); }
+.sm-nask .nk-files > div > span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.sm-nask .nk-files > div.wait { color: var(--m-text-3); }
+.sm-nask .nk-files svg { flex: none; color: var(--m-text-3); }
+.sm-nask .nk-files .diff { font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 11px; }
+.sm-nask .nk-work { display: flex; align-items: center; gap: 9px; margin-top: 6px; font-size: 12px; color: var(--m-text-3); }
+.sm-nask .nk-shine { background: linear-gradient(90deg, var(--m-text-3) 30%, var(--m-text) 50%, var(--m-text-3) 70%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: nkShine 1.6s linear infinite; }
+@keyframes nkShine { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+.sm-nask .nk-ring { width: 12px; height: 12px; margin: 0 1px; border-radius: 50%; border: 1.5px dotted var(--m-text-3); flex: none; }
+.sm-nask .nk-stop { font-size: 12px; font-style: italic; color: var(--m-text-3); margin-top: 4px; }
+.sm-nask .nk-err { display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--ch-line-2), inset 2px 0 0 #e5484d; font-size: 12.5px; color: var(--m-text); }
+.sm-nask .nk-err > div { flex: 1; min-width: 0; }
+.sm-nask .nk-err p { margin: 0; }
+.sm-nask .nk-err code { font: 11.5px 'SF Mono', ui-monospace, Menlo, monospace; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); }
+.sm-nask .nk-retry { flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.07); color: var(--m-text); font: 500 12px var(--theia-ui-font-family); cursor: pointer; }
+.sm-nask .nk-retry:hover { background: rgba(255, 255, 255, 0.11); }
+
+/* the text box and its bar */
+.sm-nask .nk-foot { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.sm-nask .nk-queue { display: flex; flex-direction: column; gap: 4px; }
+.sm-nask .nk-queue:empty { display: none; }
+.sm-nask .nk-queue div { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ch-line); font-size: 12.5px; color: var(--m-text-2); }
+.sm-nask .nk-queue i { font-style: normal; font-size: 11px; color: var(--m-text-3); }
+.sm-nask .nk-queue span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-nask .nk-queue b { font-weight: 400; color: var(--m-text-3); padding: 0 6px; cursor: pointer; border-radius: 5px; }
+.sm-nask .nk-queue b:hover { color: var(--m-text); background: var(--ch-hover); }
+.sm-nask .nk-inbox { background: var(--ch-field); border-radius: 13px; padding: 9px 8px 6px 12px; }
+.sm-nask .nk-q { display: block; width: 100%; border: 0; outline: none; resize: none; background: none; padding: 0; font: 13.5px/1.5 var(--theia-ui-font-family); color: var(--m-text); }
+.sm-nask .nk-q::placeholder { color: var(--m-text-3); }
+.sm-nask .nk-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.sm-nask .nk-modes { display: flex; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); font-size: 11.5px; font-weight: 500; }
+.sm-nask .nk-modes span { padding: 3px 9px; border-radius: 6px; color: var(--m-text-3); cursor: pointer; transition: background .12s, color .12s; }
+.sm-nask .nk-modes span.on { background: rgba(255, 255, 255, 0.12); color: var(--m-text); }
+.sm-nask .nk-new { font-size: 11.5px; color: var(--m-text-3); cursor: pointer; padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
+.sm-nask .nk-new:hover { background: var(--ch-hover); color: var(--m-text); }
+.sm-nask .nk-new kbd { font: 600 10.5px var(--theia-ui-font-family); color: var(--m-text-2); margin-right: 3px; }
+.sm-nask .nk-hint { margin-left: auto; font-size: 11px; color: var(--m-text-3); white-space: nowrap; }
+.sm-nask .nk-send { width: 28px; height: 28px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--m-text); color: #111113; cursor: pointer; transition: background .15s; }
+.sm-nask .nk-send svg { display: block; }
+.sm-nask .nk-send.off { background: #3a3a3c; color: #8e8e93; cursor: default; }
+.sm-nask .nk-send.stop { background: rgba(255, 255, 255, 0.1); color: var(--m-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sutide-map .ai-spin, .sutide-map .ai-flow > i, .sutide-map .ai-halo, .sutide-map .ai-glow, .sutide-map .ai-glow::before, .sm-nask .nk-shine { animation: none !important; }
+}

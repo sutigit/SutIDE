@@ -18,7 +18,8 @@ import { setVerticalKeys } from '../new-view/leaf-vim.js';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { SUTIDE_J_UP } from '../sutide-preferences.js';
 import { SutideAi } from '../new-view/sutide-ai.js';
-import { CHAT_KEYS, SutideKeyRouter } from '../new-view/sutide-key-router.js';
+import { CHAT_KEYS, NODE_AI_KEYS, SutideKeyRouter } from '../new-view/sutide-key-router.js';
+import { NodeAiBox } from '../new-view/node-ai-box.js';
 import { ChatDrawer } from '../new-view/chat-drawer.js';
 
 export namespace SutideViewCommands {
@@ -40,6 +41,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(PreferenceService) protected readonly preferences: PreferenceService;
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(ChatDrawer) protected readonly chat: ChatDrawer;
+    @inject(NodeAiBox) protected readonly nodeAi: NodeAiBox;
 
     /** Ben's mapping (j up, k down) unless turned off in settings */
     protected jUp = true;
@@ -59,6 +61,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.keyRouter.register(event => NoteBox.key(event), 100, true);
         /* ⌘M marker picker, ⇧⌘M legend; while one is open it takes the keys (its name field too) */
         this.keyRouter.register(event => this.folderMap.markerKey(event, this.jUp), 150, true);
+        /* ⌘I on a node opens its AI box; while it's open the box takes every key (in the code, ⌘I stays the code's prompt) */
+        this.keyRouter.register(event => this.nodeAi.key(event), NODE_AI_KEYS, true);
         this.keyRouter.start();
         const applyKeys = () => {
             this.jUp = this.preferences.get<boolean>(SUTIDE_J_UP) ?? true;

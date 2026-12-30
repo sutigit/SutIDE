@@ -450,14 +450,34 @@ export class ChatDrawer {
             this.col.innerHTML = '<div class="ch-empty"><p class="ch-hint">Ask about any folder, file or line.</p></div>';
             return;
         }
-        const parts = [root.name, ...(f.path ? f.path.split('/') : [])];
-        this.col.innerHTML = `<div class="ch-empty" data-p="${esc(f.path)}" data-file="${f.file ? 1 : 0}"><div class="ch-ename">${f.file ? I.file : I.folder}<span>${esc(f.name)}</span></div>`
-            + `${parts.length > 1 ? `<div class="ch-epath">in ${esc(parts.slice(0, -1).join(' / '))}</div>` : ''}<dl></dl></div>`;
-        this.fillRows(true);
+        this.col.innerHTML = this.emptyHTML(f.path, f.file, f.name);
+        this.fillRows(true, this.col.querySelector<HTMLElement>('.ch-empty[data-p]') ?? undefined);
         /* only the newest focus is computed; moving on quickly costs nothing */
         window.clearTimeout(this.detailsTimer);
         this.detailsTimer = window.setTimeout(() => this.fetchDetails(f.path, f.file), 120);
     }
+
+    protected emptyHTML(path: string, file: boolean, name: string): string {
+        const parts = [this.model.root?.name ?? '', ...(path ? path.split('/') : [])];
+        return `<div class="ch-empty" data-p="${esc(path)}" data-file="${file ? 1 : 0}"><div class="ch-ename">${file ? I.file : I.folder}<span>${esc(name)}</span></div>`
+            + `${parts.length > 1 ? `<div class="ch-epath">in ${esc(parts.slice(0, -1).join(' / '))}</div>` : ''}<dl></dl></div>`;
+    }
+
+    /** The same details for any node, in another place (the box of ⌘I on a node): same rows, loading and cache. */
+    renderDetails(host: HTMLElement, path: string, file: boolean): void {
+        const root = this.model.root;
+        if (!root) {
+            host.innerHTML = '';
+            return;
+        }
+        host.innerHTML = this.emptyHTML(path, file, path ? path.slice(path.lastIndexOf('/') + 1) : root.name);
+        this.fillRows(true, host.querySelector<HTMLElement>('.ch-empty[data-p]') ?? undefined);
+        this.fetchDetails(path, file);
+    }
+
+    /** The model the chat uses, and whether it thinks harder (the node's AI follows them). */
+    get modelId(): string { return this.model0; }
+    get thinking(): boolean { return this.think; }
 
     protected fetchDetails(path: string, file: boolean): void {
         const root = this.model.root?.uri.path.fsPath();
@@ -552,11 +572,14 @@ export class ChatDrawer {
     }
 
     /** Rows keep their place with a quiet bar and fade in when their data arrives; rows without data fade out. */
-    protected fillRows(first: boolean): void {
-        const box = this.col.querySelector<HTMLElement>('.ch-empty[data-p]');
-        if (!box) {
-            return;
+    protected fillRows(first: boolean, only?: HTMLElement): void {
+        const boxes = only ? [only] : first ? [] : [...document.querySelectorAll<HTMLElement>('.ch-empty[data-p]')];
+        for (const box of boxes) {
+            this.fillBox(box, first);
         }
+    }
+
+    protected fillBox(box: HTMLElement, first: boolean): void {
         const path = box.dataset.p!, file = box.dataset.file === '1', dl = box.querySelector('dl')!;
         for (const [label, v] of this.rows(path, file)) {
             let dd = dl.querySelector<HTMLElement>(`dd[data-k="${label}"]`);

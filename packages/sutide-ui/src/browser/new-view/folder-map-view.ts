@@ -26,10 +26,11 @@ import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
 import { NotesStore } from './notes-store.js';
 import { NoteBox } from './note-box.js';
 import { MarkersStore } from './markers-store.js';
-import { markClass, markHTML, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
 import { isLegendKey, isPickKey, MarkerLegend, MarkerPicker, nameFromPath, PickTarget } from './marker-ui.js';
 import { SutideAi } from './sutide-ai.js';
-import { AtlasHost, AtlasView, FOCUS_X, fileIcon, folderIcon } from './atlas-view.js';
+import { AtlasHost, AtlasView, FOCUS, fileIcon, folderIcon } from './atlas-view.js';
+import { NodeJobs, SutideNodeAiClientImpl } from './node-jobs.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
 
@@ -65,11 +66,14 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
     code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
+
+/** the focus spot's move when the box of ⌘I on a node opens or closes */
+const NODE_AI_SHIFT = 240;
 
 @injectable()
 export class FolderMapView implements AtlasHost {
@@ -82,6 +86,8 @@ export class FolderMapView implements AtlasHost {
     @inject(NotesStore) protected readonly notes: NotesStore;
     @inject(MarkersStore) readonly markers: MarkersStore;
     @inject(SutideAi) protected readonly ai: SutideAi;
+    @inject(NodeJobs) readonly jobs: NodeJobs;
+    @inject(SutideNodeAiClientImpl) protected readonly nodeAiClient: SutideNodeAiClientImpl;
     protected noteBox: NoteBox;
     protected picker: MarkerPicker;
     protected legend: MarkerLegend;
@@ -171,6 +177,9 @@ export class FolderMapView implements AtlasHost {
             closed: () => this.focusHost()
         });
         this.toDispose.push(this.markers.onDidChange(() => this.markMarkers()));
+        this.toDispose.push(this.jobs.onDidChange(path => this.markAi(path, false)));
+        this.toDispose.push(this.jobs.onDidChangeDiff(path => this.markAi(path, true)));
+        this.nodeAiClient.unsaved = () => this.leaf.unsaved;
         this.titleText = q('.sm-title b');
         this.lvlEl = q('.sm-lvl');
         this.ignoredBtn = q('.sm-ignored');
@@ -410,10 +419,11 @@ export class FolderMapView implements AtlasHost {
         if (it.hidden) {
             return '';
         }
-        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '') + markClass(this.markers, e.path), mk = markHTML(this.markers, e.path);
+        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '') + markClass(this.markers, e.path) + aiClass(this.jobs, e.path);
+        const mk = markHTML(this.markers, e.path) + aiHTML(this.jobs, e.path);
         const pos = `data-c="${c}" data-i="${i}" data-path="${esc(e.path)}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
         if (it.file) {
-            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span><small class="kind">${esc(kindOf(e.name))}</small>${mk}</button>`;
+            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span>${diffHTML(this.jobs, e.path) || `<small class="kind">${esc(kindOf(e.name))}</small>`}${mk}</button>`;
         }
         const isP = c === 0;
         return `<button class="node${isP ? ' parent' : ''}${it.empty ? ' empty' : ''}${ign}" ${pos}>`
@@ -632,7 +642,7 @@ export class FolderMapView implements AtlasHost {
             return;
         }
         const s = Math.max(0.6, Math.min(1, (Wd - 80) / this.GW));
-        const tx = Wd * FOCUS_X - (CX + W / 2) * s, ty = Ht / 2 - (H / 2) * s;
+        const tx = Wd * FOCUS.x - (CX + W / 2) * s, ty = Ht / 2 - (H / 2) * s;
         this.graph.style.transition = animated && !this.calm() ? `transform ${T.camera}ms ${EASE}` : 'none';
         this.graph.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
         if (!animated) {
@@ -1554,6 +1564,64 @@ export class FolderMapView implements AtlasHost {
     protected suggestName(t: PickTarget): Promise<string | undefined> {
         const kids = t.dir ? (this.model.children(t.path) ?? []).slice(0, 30).map(e => e.name + (e.isDir ? '/' : '')) : [];
         return this.ai.suggestMarkerName(t.path, t.dir, kids, this.markers.inUse().map(m => m.name!));
+    }
+
+    /** The AI's state on a node changed, or a file's diff numbers: every view's node follows, without a redraw. */
+    protected markAi(path: string, diff: boolean): void {
+        this.graph?.querySelectorAll<HTMLElement>('.node[data-path]').forEach(b => {
+            if (b.dataset.path !== path) {
+                return;
+            }
+            if (!diff) {
+                refreshAi(this.jobs, b, path);
+            } else if (b.classList.contains('file')) {
+                refreshDiff(this.jobs, b, path, `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>`);
+            }
+        });
+        this.atlas.markAi(path, diff);
+        this.leaf.aiChanged(path, diff);
+    }
+
+    // ------------------------------------------------------------------ ⌘I on a node (the box lives in node-ai-box.ts)
+
+    /** The focused node for ⌘I: Atlas, Folder View, or the File View's tree. */
+    nodeTarget(): PickTarget | undefined {
+        return this.pickTarget();
+    }
+
+    /** Something else has the keys (the code, a note, the marker picker or legend): ⌘I on a node waits. */
+    get nodeAiBlocked(): boolean {
+        return !this.model.root || this.leaf.inCode || this.noteBox.isOpen || !!this.picker?.isOpen || !!this.legend?.isActive;
+    }
+
+    /** The views' area, where the box sits. */
+    get mainArea(): HTMLElement {
+        return this.mainEl;
+    }
+
+    /**
+     * Moves the focus spot across the screen (0.5 the middle, 0.3 to make room for the box), in the
+     * Atlas and the Folder View. Returns how long the move takes; the File View's tree already sits at the left.
+     */
+    shiftFocus(x: number): number {
+        if (this.leaf.isOpen || FOCUS.x === x) {
+            FOCUS.x = x;
+            return 0;
+        }
+        FOCUS.x = x;
+        if (this.zoom) {
+            this.atlas.camera(true);
+        } else if (this.P.length) {
+            this.camera(true);
+        } else {
+            return 0;
+        }
+        if (this.calm()) {
+            return 0;
+        }
+        /* quicker than a normal camera move */
+        this.graph.style.transition = `transform ${NODE_AI_SHIFT}ms cubic-bezier(.3,.1,.2,1)`;
+        return NODE_AI_SHIFT;
     }
 
     /** Markers changed: every view's marks follow, without a redraw. */

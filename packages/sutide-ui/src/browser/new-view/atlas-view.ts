@@ -17,7 +17,8 @@
 import { MapEntry, FolderMapModel } from './folder-map-model.js';
 import { elbow } from './route.js';
 import { MarkersStore } from './markers-store.js';
-import { markClass, markHTML, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
+import { NodeJobs } from './node-jobs.js';
 
 export interface AtlasHost {
     readonly model: FolderMapModel;
@@ -30,6 +31,7 @@ export interface AtlasHost {
     /** whether a folder or file has a note */
     noted(path: string): boolean;
     readonly markers: MarkersStore;
+    readonly jobs: NodeJobs;
 }
 
 export interface ZItem {
@@ -49,7 +51,8 @@ export interface ZItem {
 const S = { w: 190, h: 32, gap: 5, col: 84, gg: 72 };
 const STEP = S.w + S.col;
 const T = { move: 500, step: 460, line: 430, fade: 400, spring: 19 };
-export const FOCUS_X = 0.5;
+/** Where the focused node sits across the screen: the middle, or further left while the box of ⌘I on a node is open. */
+export const FOCUS = { x: 0.5 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const folderIcon = (cls = 'fo') => `<svg class="${cls}" width="15" height="15" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
@@ -259,8 +262,8 @@ export class AtlasView {
         for (let k = a; k < ids.length && ZI[ids[k]].y <= hi; k++) {
             const i = ids[k], it = ZI[i];
             const all = it.file ? 0 : model.children(it.path)?.length ?? 0;
-            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}${markClass(this.h.markers, it.path)}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
-                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : ''}${markHTML(this.h.markers, it.path)}</button>`);
+            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}${markClass(this.h.markers, it.path)}${aiClass(this.h.jobs, it.path)}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
+                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : it.file ? diffHTML(this.h.jobs, it.path) : ''}${markHTML(this.h.markers, it.path)}${aiHTML(this.h.jobs, it.path)}</button>`);
             if (it.kids.length) {
                 const x1 = it.x + S.w;
                 paths.push(`M${x1} ${it.y + half}H${x1 + S.col / 2}`);
@@ -294,6 +297,22 @@ export class AtlasView {
                 const it = this.ZI[i];
                 if (it) {
                     el.classList.toggle('has-note', this.h.noted(it.path));
+                }
+            }
+        }
+    }
+
+    /** The AI's state on a node changed (or a file's diff numbers): its rendered nodes follow. */
+    markAi(path: string, diff = false): void {
+        for (const col of this.cols ?? []) {
+            for (const [i, el] of col.els) {
+                const it = this.ZI[i];
+                if (it && it.path === path) {
+                    if (diff) {
+                        it.file && refreshDiff(this.h.jobs, el, path, '');
+                    } else {
+                        refreshAi(this.h.jobs, el, path);
+                    }
                 }
             }
         }
@@ -581,7 +600,7 @@ export class AtlasView {
         if (!it || !Wd) {
             return;
         }
-        const tx = Wd * FOCUS_X - it.x - S.w / 2, ty = Ht / 2 - this.cl();
+        const tx = Wd * FOCUS.x - it.x - S.w / 2, ty = Ht / 2 - this.cl();
         const g = this.h.graph;
         g.style.transition = !animated || this.h.calm() ? 'none'
             : this.snapMove ? `transform ${T.step}ms cubic-bezier(.3,.1,.2,1)` : `transform ${T.move}ms cubic-bezier(.45,0,.25,1)`;

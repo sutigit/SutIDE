@@ -9,6 +9,8 @@ import { SUTIDE_AI_PATH, SutideAiClient } from '../common/sutide-ai-protocol.js'
 import { SutideAiServerImpl } from './sutide-ai-server.js';
 import { SUTIDE_CHAT_PATH, SutideChatClient } from '../common/sutide-chat-protocol.js';
 import { SutideChatServerImpl } from './sutide-chat-server.js';
+import { SUTIDE_NODE_AI_PATH, SutideNodeAiClient } from '../common/sutide-node-ai-protocol.js';
+import { SutideNodeAiServerImpl } from './sutide-node-ai-server.js';
 import { SUTIDE_TREE_PATH } from '../common/sutide-tree-protocol.js';
 import { SutideTreeServerImpl } from './sutide-tree-server.js';
 
@@ -27,6 +29,15 @@ const aiConnectionModule = ConnectionContainerModule.create(({ bind }) => {
     bind(ConnectionHandler).toDynamicValue(ctx =>
         new RpcConnectionHandler<SutideChatClient>(SUTIDE_CHAT_PATH, client => {
             const server = ctx.container.get(SutideChatServerImpl);
+            server.setClient(client);
+            client.onDidCloseConnection(() => server.dispose());
+            return server;
+        })
+    ).inSingletonScope();
+    bind(SutideNodeAiServerImpl).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(ctx =>
+        new RpcConnectionHandler<SutideNodeAiClient>(SUTIDE_NODE_AI_PATH, client => {
+            const server = ctx.container.get(SutideNodeAiServerImpl);
             server.setClient(client);
             client.onDidCloseConnection(() => server.dispose());
             return server;
