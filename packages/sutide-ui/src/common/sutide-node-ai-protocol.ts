@@ -33,7 +33,7 @@ export type NodeJobEvent =
     | { t: 'text'; text: string }
     /** a file the job is changing (`working`) or has changed (`done`, with its lines added and removed since the first AI change this session) */
     /* add / del: this job's change to the file; total*: since the AI first changed it this session (the node's numbers) */
-    | { t: 'file'; path: string; state: 'working' | 'done' | 'dropped'; add?: number; del?: number; totalAdd?: number; totalDel?: number }
+    | { t: 'file'; path: string; state: 'working' | 'done' | 'dropped'; add?: number; del?: number }
     | { t: 'done'; error?: string; stopped?: boolean };
 
 export const SutideNodeAiServer = Symbol('SutideNodeAiServer');

@@ -1,8 +1,8 @@
 /* *****************************************************************************
- * Rock 11 in SutIDE's dark look: the sidebar, the pages, the status strip, the
- * muted key hints, git on the nodes (numbers, "new" / "removed", ghosts) and the
- * diff in the editor. Behaviour, layout and motion follow the approved prototype;
- * colours and surfaces are SutIDE's (one visual and motion language everywhere).
+ * Rock 11 in SutIDE's dark look: the sidebar, the pages, the status strip, git on
+ * the nodes (numbers, "new" / "removed", ghosts) and the diff in the editor.
+ * Behaviour, layout and motion follow the approved prototype; colours and
+ * surfaces are SutIDE's (one visual and motion language everywhere).
  *
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
  * ***************************************************************************** */
@@ -101,11 +101,6 @@
 .sutide-map .sm-strip .bell:hover { background: var(--m-pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .sutide-map .sm-strip .bell svg { width: 14px; height: 14px; }
 
-/* ---------- key hints: a quiet learning aid that yields to the strip (Ben, 30 Dec) */
-.sutide-map.sutide-map .sm-keys { color: #4a4a4e; }
-.sutide-map.sutide-map .sm-keys kbd { font-weight: 400; color: #6e6e73; }
-.sutide-map.sutide-map .sm-keys kbd.hit { color: #fff; }
-
 /* ---------- git on the nodes: "new" / "removed" where the numbers (or a folder's count) sit */
 .sutide-map .diff.gst { font-weight: 500; letter-spacing: 0; }
 .sutide-map .diff.gst.new { color: var(--g-add); }
@@ -186,9 +181,6 @@
 .sutide-map .dvseg button.wait { text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .sutide-map .dvk { font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); }
 .sutide-map .dvbox.narrow .dvl { display: none; }
-
-/* one key-hint look in the editor header (Ben, 31 Dec): plain muted keys, no box */
-.sutide-map.sutide-map .sl-meta kbd { padding: 0; background: none; border-radius: 0; font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); }
 
 /* ⌘I on a removed node: Ask only (Code has nothing on disk to change) */
 .sutide-map .nk-modes.askonly [data-m="code"] { opacity: .35; cursor: default; pointer-events: none; }

@@ -77,16 +77,10 @@ export class NodeJobs {
     protected running = 0;
     protected seq = 0;
     protected root = '';
-    /** files the AI changed this session: lines added and removed (for the nodes' diff numbers) */
-    protected readonly diffs = new Map<string, { add: number; del: number }>();
-    protected version = 0;
 
     protected readonly changed = new Emitter<string>();
     /** a node's chat or state changed (its path) */
     readonly onDidChange: Event<string> = this.changed.event;
-    protected readonly diffChanged = new Emitter<string>();
-    /** a file's diff numbers changed (its path) */
-    readonly onDidChangeDiff: Event<string> = this.diffChanged.event;
 
     /** where the box is open (its node's path): a job that ends there is seen */
     shownPath: string | undefined;
@@ -117,17 +111,13 @@ export class NodeJobs {
                 this.server.stop(c.jobId);
             }
         }
-        const paths = [...this.chats.keys(), ...this.diffs.keys()];
+        const paths = [...this.chats.keys()];
         this.chats.clear();
         this.byJob.clear();
         this.line.length = 0;
         this.running = 0;
-        this.diffs.clear();
-        this.version++;
         paths.forEach(p => this.changed.fire(p));
     }
-
-    get diffVersion(): number { return this.version; }
 
     chat(path: string): NodeChat | undefined {
         return this.chats.get(path);
@@ -156,10 +146,6 @@ export class NodeJobs {
     /** Has any node a state to show? (Saves looking every node up while nothing runs.) */
     get any(): boolean {
         return this.chats.size > 0;
-    }
-
-    diff(path: string): { add: number; del: number } | undefined {
-        return this.diffs.get(path);
     }
 
     /** The chat was opened: what finished out of sight is seen now. */
@@ -280,10 +266,6 @@ export class NodeJobs {
             return;
         }
         if (c.jobId !== jobId || !m || m.done) {
-            if (e.t === 'file' && e.state === 'done') {
-                /* landed after a stop: the file did change */
-                this.setDiff(e.path, e.totalAdd ?? e.add ?? 0, e.totalDel ?? e.del ?? 0);
-            }
             if (e.t === 'done') {
                 this.byJob.delete(jobId);
             }
@@ -308,7 +290,6 @@ export class NodeJobs {
                     f.state = 'done';
                     f.add = e.add ?? 0;
                     f.del = e.del ?? 0;
-                    this.setDiff(e.path, e.totalAdd ?? f.add, e.totalDel ?? f.del);
                 }
             }
             this.changed.fire(c.path);
@@ -351,15 +332,5 @@ export class NodeJobs {
             /* a failure stops the queue: the messages stay queued until sent again or removed */
         }
         this.pump();
-    }
-
-    protected setDiff(path: string, add: number, del: number): void {
-        if (add || del) {
-            this.diffs.set(path, { add, del });
-        } else {
-            this.diffs.delete(path);
-        }
-        this.version++;
-        this.diffChanged.fire(path);
     }
 }

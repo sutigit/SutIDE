@@ -548,14 +548,10 @@ export class ChatDrawer {
             }
             return esc(ago(st.mtime)) + (g && g.repo && !g.tracked && file ? ' · <span class="ch-dim">not committed</span>' : '');
         };
-        let activity = (): string | undefined | null => g === undefined ? undefined : g?.activity && g.tracked ? this.spark(g.activity) : null;
         /* new since the last commit: no history yet (the node already says "new", so no status row) */
         const fresh = this.gitState.mark(path) === 'new';
-        const last0 = last;
-        if (fresh) {
-            activity = () => null;
-        }
-        const lastRow = fresh ? () => null : last0;
+        const lastRow = (): string | undefined | null => fresh ? null : last();
+        const activity = (): string | undefined | null => fresh ? null : g === undefined ? undefined : g?.activity && g.tracked ? this.spark(g.activity) : null;
         if (file) {
             return [
                 ['Size', st === undefined ? undefined : st ? esc(fmtSize(st.size)) : null],

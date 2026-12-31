@@ -74,8 +74,6 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
     protected readonly jobs = new Map<string, Job>();
     /** a file (absolute) → the job changing it */
     protected readonly locks = new Map<string, string>();
-    /** a file (absolute) → its text before the first AI change this session (null: it didn't exist) */
-    protected readonly originals = new Map<string, string | null>();
 
     setClient(client: SutideNodeAiClient): void {
         this.client = client;
@@ -268,9 +266,6 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             return `Couldn't change ${name}: the AI on \`${other.rel || '.'}${other.file ? '' : '/'}\` is changing it right now. Retry when it's done.`;
         }
         this.locks.set(abs, job.req.jobId);
-        if (!this.originals.has(abs)) {
-            this.originals.set(abs, await fs.readFile(abs, 'utf8').catch(() => null));
-        }
         if (!job.files.has(abs)) {
             job.before.set(abs, await fs.readFile(abs, 'utf8').catch(() => null));
             job.files.set(abs, false);
@@ -279,12 +274,12 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         return undefined;
     }
 
-    /** A write landed: the file's lines added and removed since the first AI change. */
+    /** A write landed: the file's lines added and removed by this job. */
     protected async landed(job: Job, abs: string): Promise<void> {
         job.files.set(abs, true);
         const now = await fs.readFile(abs, 'utf8').catch(() => null);
-        const total = lineDiff(this.originals.get(abs) ?? null, now), mine = lineDiff(job.before.get(abs) ?? null, now);
-        this.emit(job.req.jobId, { t: 'file', path: this.rel(job, abs), state: 'done', add: mine.add, del: mine.del, totalAdd: total.add, totalDel: total.del });
+        const mine = lineDiff(job.before.get(abs) ?? null, now);
+        this.emit(job.req.jobId, { t: 'file', path: this.rel(job, abs), state: 'done', add: mine.add, del: mine.del });
     }
 
     protected fail(job: Job, error: string): void {

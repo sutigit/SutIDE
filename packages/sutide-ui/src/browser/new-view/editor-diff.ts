@@ -104,12 +104,10 @@ export class EditorDiff implements Disposable {
     protected zones: string[] = [];
     /** zone id → the block it belongs to */
     protected zoneHunk = new Map<string, number>();
-    protected zoneDom = new Map<number, HTMLElement>();
     protected left: monaco.editor.IStandaloneCodeEditor | undefined;
     protected leftEl: HTMLElement;
     protected leftDeco: monaco.editor.IEditorDecorationsCollection | undefined;
     protected leftZones: string[] = [];
-    protected rightFill = new Map<number, HTMLElement>();
     protected rev: HTMLButtonElement;
     protected map: HTMLElement;
     protected hover = -1;
@@ -314,8 +312,6 @@ export class EditorDiff implements Disposable {
         this.control.changeViewZones(acc => this.zones.forEach(z => acc.removeZone(z)));
         this.zones = [];
         this.zoneHunk.clear();
-        this.zoneDom.clear();
-        this.rightFill.clear();
         if (this.left) {
             this.left.changeViewZones(acc => this.leftZones.forEach(z => acc.removeZone(z)));
             this.leftZones = [];
@@ -393,7 +389,6 @@ export class EditorDiff implements Disposable {
                 const id = acc.addZone({ afterLineNumber: h.m0 - 1, heightInPx: (h.o1 - h.o0) * lh, domNode: dom, marginDomNode: margin, suppressMouseDown: false });
                 this.zones.push(id);
                 this.zoneHunk.set(id, i);
-                this.zoneDom.set(i, dom);
             });
         });
     }
@@ -470,7 +465,6 @@ export class EditorDiff implements Disposable {
                     const id = acc.addZone({ afterLineNumber: h.m1 - 1, heightInPx: extra * lh, domNode: dom });
                     this.zones.push(id);
                     this.zoneHunk.set(id, i);
-                    this.rightFill.set(i, dom);
                 }
             });
         });

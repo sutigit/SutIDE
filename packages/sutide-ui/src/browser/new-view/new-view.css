@@ -335,7 +335,8 @@ body.sutide-mode-new #theia-app-shell {
   left: 50%;
   transform: translateX(-50%);
   font-size: 11px;
-  color: var(--m-text-3);
+  /* a quiet learning aid that yields to the status strip (Ben, 30 Dec): light keys, not bold */
+  color: #4a4a4e;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -343,8 +344,8 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sm-keys kbd {
   padding: 1px 4px;
   border-radius: 4px;
-  font: 600 11px/1 'SF Mono', ui-monospace, Menlo, monospace;
-  color: var(--m-text-2);
+  font: 400 11px/1 'SF Mono', ui-monospace, Menlo, monospace;
+  color: #6e6e73;
   transition: background .12s, color .12s;
 }
 .sutide-map .sm-keys kbd + kbd { margin-left: 1px; }
@@ -545,7 +546,8 @@ body.sutide-mode-new #theia-app-shell {
 /* ------------------------------------------------------------------------- */
 
 .sutide-map .sl-meta .cm-hint { color: var(--m-text-3, rgba(235, 235, 245, 0.45)); }
-.sutide-map .sl-meta kbd,
+/* one key-hint look in the editor header (Ben, 31 Dec): plain muted keys, no box */
+.sutide-map .sl-meta kbd { font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); }
 .sutide-map .cm-box kbd,
 .sutide-map .cm-bar kbd {
   font: 600 10px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
