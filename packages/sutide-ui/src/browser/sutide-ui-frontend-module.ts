@@ -18,7 +18,6 @@ import { SutideViewService } from './view-switcher/sutide-view-service.js';
 import { SutideViewContribution } from './view-switcher/sutide-view-contribution.js';
 import { FolderMapModel } from './new-view/folder-map-model.js';
 import { FolderMapView } from './new-view/folder-map-view.js';
-import { FolderDrawer } from './new-view/folder-drawer.js';
 import { FileLeaf } from './new-view/file-leaf.js';
 import { MarkersStore } from './new-view/markers-store.js';
 import { NotesStore } from './new-view/notes-store.js';
@@ -28,6 +27,10 @@ import { sutidePreferenceSchema } from './sutide-preferences.js';
 import { RemoteConnectionProvider, ServiceConnectionProvider } from '@theia/core/lib/browser';
 import { SUTIDE_AI_PATH, SutideAiServer } from '../common/sutide-ai-protocol.js';
 import { SUTIDE_TREE_PATH, SutideTreeServer } from '../common/sutide-tree-protocol.js';
+import { SUTIDE_GIT_PATH, SutideGitServer } from '../common/sutide-git-protocol.js';
+import { GitState } from './new-view/git-state.js';
+import { Sidebar } from './new-view/sidebar.js';
+import { StatusStrip } from './new-view/status-strip.js';
 import { SutideAi, SutideAiClientImpl } from './new-view/sutide-ai.js';
 import { SUTIDE_CHAT_PATH, SutideChatServer } from '../common/sutide-chat-protocol.js';
 import { ChatDrawer, SutideChatClientImpl } from './new-view/chat-drawer.js';
@@ -91,7 +94,6 @@ export default new ContainerModule(bind => {
 
     bind(FolderMapModel).toSelf().inSingletonScope();
     bind(FolderMapView).toSelf().inSingletonScope();
-    bind(FolderDrawer).toSelf().inSingletonScope();
     bind(FileLeaf).toSelf().inSingletonScope();
     bind(NotesStore).toSelf().inSingletonScope();
     bind(MarkersStore).toSelf().inSingletonScope();
@@ -102,6 +104,11 @@ export default new ContainerModule(bind => {
     bind(SutideAi).toSelf().inSingletonScope();
     bind(SutideTreeServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
         .createProxy<SutideTreeServer>(SUTIDE_TREE_PATH)).inSingletonScope();
+    bind(SutideGitServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
+        .createProxy<SutideGitServer>(SUTIDE_GIT_PATH)).inSingletonScope();
+    bind(GitState).toSelf().inSingletonScope();
+    bind(Sidebar).toSelf().inSingletonScope();
+    bind(StatusStrip).toSelf().inSingletonScope();
     bind(SutideChatClientImpl).toSelf().inSingletonScope();
     bind(SutideChatServer).toDynamicValue(ctx => ctx.container.get<ServiceConnectionProvider>(RemoteConnectionProvider)
         .createProxy<SutideChatServer>(SUTIDE_CHAT_PATH, ctx.container.get(SutideChatClientImpl))).inSingletonScope();

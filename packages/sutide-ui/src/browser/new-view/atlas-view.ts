@@ -17,7 +17,8 @@
 import { MapEntry, FolderMapModel } from './folder-map-model.js';
 import { elbow } from './route.js';
 import { MarkersStore } from './markers-store.js';
-import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
+import { GitState } from './git-state.js';
 import { NodeJobs } from './node-jobs.js';
 
 export interface AtlasHost {
@@ -32,6 +33,7 @@ export interface AtlasHost {
     noted(path: string): boolean;
     readonly markers: MarkersStore;
     readonly jobs: NodeJobs;
+    readonly git: GitState;
 }
 
 export interface ZItem {
@@ -262,8 +264,8 @@ export class AtlasView {
         for (let k = a; k < ids.length && ZI[ids[k]].y <= hi; k++) {
             const i = ids[k], it = ZI[i];
             const all = it.file ? 0 : model.children(it.path)?.length ?? 0;
-            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}${markClass(this.h.markers, it.path)}${aiClass(this.h.jobs, it.path)}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
-                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.d === 0 ? it.e.name : it.e.name)}</b>${all ? `<small class="badge">${all}</small>` : it.file ? diffHTML(this.h.jobs, it.path) : ''}${markHTML(this.h.markers, it.path)}${aiHTML(this.h.jobs, it.path)}</button>`);
+            html.push(`<button class="znode${it.file ? ' file' : ''}${it.e.ignored ? ' ignored' : ''}${this.h.noted(it.path) ? ' has-note' : ''}${markClass(this.h.markers, it.path)}${aiClass(this.h.jobs, it.path)}${gitClass(this.h.git, it.path)}" data-z="${i}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;width:${S.w}px;height:${S.h}px">`
+                + `${it.file ? fileIcon(13) : folderIcon()}<b>${esc(it.e.name)}</b>${diffHTML(this.h.git, it.path, it.file) || (all ? `<small class="badge">${all}</small>` : '')}${markHTML(this.h.markers, it.path)}${aiHTML(this.h.jobs, it.path)}</button>`);
             if (it.kids.length) {
                 const x1 = it.x + S.w;
                 paths.push(`M${x1} ${it.y + half}H${x1 + S.col / 2}`);
@@ -302,17 +304,26 @@ export class AtlasView {
         }
     }
 
-    /** The AI's state on a node changed (or a file's diff numbers): its rendered nodes follow. */
-    markAi(path: string, diff = false): void {
+    /** The AI's state on a node changed: its rendered nodes follow. */
+    markAi(path: string): void {
         for (const col of this.cols ?? []) {
             for (const [i, el] of col.els) {
                 const it = this.ZI[i];
                 if (it && it.path === path) {
-                    if (diff) {
-                        it.file && refreshDiff(this.h.jobs, el, path, '');
-                    } else {
-                        refreshAi(this.h.jobs, el, path);
-                    }
+                    refreshAi(this.h.jobs, el, path);
+                }
+            }
+        }
+    }
+
+    /** Git changed: the rendered nodes show the new numbers and words. */
+    markGit(): void {
+        for (const col of this.cols ?? []) {
+            for (const [i, el] of col.els) {
+                const it = this.ZI[i];
+                if (it) {
+                    const all = it.file ? 0 : this.h.model.children(it.path)?.length ?? 0;
+                    refreshGit(this.h.git, el, it.path, !!it.file, all ? `<small class="badge">${all}</small>` : '');
                 }
             }
         }

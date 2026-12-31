@@ -16,6 +16,7 @@ import { FileSystemPreferences } from '@theia/filesystem/lib/common/filesystem-p
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import ignore from 'ignore';
 import { SutideTreeServer, TreeListing } from '../../common/sutide-tree-protocol.js';
+import { GitState } from './git-state.js';
 
 export interface MapEntry {
     /** Path relative to the project root, '' for the root itself. */
@@ -24,6 +25,8 @@ export interface MapEntry {
     readonly uri: URI;
     readonly isDir: boolean;
     ignored: boolean;
+    /** removed since the last commit (git): not on disk, shown in its old place */
+    ghost?: boolean;
 }
 
 export interface FolderCounts {
@@ -35,6 +38,8 @@ type IgnoreMatcher = ReturnType<typeof ignore.default>;
 
 const LOAD_CONCURRENCY = 24;
 const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+/** folders first, then by name */
+const sorted = (list: MapEntry[]) => list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
 
 @injectable()
 export class FolderMapModel {
@@ -43,6 +48,7 @@ export class FolderMapModel {
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(FileSystemPreferences) protected readonly fsPreferences: FileSystemPreferences;
     @inject(SutideTreeServer) protected readonly treeServer: SutideTreeServer;
+    @inject(GitState) protected readonly git: GitState;
 
     /** Structure changed (files added/removed, ignore rules, root): re-lay out. */
     protected readonly onDidChangeEmitter = new Emitter<void>();
@@ -86,6 +92,7 @@ export class FolderMapModel {
         this.workspaceService.roots.then(roots => this.setRoot(roots[0]?.resource));
         this.workspaceService.onWorkspaceChanged(roots => this.setRoot(roots[0]?.resource));
         this.fileService.onDidFilesChange(event => this.onFilesChanged(event));
+        this.git.onDidChange(() => this.applyGhosts());
         this.fsPreferences.onPreferenceChanged(event => {
             if (event.preferenceName === 'files.exclude') {
                 this.updateExcludes();
@@ -226,6 +233,14 @@ export class FolderMapModel {
         if (this.listings.has(entry.path)) {
             return;
         }
+        if (entry.ghost) {
+            const list = await this.read(entry);
+            if (!this.listings.has(entry.path)) {
+                this.pending.delete(entry.path);
+                this.listings.set(entry.path, list);
+            }
+            return;
+        }
         this.nestedGitignores.delete(entry.path);
         if (raw && entry.path !== '' && raw.some(([n, d]) => n === '.gitignore' && !d)) {
             try {
@@ -241,9 +256,8 @@ export class FolderMapModel {
             e.ignored = this.isIgnored(e);
             return e;
         });
-        list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
         this.pending.delete(entry.path);
-        this.listings.set(entry.path, list);
+        this.listings.set(entry.path, this.withGhosts(entry, list));
     }
 
     async ensureFolder(entry: MapEntry): Promise<MapEntry[]> {
@@ -283,6 +297,11 @@ export class FolderMapModel {
     }
 
     protected async read(entry: MapEntry): Promise<MapEntry[]> {
+        if (entry.ghost) {
+            /* a removed folder: what it held in the last commit */
+            const raw = await this.git.headList(entry.path);
+            return sorted(raw.map(([name, isDir]) => ({ path: `${entry.path}/${name}`, name, uri: entry.uri.resolve(name), isDir, ignored: false, ghost: true })));
+        }
         try {
             const stat = await this.fileService.resolve(entry.uri);
             /* a folder's own .gitignore applies to everything below it */
@@ -301,9 +320,9 @@ export class FolderMapModel {
                 e.ignored = this.isIgnored(e);
                 return e;
             });
-            return list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
+            return this.withGhosts(entry, list);
         } catch {
-            return [];
+            return this.withGhosts(entry, []);
         }
     }
 
@@ -363,6 +382,57 @@ export class FolderMapModel {
             for (const e of list) {
                 e.ignored = this.isIgnored(e);
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- removed files and folders (git)
+
+    /** removed files and folders by the folder that held them, as git last said */
+    protected ghostMap = new Map<string, [string, boolean][]>();
+
+    /** A folder's entries from disk with its removed ones put back in place, sorted. */
+    protected withGhosts(dir: MapEntry, list: MapEntry[]): MapEntry[] {
+        const g = this.ghostMap.get(dir.path);
+        if (g) {
+            const have = new Set(list.map(e => e.name));
+            for (const [name, isDir] of g) {
+                if (!have.has(name)) {
+                    list.push({ path: dir.path ? `${dir.path}/${name}` : name, name, uri: dir.uri.resolve(name), isDir, ignored: false, ghost: true });
+                }
+            }
+        }
+        return sorted(list);
+    }
+
+    /** Git changed: the folders that gain or lose removed entries are put together again. */
+    protected applyGhosts(): void {
+        const next = this.git.ghosts(), was = this.ghostMap;
+        this.ghostMap = next;
+        let changed = false;
+        for (const dir of new Set([...was.keys(), ...next.keys()])) {
+            const list = this.listings.get(dir), e = this.entry(dir);
+            if (!list || !e) {
+                continue;
+            }
+            const before = list.filter(x => x.ghost).map(x => x.name).join('/');
+            const merged = this.withGhosts(e, list.filter(x => !x.ghost || e.ghost));
+            if (merged.filter(x => x.ghost).map(x => x.name).join('/') !== before) {
+                this.listings.set(dir, merged);
+                changed = true;
+                /* a folder that came back (a checkout): forget what was read of it from git */
+                for (const x of list) {
+                    if (x.ghost && x.isDir && !merged.includes(x)) {
+                        for (const key of [...this.listings.keys()]) {
+                            if (key === x.path || key.startsWith(x.path + '/')) {
+                                this.listings.delete(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (changed) {
+            this.fireChange(false);
         }
     }
 

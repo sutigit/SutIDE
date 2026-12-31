@@ -10,8 +10,10 @@
 //   markers  a thin segmented stripe on the left edge; in focus, a named tag per marker
 //            off the right edge (under the NOTE tag)
 //   note     a folded corner at the top right (the `has-note` class; CSS only); NOTE tag in focus
-//   diff     +N −M in a file's right slot: for now the lines the AI changed this session
-//            (git's own numbers come with rock 11)
+//   git      +N −M in a file's right slot: git, the working copy against the last commit
+//            (the AI's changes are in the working copy, so they simply add to it). A new or
+//            removed file or folder shows the word "new" / "removed" there instead (a folder:
+//            in place of its count), and a removed one stays in place as a faded ghost
 //   ai       the AI at work on the node (⌘I on nodes): a spinner in the right slot and a
 //            gray flow across the node; a quiet ring while it waits its turn; a check or
 //            a red "!" with a calm glow when it finished out of sight
@@ -19,6 +21,7 @@
 
 import { MarkersStore } from './markers-store.js';
 import { NodeJobs } from './node-jobs.js';
+import { GitState } from './git-state.js';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -47,17 +50,44 @@ export function markClass(store: MarkersStore, path: string): string {
     return store.mask(path) ? ' mk' : '';
 }
 
-/** A file's diff numbers, for its right slot ('' when it has none). */
-export function diffHTML(jobs: NodeJobs, path: string): string {
-    const d = jobs.diff(path);
-    return d ? `<span class="diff" title="Lines the AI changed this session"><b>+${d.add}</b><s>−${d.del}</s></span>` : '';
+/** The class a new or removed node gets. */
+export function gitClass(git: GitState, path: string): string {
+    const m = git.mark(path);
+    return m ? ` g-${m}` : '';
 }
 
-/** Puts a file's diff numbers in its right slot again (or `fallback`, the kind pill, when it has none). */
-export function refreshDiff(jobs: NodeJobs, el: HTMLElement, path: string, fallback: string): void {
-    const h = diffHTML(jobs, path) || fallback, old = el.querySelector(':scope > .diff, :scope > .kind');
+/**
+ * A node's git slot ('' when it has none): "new" / "removed" for a new or removed file or folder,
+ * a changed file's +N −M. Folders only ever show the word (otherwise their count).
+ */
+export function diffHTML(git: GitState, path: string, file = true): string {
+    const m = git.mark(path);
+    if (m) {
+        return `<span class="diff gst ${m}" title="${m === 'new' ? 'New: not in the last commit' : 'Removed: in the last commit, gone now'}">${m === 'new' ? 'new' : 'removed'}</span>`;
+    }
+    const d = file ? git.diff(path) : undefined;
+    if (!d) {
+        return '';
+    }
+    if (d.add < 0) {
+        return '<span class="diff" title="A changed binary file"><s>bin</s></span>';
+    }
+    return `<span class="diff" title="Lines added and removed since the last commit">${d.add ? `<b>+${d.add}</b>` : ''}${d.del ? `<s>−${d.del}</s>` : ''}</span>`;
+}
+
+/**
+ * Puts a node's git slot in place again, without redrawing the node: `fallback` is what the slot
+ * shows without git (a file's kind, a folder's count).
+ */
+export function refreshGit(git: GitState, el: HTMLElement, path: string, file: boolean, fallback: string): void {
+    const m = git.mark(path);
+    el.classList.toggle('g-new', m === 'new');
+    el.classList.toggle('g-gone', m === 'gone');
+    const h = diffHTML(git, path, file) || fallback, old = el.querySelector(':scope > .diff, :scope > .kind, :scope > .badge');
     if (old) {
-        old.outerHTML = h;
+        if (old.outerHTML !== h) {
+            old.outerHTML = h;
+        }
     } else if (h) {
         (el.querySelector(':scope > b, :scope > .t, :scope > .nm') ?? el.lastElementChild)?.insertAdjacentHTML('afterend', h);
     }

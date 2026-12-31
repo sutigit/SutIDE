@@ -20,13 +20,13 @@ import { isOSX } from '@theia/core/lib/common/os';
 import URI from '@theia/core/lib/common/uri';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
-import { FolderDrawer, sidebarIcon } from './folder-drawer.js';
 import { kindOf } from './kind.js';
 import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
 import { NotesStore } from './notes-store.js';
 import { NoteBox } from './note-box.js';
 import { MarkersStore } from './markers-store.js';
-import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
+import { GitState } from './git-state.js';
 import { isLegendKey, isPickKey, MarkerLegend, MarkerPicker, nameFromPath, PickTarget } from './marker-ui.js';
 import { SutideAi } from './sutide-ai.js';
 import { AtlasHost, AtlasView, FOCUS, fileIcon, folderIcon } from './atlas-view.js';
@@ -81,19 +81,17 @@ export class FolderMapView implements AtlasHost {
     @inject(FolderMapModel) readonly model: FolderMapModel;
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
     @inject(CommandService) protected readonly commands: CommandService;
-    @inject(FolderDrawer) protected readonly drawer: FolderDrawer;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
     @inject(NotesStore) protected readonly notes: NotesStore;
     @inject(MarkersStore) readonly markers: MarkersStore;
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(NodeJobs) readonly jobs: NodeJobs;
     @inject(SutideNodeAiClientImpl) protected readonly nodeAiClient: SutideNodeAiClientImpl;
+    @inject(GitState) readonly git: GitState;
     protected noteBox: NoteBox;
     protected picker: MarkerPicker;
     protected legend: MarkerLegend;
     jUp = true;
-
-    protected drawerWasOpen = false;
 
     host: HTMLElement;
     stage: HTMLElement;
@@ -148,8 +146,6 @@ export class FolderMapView implements AtlasHost {
         host.tabIndex = -1;
         host.setAttribute('aria-label', 'Project views');
         host.innerHTML = `
-            <aside class="sm-drawer" aria-hidden="true"></aside>
-            <button class="sm-drawer-toggle" type="button" tabindex="-1" title="File explorer (${isOSX ? '⌘B' : 'Ctrl+B'})" aria-label="Toggle file explorer">${sidebarIcon}</button>
             <div class="sm-main">
             <div class="sm-title"><b></b></div>
             <div class="sm-lvl" aria-hidden="true"><svg width="30" height="24" viewBox="0 0 32 26"><path data-v="file" d="M2 19L16 14L30 19L16 24Z"/><path data-v="folder" d="M2 13L16 8L30 13L16 18Z"/><path data-v="atlas" d="M2 7L16 2L30 7L16 12Z"/></svg><span></span></div>
@@ -177,8 +173,8 @@ export class FolderMapView implements AtlasHost {
             closed: () => this.focusHost()
         });
         this.toDispose.push(this.markers.onDidChange(() => this.markMarkers()));
-        this.toDispose.push(this.jobs.onDidChange(path => this.markAi(path, false)));
-        this.toDispose.push(this.jobs.onDidChangeDiff(path => this.markAi(path, true)));
+        this.toDispose.push(this.jobs.onDidChange(path => this.markAi(path)));
+        this.toDispose.push(this.git.onDidChange(() => this.markGit()));
         this.nodeAiClient.unsaved = () => this.leaf.unsaved;
         this.titleText = q('.sm-title b');
         this.lvlEl = q('.sm-lvl');
@@ -190,24 +186,13 @@ export class FolderMapView implements AtlasHost {
         this.toastEl = q('.sm-toast');
         this.keysEl = q('.sm-keys');
 
-        this.drawer.mount(q('.sm-drawer'));
         this.leaf.mount(q('.sm-leaf'));
         this.leaf.onDidClose(e => this.leafClosed(e));
-        this.leaf.onDidChangeFile(path => {
-            this.drawer.setSelected(path);
-            this.setTitle('File View', path);
-        });
+        this.leaf.onDidChangeFile(path => this.setTitle('File View', path));
         this.leaf.onDidChangeMode(() => this.showKeys());
         this.leaf.onDidJump(p => this.pushPlace({ v: 'code', path: p.path, line: p.line, column: p.column }));
         this.leaf.flasher = m => this.flash(m);
         this.leaf.onNav = back => back ? this.back() : this.forward();
-        this.drawer.onDidOpenFile(({ entry }) => this.openFile(entry));
-        this.drawer.onDidToggle(open => host.classList.toggle('drawer-open', open));
-        q<HTMLElement>('.sm-drawer-toggle').addEventListener('click', () => {
-            this.toggleDrawer();
-            this.focusHost();
-        });
-        q<HTMLElement>('.sm-drawer').addEventListener('click', () => this.focusHost());
         this.graph.addEventListener('click', e => this.onClick(e));
         this.keysEl.addEventListener('click', e => {
             if ((e.target as HTMLElement).closest('.sm-vimkeys')) {
@@ -230,14 +215,6 @@ export class FolderMapView implements AtlasHost {
         this.toDispose.push(this.workspaceService.onWorkspaceChanged(() => this.leaf.isOpen && this.leaf.close()));
         this.toDispose.push(this.model.onDidLoad(() => this.loaded()));
         this.refresh();
-    }
-
-    toggleDrawer(): boolean {
-        if (!this.host || this.leaf.isOpen) {
-            return !!this.host;
-        }
-        this.drawer.toggle();
-        return true;
     }
 
     /** What has the focus in the view on screen: the item the chat talks about. */
@@ -419,16 +396,16 @@ export class FolderMapView implements AtlasHost {
         if (it.hidden) {
             return '';
         }
-        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '') + markClass(this.markers, e.path) + aiClass(this.jobs, e.path);
+        const e = it.e, ign = (e.ignored ? ' ignored' : '') + (this.notes.has(e.path) ? ' has-note' : '') + markClass(this.markers, e.path) + aiClass(this.jobs, e.path) + gitClass(this.git, e.path);
         const mk = markHTML(this.markers, e.path) + aiHTML(this.jobs, e.path);
         const pos = `data-c="${c}" data-i="${i}" data-path="${esc(e.path)}" tabindex="-1" style="left:${it.x}px;top:${it.y}px;height:${it.h}px"`;
         if (it.file) {
-            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span>${diffHTML(this.jobs, e.path) || `<small class="kind">${esc(kindOf(e.name))}</small>`}${mk}</button>`;
+            return `<button class="node file${ign}" ${pos}>${fileIcon(15)}<span class="t"><b>${esc(e.name)}</b></span>${diffHTML(this.git, e.path) || `<small class="kind">${esc(kindOf(e.name))}</small>`}${mk}</button>`;
         }
         const isP = c === 0;
         return `<button class="node${isP ? ' parent' : ''}${it.empty ? ' empty' : ''}${ign}" ${pos}>`
             + `${folderIcon()}<span class="t"><b>${esc(e.name)}</b>${it.empty ? '' : `<small>${esc(this.describe(e.path))}</small>`}</span>`
-            + `${it.empty ? '<small class="none">empty</small>' : this.countPill(e.path)}${mk}</button>`;
+            + `${diffHTML(this.git, e.path, false) || (it.empty ? '<small class="none">empty</small>' : this.countPill(e.path))}${mk}</button>`;
     }
 
     protected describe(path: string): string {
@@ -514,6 +491,9 @@ export class FolderMapView implements AtlasHost {
             }
             const pill = b.querySelector('.badge');
             const n = this.model.children(path)?.length ?? 0;
+            if (this.git.mark(path)) {
+                return;
+            }
             if (pill) {
                 pill.textContent = String(n);
             } else if (n) {
@@ -1566,20 +1546,30 @@ export class FolderMapView implements AtlasHost {
         return this.ai.suggestMarkerName(t.path, t.dir, kids, this.markers.inUse().map(m => m.name!));
     }
 
-    /** The AI's state on a node changed, or a file's diff numbers: every view's node follows, without a redraw. */
-    protected markAi(path: string, diff: boolean): void {
+    /** The AI's state on a node changed: every view's node follows, without a redraw. */
+    protected markAi(path: string): void {
         this.graph?.querySelectorAll<HTMLElement>('.node[data-path]').forEach(b => {
-            if (b.dataset.path !== path) {
-                return;
-            }
-            if (!diff) {
+            if (b.dataset.path === path) {
                 refreshAi(this.jobs, b, path);
-            } else if (b.classList.contains('file')) {
-                refreshDiff(this.jobs, b, path, `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>`);
             }
         });
-        this.atlas.markAi(path, diff);
-        this.leaf.aiChanged(path, diff);
+        this.atlas.markAi(path);
+        this.leaf.aiChanged(path);
+    }
+
+    /** Git changed: every view's nodes show the new numbers, words and ghosts, without a redraw. */
+    protected markGit(): void {
+        if (!this.zoom) {
+            this.graph?.querySelectorAll<HTMLElement>('.node[data-path]').forEach(b => {
+                const path = b.dataset.path!, file = b.classList.contains('file');
+                if (b.classList.contains('empty')) {
+                    return;
+                }
+                refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>` : this.countPill(path));
+            });
+        }
+        this.atlas.markGit();
+        this.leaf.gitChanged();
     }
 
     // ------------------------------------------------------------------ ⌘I on a node (the box lives in node-ai-box.ts)
@@ -1651,19 +1641,17 @@ export class FolderMapView implements AtlasHost {
         return r;
     }
 
-    /** Opens a file: the Folder View steps aside, the drawer closes, the File View takes over. */
+    /** Opens a file: the Folder View steps aside, the File View takes over. */
     openFile(entry: MapEntry, from?: Rects): void {
         if (!this.leaf.isOpen) {
             this.mark();
-            this.drawerWasOpen = this.drawer.open;
             if (this.zoom) {
-                /* opened from the drawer while in the Atlas: closing lands in the Folder View */
+                /* opened while in the Atlas (a jump): closing lands in the Folder View */
                 this.atlas.stop();
                 this.zoom = false;
                 this.setFolderTo(entry.path).then(() => { this.draw(); this.drawFocus(false); });
             }
         }
-        this.drawer.toggle(false);
         this.host.classList.add('leafing');
         this.leaf.open(entry, from);
         this.setTitle('File View', entry.path);
@@ -1674,9 +1662,6 @@ export class FolderMapView implements AtlasHost {
 
     protected async leafClosed({ path, rects, enter, file }: LeafClose): Promise<void> {
         this.host.classList.remove('leafing');
-        if (this.drawerWasOpen) {
-            this.drawer.toggle(true);
-        }
         this.focusHost();
         if (!this.landing) {
             this.landing = true;
@@ -1711,7 +1696,7 @@ export class FolderMapView implements AtlasHost {
             this.prefetch();
             return;
         }
-        /* land on the item in the Folder View, moving to its folder if it was opened from the drawer */
+        /* land on the item in the Folder View, moving to its folder if it was opened from elsewhere */
         if (!this.C.some(c => c.e.path === path) || this.top) {
             await this.setFolderTo(path);
         }
