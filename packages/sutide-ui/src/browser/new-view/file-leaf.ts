@@ -34,9 +34,11 @@ import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
 import { NotesStore } from './notes-store.js';
 import { MarkersStore } from './markers-store.js';
-import { aiClass, aiHTML, diffHTML, markClass, markHTML, refreshAi, refreshDiff, refreshMarks } from './node-marks.js';
+import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
+import { GitState } from './git-state.js';
 import { NodeJobs } from './node-jobs.js';
 import { LineNotes } from './line-notes.js';
+import { DIFF_KEY, EditorDiff, linesOf } from './editor-diff.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
 
 const SLOW = 'cubic-bezier(.45,0,.25,1)';
@@ -84,6 +86,7 @@ export class FileLeaf {
     @inject(NotesStore) protected readonly notes: NotesStore;
     @inject(MarkersStore) protected readonly markers: MarkersStore;
     @inject(NodeJobs) protected readonly jobs: NodeJobs;
+    @inject(GitState) protected readonly git: GitState;
     protected lineNotes: LineNotes | undefined;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
@@ -105,6 +108,8 @@ export class FileLeaf {
     editor: MonacoEditor | undefined;
     vim: LeafVim | undefined;
     code: CodeMode | undefined;
+    /** the diff against the last commit (⌘⇧D) */
+    diff: EditorDiff | undefined;
     protected creating: Promise<MonacoEditor> | undefined;
 
     protected dir = '';
@@ -154,21 +159,28 @@ export class FileLeaf {
         return this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
     }
 
-    /** the AI's state on a node changed (or a file's diff numbers): the tree follows, without a redraw */
-    aiChanged(path: string, diff = false): void {
+    /** the AI's state on a node changed: the tree follows, without a redraw */
+    aiChanged(path: string): void {
         if (!this._open) {
             return;
         }
         this.itemsEl.querySelectorAll<HTMLElement>('.ft-item[data-path]').forEach(b => {
-            if (b.dataset.path !== path) {
-                return;
-            }
-            if (!diff) {
+            if (b.dataset.path === path) {
                 refreshAi(this.jobs, b, path);
-            } else if (!b.classList.contains('fold')) {
-                refreshDiff(this.jobs, b, path, `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>`);
             }
         });
+    }
+
+    /** git changed: the tree's numbers and words follow, without a redraw */
+    gitChanged(): void {
+        if (!this._open) {
+            return;
+        }
+        this.itemsEl.querySelectorAll<HTMLElement>('.ft-item[data-path]').forEach(b => {
+            const path = b.dataset.path!, file = !b.classList.contains('fold');
+            refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>` : '');
+        });
+        this.renderHead();
     }
 
     /** markers changed: the tree's marks follow, without a redraw */
@@ -246,6 +258,20 @@ export class FileLeaf {
 
         this.itemsEl.addEventListener('click', e => this.onItemClick(e));
         this.lgoEl.addEventListener('click', () => this.enterFolder());
+        /* the diff switch and its layout, in the editor's header */
+        this.metaEl.addEventListener('mousedown', e => {
+            const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dv]');
+            if (!b) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            if (b.dataset.dv === 'toggle') {
+                this.toggleDiff();
+            } else {
+                this.diff?.setSplit(b.dataset.dv === 'split');
+            }
+        });
         this.headEl.addEventListener('click', () => this.flash('D Folder View · DD Atlas View'));
         /* clicking the code goes into it, like l */
         this.codeEl.addEventListener('mousedown', () => {
@@ -373,6 +399,23 @@ export class FileLeaf {
             return false;
         }
         const mod = isOSX ? event.metaKey : event.ctrlKey;
+        /* ⌘⇧D: the diff on and off, in the File View and in the code (⌘D stays the editor's "add next match");
+           ⌘⇧R: revert the block the cursor is in. Matched by key position, so any keyboard layout works */
+        if (mod && event.shiftKey && !event.altKey && (event.code === 'KeyD' || event.code === 'KeyR')) {
+            if (event.code === 'KeyD') {
+                this.toggleDiff();
+                return true;
+            }
+            if (this.inEditor && this.shown) {
+                this.diff?.revertAtCursor();
+                return true;
+            }
+            if (this.ghost) {
+                this.flash('Removed file · restore it with git (Source Control, later)');
+                return true;
+            }
+            return false;
+        }
         /* ⌘N in the code: a note on the cursor line (from insert mode too; not while a ⌘I prompt is open) */
         if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n' && this.inEditor && this.editor?.isFocused()) {
             if (this.code?.busy) {
@@ -532,6 +575,17 @@ export class FileLeaf {
         if (token !== this.token) {
             return;
         }
+        if (entry.ghost) {
+            /* removed since the last commit: nothing on disk; ⌘⇧D shows what it had */
+            this.shown = undefined;
+            this.ghost = entry.path;
+            this.el.classList.add('noted');
+            this.diff?.fileChanged();
+            await this.showGhost(token);
+            return;
+        }
+        this.ghost = undefined;
+        this.el.classList.remove('ghost-diff');
         const skip = await this.unsupported(entry);
         if (token !== this.token) {
             return;
@@ -582,6 +636,7 @@ export class FileLeaf {
         this.shown = entry.path;
         this.lineNotes?.show(entry.path);
         control.updateOptions({ readOnly: !!ref.object.readOnly });
+        this.diff?.fileChanged();
         this.updateHeader();
     }
 
@@ -605,6 +660,59 @@ export class FileLeaf {
         control.setPosition({ lineNumber: line, column });
         control.revealPositionInCenterIfOutsideViewport({ lineNumber: line, column });
         this.setInEditor(true, true);
+    }
+
+    /** the removed file in front, if any */
+    protected ghost: string | undefined;
+    protected ghostLines: string[] | undefined;
+
+    /** A removed file: empty, or with the diff on all of its old lines as removed. */
+    protected async showGhost(token: number): Promise<void> {
+        const path = this.ghost!;
+        const h = await this.git.head(path);
+        if (token !== this.token || path !== this.ghost) {
+            return;
+        }
+        this.ghostLines = 'text' in h ? linesOf(h.text) : undefined;
+        if (this.ghostLines && this.ghostLines.length > 1 && this.ghostLines[this.ghostLines.length - 1] === '') {
+            this.ghostLines.pop();
+        }
+        this.drawGhost();
+    }
+
+    protected drawGhost(): void {
+        const lines = this.ghostLines;
+        if (EditorDiff.on && lines?.length) {
+            this.noteEl.innerHTML = `<div class="sd-ghost"><div class="sd-zone sd-del">${lines.map(l => `<div class="sd-row">${esc(l) || ' '}</div>`).join('')}</div></div>`;
+            this.el.classList.add('ghost-diff');
+        } else {
+            this.noteEl.textContent = `Removed since the last commit · ${DIFF_KEY} shows what it had`;
+            this.el.classList.remove('ghost-diff');
+        }
+        this.updateHeader();
+    }
+
+    /** ⌘⇧D or the switch: the diff on and off (one setting for every file). */
+    toggleDiff(): void {
+        const f = this.items[this.idx];
+        if (!f || f.isDir) {
+            return;
+        }
+        if (this.code?.busy) {
+            this.flash('Close the ⌘I prompt first');
+            return;
+        }
+        if (this.ghost && f.path === this.ghost) {
+            if (!this.ghostLines?.length) {
+                this.flash('No changes in this file');
+                return;
+            }
+            EditorDiff.on = !EditorDiff.on;
+            this.drawGhost();
+            this.diff?.render();
+            return;
+        }
+        this.diff?.toggle();
     }
 
     protected async unsupported(entry: MapEntry): Promise<string | undefined> {
@@ -727,12 +835,40 @@ export class FileLeaf {
                         this.onDidJumpEmitter.fire({ path: this.shown, line, column });
                     }
                 };
+                let busy = false;
                 this.code = new CodeMode(control, this.vim, this.ai, {
                     path: () => this.shown ?? '',
                     flash: m => this.flash(m),
-                    changed: () => this.updateHeader()
+                    changed: () => {
+                        /* the diff hides while a ⌘I prompt or proposal is open (it has its own look) */
+                        if (!!this.code?.busy !== busy) {
+                            busy = !!this.code?.busy;
+                            this.diff?.render();
+                        }
+                        this.updateHeader();
+                    }
                 }, this.edEl);
+                this.diff = new EditorDiff(control, {
+                    git: this.git,
+                    path: () => this.shown,
+                    busy: () => !!this.code?.busy,
+                    inCode: () => this.inCode,
+                    flash: m => this.flash(m),
+                    changed: () => this.updateHeader()
+                }, this.edEl, this.codeEl);
                 control.onDidChangeCursorPosition(() => this.updateHeader());
+                /* held j/k (or arrows): each repeat restarted the smooth scroll from where it was, so the code fought
+                   itself and pulled back. While a key repeats the code simply follows the cursor; smooth again on release */
+                let held = false;
+                const hold = (on: boolean) => {
+                    if (held !== on) {
+                        held = on;
+                        control.updateOptions({ smoothScrolling: !on });
+                    }
+                };
+                this.edEl.addEventListener('keydown', e => hold(e.repeat), true);
+                this.edEl.addEventListener('keyup', () => hold(false), true);
+                control.onDidBlurEditorText(() => hold(false));
                 control.onDidFocusEditorText(() => {
                     if (this._open && !this.inEditor && this.shown && !this.items[this.idx]?.isDir) {
                         this.setInEditor(true, false);
@@ -749,7 +885,9 @@ export class FileLeaf {
     protected railToast = 0;
     protected setInEditor(on: boolean, moveFocus: boolean): void {
         if (on && !this.shown) {
-            if (this.el.classList.contains('noted')) {
+            if (this.ghost && this.items[this.idx]?.path === this.ghost) {
+                this.flash('Removed file · nothing to edit');
+            } else if (this.el.classList.contains('noted')) {
                 this.flash('Nothing to edit in this file');
             }
             return;
@@ -778,6 +916,7 @@ export class FileLeaf {
         }
         this.place(true);
         this.updateHeader();
+        this.diff?.placeRev();
         if (moveFocus) {
             if (on) {
                 this.editor?.focus();
@@ -815,7 +954,8 @@ export class FileLeaf {
         const n = this.model.children(this.dir)?.length ?? 0;
         this.headEl.dataset.path = this.dir;
         this.headEl.title = this.dir || name;
-        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}${markHTML(this.markers, this.dir)}`;
+        this.headEl.className = 'ft-head' + gitClass(this.git, this.dir);
+        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${diffHTML(this.git, this.dir, false) || (n ? `<span class="badge">${n}</span>` : '')}${markHTML(this.markers, this.dir)}`;
     }
 
     /** Lays out the right side, the band and the line, and slides the tree so the focused item is on the center line. */
@@ -850,10 +990,10 @@ export class FileLeaf {
         const html: string[] = [];
         for (let i = a; i <= b; i++) {
             const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
-            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}${aiClass(this.jobs, f.path)}`;
+            const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}${aiClass(this.jobs, f.path)}${gitClass(this.git, f.path)}`;
             html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
                 + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
-                + `${f.isDir ? '' : diffHTML(this.jobs, f.path) || `<small class="kind">${esc(kindOf(f.name))}</small>`}${markHTML(this.markers, f.path)}${aiHTML(this.jobs, f.path)}</button>`);
+                + `${diffHTML(this.git, f.path, !f.isDir) || (f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`)}${markHTML(this.markers, f.path)}${aiHTML(this.jobs, f.path)}</button>`);
         }
         const rowsEl = this.itemsEl.querySelector('.ft-rows')!;
         rowsEl.innerHTML = html.join('');
@@ -939,6 +1079,10 @@ export class FileLeaf {
                 meta.unshift(`<span class="cm-hint"><kbd>⌘I</kbd> ${hint}</span>`);
             }
         }
+        const dv = this.diffCtl(f);
+        if (dv) {
+            meta.push(dv);
+        }
         meta.push(`<span>${esc(kindOf(f.name))}</span>`);
         if (ref) {
             const lines = ref.object.textEditorModel.getLineCount();
@@ -949,6 +1093,25 @@ export class FileLeaf {
             }
         }
         this.metaEl.innerHTML = meta.join('<i>·</i>');
+    }
+
+    /**
+     * The diff switch, left of the file's kind (only when the file has changes): the numbers, "Show diff" and
+     * a small switch; when on, Inline / Split beside it. Its key sits right of it, muted like the key hints.
+     */
+    protected diffCtl(f: MapEntry): string {
+        const d = this.diff;
+        const ghost = !!this.ghost && f.path === this.ghost;
+        const add = ghost ? 0 : this.shown === f.path ? d?.add ?? 0 : 0;
+        const del = ghost ? this.ghostLines?.length ?? 0 : this.shown === f.path ? d?.del ?? 0 : 0;
+        if (!add && !del) {
+            return '';
+        }
+        const on = EditorDiff.on, room = d?.room ?? true, split = EditorDiff.split;
+        const seg = on && !ghost ? `<span class="dvseg" role="group" aria-label="Diff layout"><button type="button" tabindex="-1" data-dv="inline" class="${split && room ? '' : 'on'}">Inline</button>`
+            + `<button type="button" tabindex="-1" data-dv="split" class="${split && room ? 'on' : split ? 'wait' : ''}"${split && !room ? ' title="Not enough room here, so it shows inline. Split comes back when the editor is wider."' : ''}>Split</button></span>` : '';
+        return `<span class="dvbox${room ? '' : ' narrow'}">${seg}<button type="button" tabindex="-1" class="dvt${on ? ' on' : ''}" data-dv="toggle" aria-pressed="${on}" title="Changes since the last commit">`
+            + `<span class="diff">${add ? `<b>+${add}</b>` : ''}${del ? `<s>−${del}</s>` : ''}</span><span class="dvl">Show diff</span><i class="sw"></i></button><span class="dvk">${DIFF_KEY}</span></span>`;
     }
 
     protected onItemClick(e: MouseEvent): void {
