@@ -21,6 +21,8 @@ import { SutideAi } from '../new-view/sutide-ai.js';
 import { CHAT_KEYS, NODE_AI_KEYS, SutideKeyRouter } from '../new-view/sutide-key-router.js';
 import { NodeAiBox } from '../new-view/node-ai-box.js';
 import { ChatDrawer } from '../new-view/chat-drawer.js';
+import { Sidebar } from '../new-view/sidebar.js';
+import { StatusStrip } from '../new-view/status-strip.js';
 
 export namespace SutideViewCommands {
     export const TOGGLE: Command = { id: 'sutide.view.toggle', label: 'SutIDE: Toggle Classic / New View' };
@@ -42,6 +44,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(ChatDrawer) protected readonly chat: ChatDrawer;
     @inject(NodeAiBox) protected readonly nodeAi: NodeAiBox;
+    @inject(Sidebar) protected readonly sidebar: Sidebar;
+    @inject(StatusStrip) protected readonly strip: StatusStrip;
 
     /** Ben's mapping (j up, k down) unless turned off in settings */
     protected jUp = true;
@@ -50,6 +54,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.viewService.applyBodyClass();
         this.folderMap.mount(this.host('sutide-new-view-host'));
         this.chat.mount(this.folderMap.host);
+        this.sidebar.mount(this.folderMap.host);
+        this.strip.mount(this.folderMap.host);
         createRoot(this.host('sutide-switch-host')).render(<ViewSwitcher service={this.viewService} shortcut={TOGGLE_SHORTCUT_LABEL} />);
 
         this.keyRouter.register(event => this.mapKey(event), 0);
@@ -63,6 +69,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.keyRouter.register(event => this.folderMap.markerKey(event, this.jUp), 150, true);
         /* ⌘I on a node opens its AI box; while it's open the box takes every key (in the code, ⌘I stays the code's prompt) */
         this.keyRouter.register(event => this.nodeAi.key(event), NODE_AI_KEYS, true);
+        /* another page than the Workspace is open: the Workspace takes no keys (the AI chat still does) */
+        this.keyRouter.register(event => this.sidebar.key(event), CHAT_KEYS - 1, true);
         this.keyRouter.start();
         const applyKeys = () => {
             this.jUp = this.preferences.get<boolean>(SUTIDE_J_UP) ?? true;
@@ -118,10 +126,6 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     }
 
     protected mapKey(event: KeyboardEvent): boolean {
-        /* ⌘B / Ctrl+B: file explorer drawer */
-        if ((isOSX ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
-            return this.folderMap.toggleDrawer();
-        }
         return this.folderMap.keyEvent(event, this.jUp);
     }
 

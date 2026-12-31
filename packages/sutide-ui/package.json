@@ -9,6 +9,7 @@
     "@anthropic-ai/sdk": "^0.93.0",
     "@theia/core": "1.78.0",
     "@theia/filesystem": "1.78.0",
+    "@theia/markers": "1.78.0",
     "@theia/monaco": "1.78.0",
     "@theia/monaco-editor-core": "1.144.1",
     "@theia/workspace": "1.78.0",

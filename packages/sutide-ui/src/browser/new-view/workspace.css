@@ -1,0 +1,194 @@
+/* *****************************************************************************
+ * Rock 11 in SutIDE's dark look: the sidebar, the pages, the status strip, the
+ * muted key hints, git on the nodes (numbers, "new" / "removed", ghosts) and the
+ * diff in the editor. Behaviour, layout and motion follow the approved prototype;
+ * colours and surfaces are SutIDE's (one visual and motion language everywhere).
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+ * ***************************************************************************** */
+
+.sutide-map {
+  /* the rail and the strip: one quiet surface, a step above the canvas */
+  --m-chrome: #1a1a1c;
+  --m-chrome-hover: rgba(255, 255, 255, 0.06);
+  --m-pill: #2a2a2d;
+  --m-pill-line: rgba(255, 255, 255, 0.09);
+  --g-add: #30a46c;
+  --g-del: #e5484d;
+}
+
+/* ---------- the sidebar: a rail floating 8 px from the window's edges, never collapsing */
+.sutide-map .sm-rail {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  bottom: 8px;
+  width: 44px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: var(--m-chrome);
+}
+.sutide-map .sm-rail .sp { flex: 1; }
+.sutide-map .sm-rail button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--m-text-3);
+  cursor: pointer;
+  transition: color .2s ease, background-color .2s ease, border-color .2s ease;
+}
+.sutide-map .sm-rail button:hover { color: var(--m-text); }
+.sutide-map .sm-rail button.on { color: var(--m-text); background: var(--m-pill); border-color: var(--m-pill-line); }
+.sutide-map .sm-rail button[data-pg="profile"] { cursor: default; }
+
+/* ---------- pages other than the Workspace: the Workspace stays as it was, out of sight */
+.sutide-map .sm-pages { position: absolute; inset: 0 0 var(--m-strip) var(--m-rail); z-index: 4; pointer-events: none; }
+.sutide-map.on-page .sm-pages { pointer-events: auto; }
+.sutide-map.on-page .sm-main,
+.sutide-map.on-page .sm-minimap,
+.sutide-map.on-page .sm-nask { visibility: hidden; }
+.sutide-map .sm-page { position: absolute; inset: 0; padding: 14px 22px; }
+.sutide-map .sm-page .pg-head { display: flex; align-items: baseline; gap: 10px; height: 32px; }
+.sutide-map .sm-page .pg-head b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.sutide-map .sm-page .pg-head span { font-size: 12px; color: var(--m-text-3); }
+.sutide-map .sm-page .pg-empty { margin: 28px 0 0; color: var(--m-text-3); font-size: 13px; }
+
+/* ---------- the status strip: centred on the area right of the rail (and left of the chat) */
+.sutide-map .sm-strip {
+  position: absolute;
+  bottom: 8px;
+  left: calc(var(--m-rail) + (100% - var(--m-rail) - var(--m-chat, 0px)) / 2);
+  transform: translateX(-50%);
+  height: 30px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--m-chrome);
+  color: var(--m-text-3);
+  font: 11.5px/1 var(--theia-ui-font-family);
+  white-space: nowrap;
+  transition: left var(--ch-dur, .26s) var(--m-ease);
+}
+.sutide-map .sm-strip[hidden] { display: none; }
+.sutide-map .sm-strip > span { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 7px; cursor: default; transition: color .2s ease, background-color .2s ease, border-color .2s ease; }
+.sutide-map .sm-strip > span:hover { color: var(--m-text); background: var(--m-chrome-hover); }
+.sutide-map .sm-strip svg { flex: none; }
+.sutide-map .sm-strip .click { cursor: pointer; }
+.sutide-map .sm-strip .br { padding: 0 9px 0 7px; border-radius: 8px; background: var(--m-pill); box-shadow: inset 0 0 0 1px var(--m-pill-line); color: var(--m-text-2); }
+.sutide-map .sm-strip .br:hover { background: var(--m-pill); color: var(--m-text); }
+.sutide-map .sm-strip i { font-style: normal; font-variant-numeric: tabular-nums; }
+.sutide-map .sm-strip .prob i { margin-right: 6px; }
+.sutide-map .sm-strip .prob i:last-child { margin-right: 0; }
+.sutide-map .sm-strip .sdot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.sutide-map .sm-strip .sdot.err { background: var(--g-del); }
+.sutide-map .sm-strip .sdot.warn { background: #ffb224; }
+.sutide-map .sm-strip .bell { width: 24px; height: 24px; padding: 0; margin-left: 6px; justify-content: center; border-radius: 8px; background: var(--m-pill); box-shadow: inset 0 0 0 1px var(--m-pill-line); color: var(--m-text); }
+.sutide-map .sm-strip .bell:hover { background: var(--m-pill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.sutide-map .sm-strip .bell svg { width: 14px; height: 14px; }
+
+/* ---------- key hints: a quiet learning aid that yields to the strip (Ben, 30 Dec) */
+.sutide-map.sutide-map .sm-keys { color: #4a4a4e; }
+.sutide-map.sutide-map .sm-keys kbd { font-weight: 400; color: #6e6e73; }
+.sutide-map.sutide-map .sm-keys kbd.hit { color: #fff; }
+
+/* ---------- git on the nodes: "new" / "removed" where the numbers (or a folder's count) sit */
+.sutide-map .diff.gst { font-weight: 500; letter-spacing: 0; }
+.sutide-map .diff.gst.new { color: var(--g-add); }
+.sutide-map .diff.gst.gone { color: var(--g-del); }
+.sutide-map .node .diff.gst, .sutide-map .ft-head .diff.gst { margin-left: auto; font-size: 11px; }
+.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff.gst.new { color: color-mix(in srgb, var(--g-add) 65%, #1c1c1e); }
+.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff.gst.gone { color: color-mix(in srgb, var(--g-del) 65%, #1c1c1e); }
+/* a removed node stays in place as a quiet ghost: dashed edge, faded */
+.sutide-map :is(.node, .znode, .ft-item, .ft-head).g-gone { opacity: .62; box-shadow: none; outline: 1px dashed rgba(255, 255, 255, 0.22); outline-offset: -1px; }
+.sutide-map :is(.node, .znode, .ft-item).g-gone.focus { opacity: .85; }
+
+/* squeezed file nodes (the Editor View's rail): a green and/or red dot in the top right corner */
+.sutide-map .sm-leaf.rail .ft-item .diff { position: absolute; right: 5px; top: 5px; gap: 2px; font-size: 0; }
+.sutide-map .sm-leaf.rail .ft-item.dirty .diff { right: 14px; }
+.sutide-map .sm-leaf.rail .ft-item .diff :is(b, s) { width: 5px; height: 5px; border-radius: 50%; background: var(--g-add); }
+.sutide-map .sm-leaf.rail .ft-item .diff s { background: var(--g-del); }
+.sutide-map .sm-leaf.rail .ft-item .diff.gst { width: 5px; height: 5px; border-radius: 50%; padding: 0; overflow: hidden; }
+.sutide-map .sm-leaf.rail .ft-item .diff.gst.new { background: var(--g-add); }
+.sutide-map .sm-leaf.rail .ft-item .diff.gst.gone { background: var(--g-del); }
+
+/* ---------- the diff in the editor: the numbers' green and red as soft tints, a 3 px bar in the gutter,
+   an edited line's changed characters a little stronger. Removed lines: gray, no line number, not struck
+   through (that is the ⌘I proposal's look) */
+.sutide-map .sl-editor .sd-add { background: rgba(48, 164, 108, 0.11); }
+.sutide-map .sl-editor .sd-add-bar { background: var(--g-add); width: 3px !important; margin-left: 4px; }
+.sutide-map .sl-editor .sd-addw { background: rgba(48, 164, 108, 0.3); border-radius: 2px; }
+.sutide-map .sl-editor .sd-del-line { background: rgba(229, 72, 77, 0.1); }
+.sutide-map .sl-editor .sd-del-bar { background: var(--g-del); width: 3px !important; margin-left: 4px; }
+.sutide-map .sl-editor .sd-delw { background: rgba(229, 72, 77, 0.3); border-radius: 2px; }
+.sutide-map .sd-zone.sd-del { background: rgba(229, 72, 77, 0.1); min-width: 100%; }
+.sutide-map .sd-zone-margin.sd-del { background: rgba(229, 72, 77, 0.1); position: relative; }
+.sutide-map .sd-zone-margin.sd-del::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--bar, 0); width: 3px; background: var(--g-del); }
+.sutide-map .sd-row { height: 20px; font: 13px/20px ui-monospace, "SF Mono", Menlo, monospace; color: #86868b; white-space: pre; }
+.sutide-map .sd-row .sd-w { background: rgba(229, 72, 77, 0.3); border-radius: 2px; color: #b4b4b9; }
+.sutide-map .sd-fill { background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 255, 255, 0.045) 5px 6px); }
+
+/* split: the last commit on the left (read only), the file on the right; rows line up */
+.sutide-map .sd-left { display: none; position: absolute; top: 44px; bottom: 0; left: 0; width: 50%; box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06); }
+.sutide-map .sl-editor.sd-split .sd-left { display: block; }
+.sutide-map .sl-editor.sd-split .sl-code { margin-left: 50%; }
+.sutide-map .sd-left .monaco-editor, .sutide-map .sd-left .monaco-editor .overflow-guard { border-radius: 0 0 0 14px; }
+.sutide-map .sd-left .monaco-editor .cursors-layer { display: none; }
+
+/* removed file with the diff on: all its old lines as removed */
+.sutide-map .sm-leaf.ghost-diff .sl-note { display: block; overflow: auto; padding: 12px 0 12px 0; }
+.sutide-map .sd-ghost .sd-zone { padding-left: 56px; position: relative; min-height: 100%; box-sizing: border-box; }
+.sutide-map .sd-ghost .sd-zone::before { content: ''; position: absolute; left: 44px; top: 0; bottom: 0; width: 3px; background: var(--g-del); }
+
+/* revert: the key-hint look, a touch stronger so it isn't missed (Ben, 31 Dec), on a soft chip without a border */
+.sutide-map .sd-rev {
+  position: absolute; right: 18px; z-index: 6; display: none; align-items: center; gap: 5px; padding: 0 7px;
+  border: 0; border-radius: 5px; background: rgba(36, 36, 39, 0.92); color: var(--m-text-2);
+  font: 500 11.5px/1 var(--theia-ui-font-family); cursor: pointer; transition: color .15s ease;
+}
+.sutide-map .sd-rev.on { display: flex; }
+.sutide-map .sd-rev kbd { font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: #8e8e93; background: none; padding: 0; }
+.sutide-map .sd-rev:hover, .sutide-map .sd-rev:hover kbd { color: var(--m-text); }
+
+/* the change map: a tick per block of changes on the editor's right edge; click to go there */
+.sutide-map .sd-map { position: absolute; right: 2px; bottom: 8px; width: 4px; z-index: 5; pointer-events: none; }
+.sutide-map .sd-map i { position: absolute; left: 0; right: 0; border-radius: 2px; background: var(--g-add); cursor: pointer; pointer-events: auto; }
+.sutide-map .sd-map i.d { background: var(--g-del); }
+.sutide-map .sd-map i.m { background: linear-gradient(var(--g-del) 50%, var(--g-add) 50%); }
+
+/* the switch in the header: the numbers + "Show diff" + a small switch; Inline / Split beside it when on */
+.sutide-map .dvbox { display: inline-flex; align-items: center; gap: 6px; }
+.sutide-map .dvt { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 6px 0 8px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; background: transparent; color: var(--m-text-2); font: 12px/1 var(--theia-ui-font-family); cursor: pointer; transition: border-color .2s ease, color .2s ease; }
+.sutide-map .dvt:hover { border-color: rgba(255, 255, 255, 0.2); }
+.sutide-map .dvt.on { border-color: rgba(255, 255, 255, 0.42); color: var(--m-text); }
+.sutide-map .dvt .diff { font-size: 11px; }
+.sutide-map .dvt .sw { position: relative; width: 22px; height: 13px; border-radius: 7px; background: #3a3a3c; transition: background-color .2s ease; }
+.sutide-map .dvt .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: #d1d1d6; transition: transform .2s cubic-bezier(.2, .8, .2, 1), background-color .2s ease; }
+.sutide-map .dvt.on .sw { background: var(--m-text); }
+.sutide-map .dvt.on .sw::after { transform: translateX(9px); background: #1c1c1e; }
+.sutide-map .dvseg { display: inline-flex; height: 24px; padding: 2px; gap: 2px; box-sizing: border-box; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.sutide-map .dvseg button { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 0 8px; color: var(--m-text-3); font: 12px/1 var(--theia-ui-font-family); cursor: pointer; }
+.sutide-map .dvseg button.on { background: var(--m-pill); border-color: var(--m-pill-line); color: var(--m-text); }
+.sutide-map .dvseg button.wait { text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+.sutide-map .dvk { font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); }
+.sutide-map .dvbox.narrow .dvl { display: none; }
+
+/* one key-hint look in the editor header (Ben, 31 Dec): plain muted keys, no box */
+.sutide-map.sutide-map .sl-meta kbd { padding: 0; background: none; border-radius: 0; font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); }
+
+/* ⌘I on a removed node: Ask only (Code has nothing on disk to change) */
+.sutide-map .nk-modes.askonly [data-m="code"] { opacity: .35; cursor: default; pointer-events: none; }
