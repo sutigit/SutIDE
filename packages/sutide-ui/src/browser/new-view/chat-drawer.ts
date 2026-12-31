@@ -23,6 +23,8 @@ import { ChatEvent, GitDetails, PlanItem, StatDetails, SutideChatClient, SutideC
 import { SUTIDE_AI_PROVIDER } from '../sutide-preferences.js';
 import { FolderMapModel } from './folder-map-model.js';
 import { FolderMapView } from './folder-map-view.js';
+import { GitState } from './git-state.js';
+import { languageOf } from '../../common/languages.js';
 import '../../../src/browser/new-view/chat.css';
 
 @injectable()
@@ -199,6 +201,7 @@ export class ChatDrawer {
     @inject(StorageService) protected readonly storage: StorageService;
     @inject(PreferenceService) protected readonly preferences: PreferenceService;
     @inject(FileService) protected readonly fileService: FileService;
+    @inject(GitState) protected readonly gitState: GitState;
 
     protected el: HTMLElement;
     protected map: HTMLElement;
@@ -511,9 +514,20 @@ export class ChatDrawer {
             };
             p.then(v => done(v ?? null), () => done(null));
         };
-        get('stat', this.server.stat(root, path));
-        if (!file) {
-            get('tally', this.server.tally(root, path, 'chat'));
+        if (this.gitState.mark(path) === 'gone') {
+            /* removed since the last commit: what it had there */
+            if (file) {
+                get('stat', this.gitState.head(path).then(h => 'text' in h
+                    ? { file: true, size: new TextEncoder().encode(h.text).length, mtime: 0, language: languageOf(path) } : undefined));
+            } else {
+                get('stat', Promise.resolve(undefined));
+                get('tally', this.gitState.headList(path).then(l => ({ files: l.filter(x => !x[1]).length, folders: l.filter(x => x[1]).length, languages: [] })));
+            }
+        } else {
+            get('stat', this.server.stat(root, path));
+            if (!file) {
+                get('tally', this.server.tally(root, path, 'chat'));
+            }
         }
         get('git', this.server.git(root, path, file));
     }
@@ -534,12 +548,19 @@ export class ChatDrawer {
             }
             return esc(ago(st.mtime)) + (g && g.repo && !g.tracked && file ? ' · <span class="ch-dim">not committed</span>' : '');
         };
-        const activity = (): string | undefined | null => g === undefined ? undefined : g?.activity && g.tracked ? this.spark(g.activity) : null;
+        let activity = (): string | undefined | null => g === undefined ? undefined : g?.activity && g.tracked ? this.spark(g.activity) : null;
+        /* new since the last commit: no history yet (the node already says "new", so no status row) */
+        const fresh = this.gitState.mark(path) === 'new';
+        const last0 = last;
+        if (fresh) {
+            activity = () => null;
+        }
+        const lastRow = fresh ? () => null : last0;
         if (file) {
             return [
                 ['Size', st === undefined ? undefined : st ? esc(fmtSize(st.size)) : null],
                 ['Language', st === undefined ? undefined : st ? esc(st.language || 'Plain text') : null],
-                ['Last change', last()],
+                ['Last change', lastRow()],
                 ['Activity', activity()]
             ];
         }
@@ -547,8 +568,8 @@ export class ChatDrawer {
         return [
             ['Contains', ta === undefined ? undefined : !ta ? null : empty ? 'empty'
                 : esc([ta.folders ? `${num(ta.folders)} folder${ta.folders > 1 ? 's' : ''}` : '', `${num(ta.files)} file${ta.files === 1 ? '' : 's'}`].filter(Boolean).join(', '))],
-            ['Languages', ta === undefined ? undefined : !ta || !ta.files ? null : this.langs(ta)],
-            ['Last change', last()],
+            ['Languages', ta === undefined ? undefined : !ta || !ta.files || !ta.languages.length ? null : this.langs(ta)],
+            ['Last change', lastRow()],
             ['Activity', activity()]
         ];
     }

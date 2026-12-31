@@ -22,6 +22,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { ChatEvent, ChatSend, PlanItem, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../common/sutide-chat-protocol.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
+import { languageOf } from '../common/languages.js';
 
 const SYSTEM = `You are the AI chat inside SutIDE, a code editor. The user browses their project in SutIDE and asks you about it.
 You explain and inspect code: what it does, how parts connect, where things happen, what changed and why.
@@ -642,7 +643,9 @@ export class SutideChatServerImpl implements SutideChatServer {
         const [last, since, tracked] = await Promise.all([
             git(root, ['log', '-1', '--format=%ct%x09%an', '--', p], 10000),
             git(root, ['log', '--since=30.days', '--format=%ct', '--', p], 10000),
-            file ? git(root, ['ls-files', '--error-unmatch', '--', p], 5000) : Promise.resolve('')
+            /* tracked: in the index, or (removed with git rm) in the last commit */
+            file ? git(root, ['ls-files', '--error-unmatch', '--', p], 5000).then(o => o !== undefined ? o
+                : git(root, ['ls-tree', '--name-only', 'HEAD', '--', p], 5000).then(x => x?.trim() ? x : undefined)) : Promise.resolve('')
         ]);
         if (tracked === undefined || !last?.trim()) {
             return { repo: true, tracked: false };
@@ -700,25 +703,4 @@ async function walk(dir: string, pre: string, out: string[], live: () => boolean
         }
     }
     return true;
-}
-
-const LANG: Record<string, string> = {
-    ts: 'TypeScript', tsx: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript',
-    java: 'Java', kt: 'Kotlin', kts: 'Kotlin', scala: 'Scala', groovy: 'Groovy', py: 'Python', go: 'Go', rs: 'Rust', rb: 'Ruby', php: 'PHP', cs: 'C#',
-    c: 'C', h: 'C', cc: 'C++', cpp: 'C++', hpp: 'C++', cxx: 'C++', m: 'Objective-C', mm: 'Objective-C', swift: 'Swift', dart: 'Dart', lua: 'Lua',
-    sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', pl: 'Perl', pm: 'Perl', cbl: 'COBOL', cob: 'COBOL', r: 'R', sql: 'SQL',
-    md: 'Markdown', mdx: 'Markdown', json: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', xml: 'XML', html: 'HTML', htm: 'HTML',
-    css: 'CSS', scss: 'SCSS', sass: 'SCSS', less: 'Less', vue: 'Vue', svelte: 'Svelte', tf: 'Terraform', hcl: 'Terraform', proto: 'Protobuf',
-    graphql: 'GraphQL', gql: 'GraphQL', ex: 'Elixir', exs: 'Elixir', erl: 'Erlang', hs: 'Haskell', clj: 'Clojure', fs: 'F#', vb: 'Visual Basic',
-    gradle: 'Gradle', ipynb: 'Jupyter', txt: 'Text'
-};
-const NAMED: Record<string, string> = { dockerfile: 'Dockerfile', makefile: 'Makefile', jenkinsfile: 'Groovy', gemfile: 'Ruby', rakefile: 'Ruby' };
-
-export function languageOf(file: string): string {
-    const base = file.slice(file.lastIndexOf('/') + 1).toLowerCase();
-    if (NAMED[base]) {
-        return NAMED[base];
-    }
-    const dot = base.lastIndexOf('.');
-    return dot > 0 ? LANG[base.slice(dot + 1)] ?? '' : '';
 }

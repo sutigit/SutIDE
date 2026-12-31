@@ -141,7 +141,10 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             delete env[k];
         }
         const code = req.mode === 'code';
-        const where = `[Node: ${req.file ? 'file' : 'folder'} ${req.rel || '. (the project folder)'}]`;
+        /* a node removed since the last commit (Ask only): it is read from the last commit */
+        const gone = !!req.rel && await fs.stat(path.join(job.root, req.rel)).then(() => false, () => true);
+        const where = `[Node: ${req.file ? 'file' : 'folder'} ${req.rel || '. (the project folder)'}]`
+            + (gone ? `\nThis ${req.file ? 'file' : 'folder'} was removed since the last commit. Answer about it as it was in the last commit: read it with git (git show HEAD:./${req.rel}${req.file ? '' : '/ and git ls-tree -r HEAD -- ' + req.rel}).` : '');
         let stderr = '';
         const q = job.q = query({
             prompt: `${where}\n${req.text}`,

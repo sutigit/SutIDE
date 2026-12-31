@@ -41,7 +41,7 @@ export class NodeAiBox {
 
     protected el: HTMLElement | undefined;
     protected q: HTMLTextAreaElement;
-    protected at: { path: string; file: boolean; mode: NodeAiMode } | undefined;
+    protected at: { path: string; file: boolean; mode: NodeAiMode; gone: boolean } | undefined;
     protected timer = 0;
     protected raf = 0;
     protected mounted = false;
@@ -94,7 +94,9 @@ export class NodeAiBox {
             return true;
         }
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
-            this.setMode(this.at.mode === 'ask' ? 'code' : 'ask');
+            if (!this.at.gone) {
+                this.setMode(this.at.mode === 'ask' ? 'code' : 'ask');
+            }
             return true;
         }
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.metaKey && !e.ctrlKey) {
@@ -130,7 +132,9 @@ export class NodeAiBox {
         window.clearTimeout(this.timer);
         this.el?.remove();
         this.el = undefined;
-        this.at = { path: t.path, file: !t.dir, mode: 'code' };
+        /* removed since the last commit: Ask only (it reads the last commit); Code has nothing on disk to change */
+        const gone = this.view.git.mark(t.path) === 'gone';
+        this.at = { path: t.path, file: !t.dir, mode: gone ? 'ask' : 'code', gone };
         this.q.value = '';
         this.jobs.shownPath = t.path;
         this.jobs.seen(t.path);
@@ -249,9 +253,9 @@ export class NodeAiBox {
         }
         el.querySelector('.nk-queue')!.innerHTML = (c?.queue ?? []).map((x, i) =>
             `<div><i>Queued</i><span>${esc(x.q)}</span><b data-q="${i}" title="Remove from the queue">×</b></div>`).join('');
-        this.q.placeholder = ask ? `Ask anything about this ${t}…` : `How should this ${t} change?`;
+        this.q.placeholder = at.gone ? `Ask about this removed ${t} (as it was in the last commit)…` : ask ? `Ask anything about this ${t}…` : `How should this ${t} change?`;
         const cmd = isOSX ? '⌘' : 'Ctrl+';
-        el.querySelector('.nk-bar')!.innerHTML = `<span class="nk-modes" title="Tab switches"><span data-m="code" class="${ask ? '' : 'on'}">Code</span><span data-m="ask" class="${ask ? 'on' : ''}">Ask</span></span>`
+        el.querySelector('.nk-bar')!.innerHTML = `<span class="nk-modes${at.gone ? ' askonly' : ''}" title="${at.gone ? 'Removed: Ask only. Nothing on disk to change' : 'Tab switches'}"><span data-m="code" class="${ask ? '' : 'on'}">Code</span><span data-m="ask" class="${ask ? 'on' : ''}">Ask</span></span>`
             + `${has && !busy ? `<span class="nk-new" data-a="new" title="New chat on this node"><kbd>${cmd}N</kbd> New chat</span>` : ''}`
             + `<span class="nk-hint">${cmd}I close</span>`
             + (busy ? `<button class="nk-send stop" type="button" data-a="stop" title="Stop · Enter queues your message">${STOP}</button>`
@@ -300,7 +304,7 @@ export class NodeAiBox {
     // ------------------------------------------------------------------ actions
 
     protected setMode(mode: NodeAiMode): void {
-        if (this.at && this.at.mode !== mode) {
+        if (this.at && this.at.mode !== mode && !this.at.gone) {
             this.at.mode = mode;
             this.update();
         }
