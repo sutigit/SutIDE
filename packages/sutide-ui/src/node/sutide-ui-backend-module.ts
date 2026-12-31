@@ -13,6 +13,8 @@ import { SUTIDE_NODE_AI_PATH, SutideNodeAiClient } from '../common/sutide-node-a
 import { SutideNodeAiServerImpl } from './sutide-node-ai-server.js';
 import { SUTIDE_TREE_PATH } from '../common/sutide-tree-protocol.js';
 import { SutideTreeServerImpl } from './sutide-tree-server.js';
+import { SUTIDE_GIT_PATH } from '../common/sutide-git-protocol.js';
+import { SutideGitServerImpl } from './sutide-git-server.js';
 
 /* one server per window, so streams go back to the window that asked */
 const aiConnectionModule = ConnectionContainerModule.create(({ bind }) => {
@@ -50,5 +52,9 @@ export default new ContainerModule(bind => {
     bind(SutideTreeServerImpl).toSelf().inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(ctx =>
         new RpcConnectionHandler(SUTIDE_TREE_PATH, () => ctx.container.get(SutideTreeServerImpl))
+    ).inSingletonScope();
+    bind(SutideGitServerImpl).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(ctx =>
+        new RpcConnectionHandler(SUTIDE_GIT_PATH, () => ctx.container.get(SutideGitServerImpl))
     ).inSingletonScope();
 });
