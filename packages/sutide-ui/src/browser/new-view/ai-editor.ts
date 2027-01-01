@@ -945,7 +945,8 @@ export class AiEditor implements Disposable {
             const v = this.views.get(j.id);
             this.views.delete(j.id);
             if (v) {
-                this.removeView(v);
+                /* the card fades out, then its space closes above you (your row stays) */
+                this.fadeOut(v);
             }
             this.jobs.drop(j);
             this.applying = true;
@@ -1000,7 +1001,8 @@ export class AiEditor implements Disposable {
             const v = this.views.get(j.id);
             this.views.delete(j.id);
             if (v) {
-                this.removeView(v);
+                /* the card fades out, then its space closes above you (your row stays) */
+                this.fadeOut(v);
             }
             this.jobs.drop(j);
             this.placeCursor(a, col + 1);
