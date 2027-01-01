@@ -284,6 +284,13 @@ export class CodeCamera implements Disposable {
         }
     }
 
+    /** Puts the view where another motion drives it (a card opening on its own curve): no glide, no speed left over. */
+    put(top: number): void {
+        this.stop();
+        this.to = this.y = Math.max(0, Math.min(top, this.max));
+        this.set(this.y);
+    }
+
     /** Puts the view at once where it should be (a file opened, a jump list step). */
     snap(): void {
         this.stop();

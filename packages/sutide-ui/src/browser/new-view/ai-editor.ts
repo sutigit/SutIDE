@@ -77,8 +77,11 @@ interface View {
     opening?: boolean;
     /** asking again: the answer's height as the box left it */
     fit?: number;
-    /** opening where the rows don't fit under the card: it doesn't hold your row, the camera glides */
+    /** opening where the view has to move anyway: the view rides the space's own curve, from `s0` */
     glide?: boolean;
+    s0?: number;
+    /** the opening's eased progress, 0 to 1 */
+    k?: number;
     /** asking again: the question the answer on screen answers */
     asked?: string;
     /** the answer area's height on screen */
@@ -308,7 +311,10 @@ export class AiEditor implements Disposable {
             /* the view has to move anyway (a tall selection, rows off-centre): holding your row while the
                camera also moves would swing the code one way and back. So the card opens without holding
                and the camera glides to the settle point, in one motion */
-            v.glide = true;
+            if (!v.glide) {
+                v.glide = true;
+                v.s0 = this.control.getScrollTop();
+            }
             return t;
         }
         if (j === this.open && t < 0) {
@@ -340,6 +346,11 @@ export class AiEditor implements Disposable {
             /* while a prompt is open, the keys are the prompt's: they never move the cursor in the code.
                Shortcuts (⌘S, ⌘L, ⌃O...) stay the app's */
             if ((e.metaKey || e.ctrlKey) && !cmdI) {
+                if (mod && !e.altKey && ['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ'].includes(e.code)) {
+                    /* editing keys are the prompt's: the box takes focus and the browser does the rest there */
+                    box.focus({ preventScroll: true });
+                    e.stopPropagation();
+                }
                 return false;
             }
             box.focus({ preventScroll: true });
@@ -1201,6 +1212,7 @@ export class AiEditor implements Disposable {
             /* the card's height is read every frame: Monaco puts the zone in the page on its next render,
                so before that the card has no size yet (it opened clipped, then snapped open on typing) */
             this.animate(`space${j.id}`, 0, 1, SPACE_MS, k => {
+                v.k = k;
                 v.space = k * this.naturalH(v);
                 if (this.open === j && k < 1) {
                     this.focusBox(j, true);
@@ -1219,7 +1231,7 @@ export class AiEditor implements Disposable {
 
     /** the card's full height; before Monaco has put it in the page, the last fresh prompt card's (it has no size yet) */
     protected naturalH(v: View): number {
-        if (!v.card.isConnected) {
+        if (!v.card.isConnected || !v.card.offsetHeight) {
             return this.guessH;
         }
         const h = v.card.offsetHeight + 16;
@@ -1550,13 +1562,21 @@ export class AiEditor implements Disposable {
                 }
             });
         }
-        if (keep && ![...this.views.values()].some(v => v.opening && v.glide)) {
+        const ride = [...this.views.values()].find(v => v.opening && v.glide && v.job === this.open && v.s0 !== undefined);
+        if (ride) {
+            /* the view moves on the same curve as the space opening: every row and the card move one way,
+               softly, and land on the settle point (aimed on the final layout, so a late height is folded in) */
+            const to = this.aim();
+            if (to !== undefined) {
+                this.camera.put(ride.s0! + (ride.k ?? 0) * (to - ride.s0!));
+            }
+        } else if (keep) {
             const d = this.curTop() - y0;
             if (Math.abs(d) > 0.01) {
                 this.camera.shift(d, cap);
             }
         }
-        if (changes.length && (this.open || this.settleAsk()) && (this.camera.on || [...this.views.values()].some(v => v.opening))) {
+        if (!ride && changes.length && (this.open || this.settleAsk()) && (this.camera.on || [...this.views.values()].some(v => v.opening))) {
             /* the card's size is known better each frame: aim again (the aim counts the growth still to come) */
             this.camera.follow();
         }
