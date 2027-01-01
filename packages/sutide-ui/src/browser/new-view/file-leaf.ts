@@ -113,7 +113,11 @@ export class FileLeaf {
     /** the ⌘I jobs in every file (they outlive the editor) */
     protected _aiJobs: AiJobs | undefined;
     get aiJobs(): AiJobs {
-        return this._aiJobs ??= new AiJobs(this.ai);
+        if (!this._aiJobs) {
+            this._aiJobs = new AiJobs(this.ai);
+            this._aiJobs.cwd = () => this.model.root?.uri.path.fsPath();
+        }
+        return this._aiJobs;
     }
     camera: CodeCamera | undefined;
     /** the diff against the last commit (⌘⇧D) */

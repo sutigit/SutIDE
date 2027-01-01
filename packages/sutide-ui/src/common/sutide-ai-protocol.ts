@@ -57,7 +57,7 @@ export interface SutideAiServer {
     generate(request: CodeRequest): Promise<void>;
     cancel(id: string): Promise<void>;
     /** gets a provider ready ahead of a request (starts Claude Code while the prompt is typed) */
-    warm(provider: string, model: string, effort: string, mode?: AiMode): Promise<void>;
+    warm(provider: string, model: string, effort: string, mode?: AiMode, cwd?: string): Promise<void>;
     /** a short name for a new marker; undefined when there is none (no sign-in, an error, too slow) */
     suggestMarkerName(request: MarkerNameRequest): Promise<string | undefined>;
 }

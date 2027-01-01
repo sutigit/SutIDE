@@ -16,6 +16,8 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Anthropic from '@anthropic-ai/sdk';
+import type { PermissionResult, Query } from '@anthropic-ai/claude-agent-sdk';
+import { Inbox, userMessage as sdkUserMessage } from './sdk-inbox.js';
 import { AiMode, CodeRequest, MarkerNameRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
 
 const SERVICE = 'SutIDE Claude API key';
@@ -249,6 +251,144 @@ export function friendly(msg: string): string {
 
 export const claudeCode = new ClaudeCode();
 
+let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
+
+const LOOK = `
+You may read other files of this project (Read, Grep, Glob) when the answer depends on them, such as a function defined elsewhere. Keep it short: look only where you need to. You cannot change files or run commands.`;
+
+interface Spare { key: string; q: Query; inbox: Inbox; timer: NodeJS.Timeout; stderr: { s: string } }
+
+/**
+ * ⌘I in the file (Code and Ask) on the Agent SDK, the engine the chats use: the signed-in Claude Code
+ * on this Mac, with read-only tools in the project folder (reads outside it are refused). Nothing from
+ * the user's own Claude Code setup is loaded. A spare query is started ahead of time and waits for its
+ * one request, so the answer starts sooner.
+ */
+class SdkEngine {
+    protected spare: Spare | undefined;
+
+    protected async start(model: string, effort: string, mode: AiMode, cwd: string | undefined): Promise<Spare> {
+        const bin = await claudeCode.find();
+        if (!bin) {
+            throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
+        }
+        const { query } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
+        const env: Record<string, string | undefined> = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
+            delete env[k];
+        }
+        const root = cwd && existsSync(cwd) ? path.resolve(cwd) : undefined;
+        const dir = root ?? path.join(os.tmpdir(), 'sutide-claude-code');
+        await fs.mkdir(dir, { recursive: true });
+        const inbox = new Inbox();
+        const stderr = { s: '' };
+        const inside = (input: Record<string, unknown>) => {
+            const p = input.file_path ?? input.path;
+            if (typeof p !== 'string' || !p) {
+                return true;
+            }
+            const abs = path.resolve(dir, p);
+            return abs === dir || abs.startsWith(dir + path.sep);
+        };
+        const q = query({
+            prompt: inbox,
+            options: {
+                pathToClaudeCodeExecutable: bin,
+                cwd: dir, env, model, effort: effort as 'low' | 'high',
+                tools: root ? ['Read', 'Grep', 'Glob'] : [],
+                /* every read comes to canUseTool, so it stays in the project */
+                settings: { permissions: { ask: ['Read', 'Grep', 'Glob'] } }, settingsDelivery: 'argv',
+                settingSources: [], strictMcpConfig: true, extraArgs: { 'disable-slash-commands': null, 'no-session-persistence': null },
+                systemPrompt: { type: 'preset', preset: 'claude_code', append: systemFor(mode) + (root ? LOOK : '') },
+                includePartialMessages: true,
+                canUseTool: async (name, input): Promise<PermissionResult> => (name === 'Read' || name === 'Grep' || name === 'Glob') && inside(input as Record<string, unknown>)
+                    ? { behavior: 'allow', updatedInput: input as Record<string, unknown> }
+                    : { behavior: 'deny', message: 'Only files in this project can be read here.' },
+                stderr: d => { stderr.s = (stderr.s + d).slice(-2000); }
+            }
+        });
+        const timer = setTimeout(() => this.drop(), 5 * 60 * 1000);
+        return { key: `${model}|${effort}|${mode}|${root ?? ''}`, q, inbox, timer, stderr };
+    }
+
+    async warm(model: string, effort: string, mode: AiMode, cwd: string | undefined): Promise<void> {
+        const key = `${model}|${effort}|${mode}|${cwd && existsSync(cwd) ? path.resolve(cwd) : ''}`;
+        if (this.spare?.key === key) {
+            return;
+        }
+        this.drop();
+        this.spare = await this.start(model, effort, mode, cwd);
+    }
+
+    drop(): void {
+        const s = this.spare;
+        if (s) {
+            this.spare = undefined;
+            clearTimeout(s.timer);
+            s.inbox.end();
+            s.q.interrupt().catch(() => undefined);
+        }
+    }
+
+    /** One request; returns a function that stops it. */
+    async ask(model: string, effort: string, mode: AiMode, cwd: string | undefined, prompt: string, onText: (t: string) => void, onEnd: (error?: string) => void): Promise<() => void> {
+        const key = `${model}|${effort}|${mode}|${cwd && existsSync(cwd) ? path.resolve(cwd) : ''}`;
+        let run: Spare;
+        if (this.spare?.key === key) {
+            run = this.spare;
+            this.spare = undefined;
+            clearTimeout(run.timer);
+        } else {
+            run = await this.start(model, effort, mode, cwd);
+            clearTimeout(run.timer);
+        }
+        let ended = false;
+        const end = (error?: string) => {
+            if (!ended) {
+                ended = true;
+                run.inbox.end();
+                onEnd(error);
+            }
+        };
+        run.inbox.push(sdkUserMessage(prompt));
+        void (async () => {
+            let said = false;
+            try {
+                for await (const e of run.q) {
+                    if (ended) {
+                        break;
+                    }
+                    if (e.type === 'stream_event') {
+                        const ev = e.event;
+                        if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use' && said && mode === 'code') {
+                            /* it looked around first: what it said before that is not the code */
+                            onText('\u0000reset');
+                            said = false;
+                        } else if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && said && mode === 'ask') {
+                            onText('\n\n');
+                        } else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && ev.delta.text) {
+                            said = true;
+                            onText(ev.delta.text);
+                        }
+                    } else if (e.type === 'result') {
+                        end(e.subtype === 'success' ? (e.is_error ? friendly(e.result) : undefined) : friendly(e.errors?.join(' ') || e.subtype));
+                    }
+                }
+                end(friendly(run.stderr.s) || 'Claude Code stopped without an answer');
+            } catch (err) {
+                end(friendly(run.stderr.s) || friendly((err as Error).message) || 'Claude Code stopped without an answer');
+            }
+        })();
+        return () => {
+            ended = true;
+            run.inbox.end();
+            run.q.interrupt().catch(() => undefined);
+        };
+    }
+}
+
+const sdkEngine = new SdkEngine();
+
 @injectable()
 export class SutideAiServerImpl implements SutideAiServer {
 
@@ -263,11 +403,16 @@ export class SutideAiServerImpl implements SutideAiServer {
         this.running.forEach(stop => stop());
         this.running.clear();
         claudeCode.drop();
+        sdkEngine.drop();
     }
 
-    async warm(provider: string, model: string, effort: string, mode: AiMode = 'code'): Promise<void> {
+    async warm(provider: string, model: string, effort: string, mode: AiMode = 'code', cwd?: string): Promise<void> {
         if (provider === 'claude-code') {
-            await claudeCode.warm(model, effort, mode).catch(() => { /* reported on generate */ });
+            if (mode === 'name') {
+                await claudeCode.warm(model, effort, mode).catch(() => { /* reported on generate */ });
+            } else {
+                await sdkEngine.warm(model, effort, mode, cwd).catch(() => { /* reported on generate */ });
+            }
         }
     }
 
@@ -343,7 +488,7 @@ export class SutideAiServerImpl implements SutideAiServer {
 
     protected async viaClaudeCode(req: CodeRequest): Promise<void> {
         this.running.set(req.id, () => { });
-        const stop = await claudeCode.ask(req.model, req.effort, req.mode ?? 'code', userMessage(req),
+        const stop = await sdkEngine.ask(req.model, req.effort, req.mode ?? 'code', req.cwd, userMessage(req),
             text => this.running.has(req.id) && this.client?.onChunk(req.id, text),
             error => this.done(req.id, error));
         if (this.running.has(req.id)) {
@@ -399,6 +544,8 @@ export class SutideAiServerImpl implements SutideAiServer {
     protected async fake(req: CodeRequest): Promise<void> {
         let stopped = false;
         this.running.set(req.id, () => { stopped = true; });
+        /* "slow" in the prompt: a slow stream, to watch the parallel work */
+        const pace = /slow/i.test(req.prompt) ? 250 : 1;
         if (req.mode === 'ask') {
             if (/fail/i.test(req.prompt)) {
                 await new Promise(r => setTimeout(r, 300));
@@ -408,7 +555,7 @@ export class SutideAiServerImpl implements SutideAiServer {
             const first = req.target.split('\n')[0].trim() || '(an empty line)';
             const md = `**Fake answer** to: ${req.prompt.trim()}\n\nThe target starts with \`${first}\`. It runs once per call.\n\n- one point\n- another point\n\n\`\`\`${req.language}\nconst answer = 42;\nconsole.log(answer);\n\`\`\`\n\nThat is all.`;
             for (let i = 0; i < md.length; i += 8) {
-                await new Promise(r => setTimeout(r, 30));
+                await new Promise(r => setTimeout(r, pace > 1 ? 250 : 30));
                 if (stopped) {
                     return;
                 }
@@ -430,7 +577,7 @@ export class SutideAiServerImpl implements SutideAiServer {
         ];
         const text = lines.join('\n');
         for (let i = 0; i < text.length; i += 6) {
-            await new Promise(r => setTimeout(r, 25));
+            await new Promise(r => setTimeout(r, pace > 1 ? 250 : 25));
             if (stopped) {
                 return;
             }

@@ -84,8 +84,8 @@ export class SutideAi {
     }
 
     /** Lets the provider get ready while the prompt is typed. */
-    warm(mode: AiMode = 'code'): void {
-        this.server.warm(this.provider, this.model, this.effort, mode).catch(() => { });
+    warm(mode: AiMode = 'code', cwd?: string): void {
+        this.server.warm(this.provider, this.model, this.effort, mode, cwd).catch(() => { });
     }
 
     generate(req: AiRequest): Promise<void> {

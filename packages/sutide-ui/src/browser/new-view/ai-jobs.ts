@@ -171,7 +171,7 @@ export class AiJobs {
     }
 
     warm(mode: AiMode): void {
-        this.ai.warm(mode);
+        this.ai.warm(mode, this.cwd());
     }
 
     /** Never edit under the AI: your edit of its rows is taken back; a change from outside makes it stale. */

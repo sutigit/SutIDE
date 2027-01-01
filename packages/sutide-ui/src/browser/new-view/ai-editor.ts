@@ -150,7 +150,7 @@ export class AiEditor implements Disposable {
         this.toDispose.push(control.onDidLayoutChange(() => this.layoutChanged()));
         this.toDispose.push(control.onDidScrollChange(() => this.drawMap()));
         this.toDispose.push(control.onDidChangeModelContent(() => this.contentChanged()));
-        jobs.refuse = model => model === control.getModel() && !this.applying && (control.hasTextFocus() || control.hasWidgetFocus());
+        jobs.refuse = model => model === control.getModel() && !this.applying && control.hasTextFocus();
         jobs.onRefused = () => host.flash('The AI is working on these lines');
         this.toDispose.push(Disposable.create(() => {
             cancelAnimationFrame(this.raf);
@@ -402,8 +402,8 @@ export class AiEditor implements Disposable {
         }
         if (j.stale && cmdI) {
             this.vcOff();
-            this.jobs.reopen(j);
             this.open = j;
+            this.jobs.reopen(j);
             this.placeCursor(this.jobs.span(j)[0], 1);
             this.sync();
             this.focusBox(j);
@@ -734,34 +734,39 @@ export class AiEditor implements Disposable {
     protected askAgain(j: Job): void {
         const v = this.views.get(j.id);
         const keep = v ? v.card.offsetHeight : 0;
+        const box0 = (v?.card.querySelector('.ai-inbox') as HTMLElement | null)?.offsetHeight ?? 0;
+        const ans = v?.ansH ?? 0;
         if (this.open) {
             this.closeJob(this.open);
         }
-        this.jobs.askAgain(j);
         this.open = j;
+        this.jobs.askAgain(j);
         this.jobs.warm('ask');
         if (v) {
-            const ans = v.ansH, box0 = (v.card.querySelector('.ai-inbox') as HTMLElement | null)?.offsetHeight ?? 0;
             this.drawCard(v);
             const box = v.card.querySelector('.ai-inbox') as HTMLElement;
-            const grow = v.card.offsetHeight - keep;
-            const to = Math.max(80, ans - grow);
-            if (Math.abs(to - ans) > 1 && !calm()) {
-                box.style.height = box0 + 'px';
+            const ansEl = v.card.querySelector('.ai-ans') as HTMLElement | null;
+            const box1 = box.offsetHeight;
+            const to = Math.max(80, ans - (v.card.offsetHeight - keep));
+            const put = (a: number, b: number) => {
+                v.ansH = v.ansWant = a;
+                if (ansEl) {
+                    ansEl.style.height = `${a}px`;
+                }
+                box.style.height = `${b}px`;
+            };
+            if (!calm() && (Math.abs(to - ans) > 1 || Math.abs(box1 - box0) > 1)) {
+                /* the box and the answer trade height; the card keeps its own */
                 box.style.overflow = 'hidden';
-                const box1 = box.scrollHeight;
-                this.animate(`trade${j.id}`, 0, 1, TRADE_MS, k => {
-                    v.ansH = ans + (to - ans) * k;
-                    v.ansWant = v.ansH;
-                    box.style.height = (box0 + (box1 - box0) * k) + 'px';
-                }, () => {
+                this.animate(`trade${j.id}`, 0, 1, TRADE_MS, k => put(ans + (to - ans) * k, box0 + (box1 - box0) * k), () => {
                     box.style.height = box.style.overflow = '';
                 });
             } else {
-                v.ansH = v.ansWant = to;
+                put(to, box1);
+                box.style.height = '';
             }
         }
-        this.sync();
+        this.relayout();
         this.focusBox(j);
         this.host.changed();
     }
@@ -777,8 +782,8 @@ export class AiEditor implements Disposable {
     }
 
     protected stop(j: Job): void {
-        const r = this.jobs.stop(j);
-        if (r === 'prompt') {
+        const toPrompt = j.stage === 'gen' || (j.stage === 'asking' && !j.answer);
+        if (toPrompt) {
             if (this.vc?.job === j) {
                 this.vcOff();
             }
@@ -786,6 +791,9 @@ export class AiEditor implements Disposable {
                 this.closeJob(this.open);
             }
             this.open = j;
+        }
+        const r = this.jobs.stop(j);
+        if (r === 'prompt') {
             this.placeCursor(this.jobs.span(j)[0], 1);
             this.keepRow(() => this.sync());
             this.focusBox(j);

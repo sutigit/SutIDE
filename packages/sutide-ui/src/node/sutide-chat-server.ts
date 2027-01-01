@@ -22,6 +22,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { ChatEvent, ChatSend, PlanItem, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../common/sutide-chat-protocol.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
+import { Inbox } from './sdk-inbox.js';
 import { languageOf } from '../common/languages.js';
 
 const SYSTEM = `You are the AI chat inside SutIDE, a code editor. The user browses their project in SutIDE and asks you about it.
@@ -193,32 +194,6 @@ function resultText(content: unknown): string {
 
 /** Claude Code's task tools: the chat shows them as its plan, not as steps. */
 const PLAN_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite']);
-
-/** A queue the SDK reads the user's messages from, for as long as the chat lives. */
-class Inbox implements AsyncIterable<SDKUserMessage> {
-    protected items: SDKUserMessage[] = [];
-    protected wake: (() => void) | undefined;
-    protected ended = false;
-    push(m: SDKUserMessage): void {
-        this.items.push(m);
-        this.wake?.();
-    }
-    end(): void {
-        this.ended = true;
-        this.wake?.();
-    }
-    async *[Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
-        while (!this.ended) {
-            const m = this.items.shift();
-            if (m) {
-                yield m;
-            } else {
-                await new Promise<void>(r => this.wake = r);
-                this.wake = undefined;
-            }
-        }
-    }
-}
 
 interface Run {
     q: Query;
