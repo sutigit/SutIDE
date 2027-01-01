@@ -28,6 +28,8 @@ export interface CodeRequest {
     mode?: AiMode;
     /** in Code mode: the answer Ask mode just gave about these lines */
     answer?: string;
+    /** the project root: the engine may read around in it (read only) */
+    cwd?: string;
 }
 
 export type AiMode = 'code' | 'ask' | 'name';

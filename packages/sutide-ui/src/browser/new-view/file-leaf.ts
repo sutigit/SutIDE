@@ -30,8 +30,9 @@ import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
 import { CodeCamera } from './code-camera.js';
-import { LeafVim } from './leaf-vim.js';
-import { CodeMode } from './code-mode.js';
+import { jMovesUp, LeafVim } from './leaf-vim.js';
+import { AiEditor } from './ai-editor.js';
+import { AiJobs } from './ai-jobs.js';
 import { SutideAi } from './sutide-ai.js';
 import { NotesStore } from './notes-store.js';
 import { MarkersStore } from './markers-store.js';
@@ -108,7 +109,12 @@ export class FileLeaf {
     /** The editor, once a file has been opened. */
     editor: MonacoEditor | undefined;
     vim: LeafVim | undefined;
-    code: CodeMode | undefined;
+    code: AiEditor | undefined;
+    /** the ⌘I jobs in every file (they outlive the editor) */
+    protected _aiJobs: AiJobs | undefined;
+    get aiJobs(): AiJobs {
+        return this._aiJobs ??= new AiJobs(this.ai);
+    }
     camera: CodeCamera | undefined;
     /** the diff against the last commit (⌘⇧D) */
     diff: EditorDiff | undefined;
@@ -350,7 +356,7 @@ export class FileLeaf {
         if (!this._open) {
             return;
         }
-        this.code?.end(false);
+        this.code?.leaveFile();
         this.scrollStop();
         const f = this.items[this.idx];
         const rects = this.rects();
@@ -560,7 +566,7 @@ export class FileLeaf {
         }
         this.updateHeader();
         if (it.isDir) {
-            this.code?.end(false);
+            this.code?.leaveFile();
             return;
         }
         if (this.shown !== it.path) {
@@ -571,7 +577,7 @@ export class FileLeaf {
 
     /** Puts `entry` in the editor, loading its model if needed. */
     protected async show(entry: MapEntry): Promise<void> {
-        this.code?.end(false);
+        this.code?.leaveFile();
         const token = ++this.token;
         const editor = await this.ensureEditor(entry);
         if (token !== this.token) {
@@ -752,7 +758,7 @@ export class FileLeaf {
     protected releaseUntouched(keep?: string): void {
         for (const [path, ref] of [...this.refs]) {
             const inFront = this._open && (path === keep || path === this.shown);
-            if (!inFront && !ref.object.dirty && !this.touched.has(path)) {
+            if (!inFront && !ref.object.dirty && !this.touched.has(path) && !this.aiJobs.has(path)) {
                 this.lineNotes?.forget(path);
                 ref.dispose();
                 this.refs.delete(path);
@@ -836,29 +842,30 @@ export class FileLeaf {
                         this.onDidJumpEmitter.fire({ path: this.shown, line, column });
                     }
                 };
-                let busy = false;
-                this.code = new CodeMode(control, this.vim, this.ai, {
-                    path: () => this.shown ?? '',
-                    flash: m => this.flash(m),
-                    changed: () => {
-                        /* the diff hides while a ⌘I prompt or proposal is open (it has its own look) */
-                        if (!!this.code?.busy !== busy) {
-                            busy = !!this.code?.busy;
-                            this.diff?.render();
-                        }
-                        this.updateHeader();
-                    }
-                }, this.edEl);
                 this.diff = new EditorDiff(control, {
                     git: this.git,
                     path: () => this.shown,
-                    busy: () => !!this.code?.busy,
+                    busy: () => !!this.code?.hasJobs,
                     inCode: () => this.inCode,
                     flash: m => this.flash(m),
                     changed: () => this.updateHeader()
                 }, this.edEl, this.codeEl);
                 control.onDidChangeCursorPosition(() => this.updateHeader());
                 this.camera = new CodeCamera(control, this.edEl);
+                let had = false;
+                this.code = new AiEditor(control, this.vim, this.aiJobs, this.camera, {
+                    path: () => this.shown,
+                    flash: m => this.flash(m),
+                    jUp: jMovesUp,
+                    changed: () => {
+                        /* the diff steps aside while the file has ⌘I jobs (they have their own look) */
+                        if (!!this.code?.hasJobs !== had) {
+                            had = !!this.code?.hasJobs;
+                            this.diff?.render();
+                        }
+                        this.updateHeader();
+                    }
+                }, this.edEl);
                 control.onDidFocusEditorText(() => {
                     if (this._open && !this.inEditor && this.shown && !this.items[this.idx]?.isDir) {
                         this.setInEditor(true, false);

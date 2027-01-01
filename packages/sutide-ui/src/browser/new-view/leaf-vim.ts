@@ -8,11 +8,17 @@
 // *****************************************************************************
 
 import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
-import { initVimMode, VimMode, setVerticalKeys } from '../vim/index.js';
+import { initVimMode, VimMode, setVerticalKeys as setVimVerticalKeys } from '../vim/index.js';
 
 type Control = ReturnType<MonacoEditor['getControl']>;
 
-export { setVerticalKeys };
+let jUpNow = true;
+/** j moves up (Ben's keys), or down as in vim */
+export function setVerticalKeys(jUp: boolean): void {
+    jUpNow = jUp;
+    setVimVerticalKeys(jUp);
+}
+export const jMovesUp = () => jUpNow;
 
 interface Adapter {
     on(event: string, cb: (arg: any) => void): void; // eslint-disable-line @typescript-eslint/no-explicit-any

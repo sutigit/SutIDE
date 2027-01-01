@@ -1,0 +1,121 @@
+/* *****************************************************************************
+ * ⌘I in the open file (rock 12), in SutIDE's dark look: the node prompt's
+ * language (a panel with 18 px corners, a darker inner box with 13 px corners,
+ * the Code / Ask switch and a round send button), the struck rows, the new code
+ * with the node's drifting haze, the pill and the marks on the right edge.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
+ * ***************************************************************************** */
+
+.sutide-map .sl-editor { --ai-panel: #262629; --ai-field: #18181a; --ai-line: rgba(255, 255, 255, 0.12); }
+
+/* ---------- the prompt card, in a zone above its rows */
+.sutide-map .ai-zone { position: relative; overflow: hidden; }
+.sutide-map .ai-card {
+  position: relative; box-sizing: border-box; width: var(--ai-w, 640px); margin: 8px 0 8px 2px; padding: 8px;
+  border-radius: 18px; background: var(--ai-panel); box-shadow: 0 0 0 1px var(--ai-line), 0 10px 28px rgba(0, 0, 0, 0.32);
+  color: var(--m-text); font: 13px/1.5 var(--theia-ui-font-family); white-space: normal; cursor: default; user-select: text;
+  transition: opacity .15s;
+}
+.sutide-map .ai-card * { box-sizing: border-box; }
+.sutide-map .ai-card.busy:not(.answered) { opacity: .62; }
+.sutide-map .ai-head { display: flex; align-items: center; gap: 10px; margin: 2px 4px 6px; min-height: 12px; }
+.sutide-map .ai-what { font: 600 9.5px/1 var(--theia-ui-font-family); letter-spacing: .08em; text-transform: uppercase; color: var(--m-text-3); }
+.sutide-map .ai-when { margin-left: auto; font-size: 11px; color: var(--m-text-3); font-variant-numeric: tabular-nums; }
+.sutide-map .ai-head .ai-spin { margin-left: auto; }
+.sutide-map .ai-inbox { background: var(--ai-field); border-radius: 13px; padding: 9px 8px 6px 12px; }
+.sutide-map .ai-card.busy .ai-inbox { padding-bottom: 9px; }
+.sutide-map .ai-card textarea {
+  display: block; width: 100%; min-height: 42px; border: 0 !important; outline: none !important; resize: none; overflow: hidden;
+  background: none !important; box-shadow: none !important; padding: 0 !important; margin: 0;
+  font: 13.5px/1.5 var(--theia-ui-font-family); color: var(--m-text);
+}
+.sutide-map .ai-card textarea::placeholder { color: var(--m-text-3); }
+.sutide-map .ai-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; color: var(--m-text-2); }
+.sutide-map .ai-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.sutide-map .ai-modes { display: flex; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); font-size: 11.5px; font-weight: 500; }
+.sutide-map .ai-modes span { padding: 3px 9px; border-radius: 6px; color: var(--m-text-3); cursor: pointer; transition: background .12s, color .12s; }
+.sutide-map .ai-modes span.on { background: rgba(255, 255, 255, 0.12); color: var(--m-text); }
+.sutide-map .ai-hint { margin-left: auto; font-size: 11px; color: var(--m-text-3); white-space: nowrap; }
+.sutide-map .ai-send { width: 28px; height: 28px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--m-text); color: #111113; cursor: pointer; transition: background .15s, color .15s; }
+.sutide-map .ai-send.off { background: #3a3a3c; color: #8e8e93; cursor: default; }
+.sutide-map .ai-err { margin: 6px 4px 0; font-size: 12px; color: #ff6961; }
+
+/* the answer, inside the card above the question: a fixed height, scrolls inside, always from its start */
+.sutide-map .ai-ans { overflow: auto; padding: 0 8px; font-size: 13px; line-height: 1.55; color: var(--m-text); scrollbar-width: thin; overscroll-behavior: contain; }
+.sutide-map .ai-ans p { margin: 0 0 8px; }
+.sutide-map .ai-ans ul, .sutide-map .ai-ans ol { margin: 0 0 8px; padding-left: 18px; }
+.sutide-map .ai-ans li { margin: 2px 0; }
+.sutide-map .ai-ans b { font-weight: 600; }
+.sutide-map .ai-ans code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font: 11.5px 'SF Mono', ui-monospace, Menlo, monospace; }
+.sutide-map .ai-ans pre { position: relative; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--ai-field); overflow-x: auto; }
+.sutide-map .ai-ans pre code { padding: 0; background: none; font-size: 11.5px; line-height: 1.5; white-space: pre; }
+.sutide-map .ai-ans .ch-cpy { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 6px; padding: 2px 7px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); font: 11px var(--theia-ui-font-family); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.sutide-map .ai-ans pre:hover .ch-cpy { opacity: 1; }
+.sutide-map .ai-ans table { border-collapse: collapse; margin: 0 0 8px; font-size: 12.5px; }
+.sutide-map .ai-ans th, .sutide-map .ai-ans td { border: 1px solid var(--ai-line); padding: 3px 8px; }
+.sutide-map .ai-ans .ch-h { font-weight: 600; margin: 4px 0 6px; }
+.sutide-map .ai-ans > :last-child { margin-bottom: 4px; }
+.sutide-map .ai-caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; vertical-align: -2px; background: var(--m-text-2); }
+
+.sutide-map .ai-spin { flex: none; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.16); border-top-color: var(--m-text); animation: aiSpin .8s linear infinite; }
+
+/* ---------- the rows: struck while rewritten, light while asked about or prompted on */
+.sutide-map .monaco-editor .ai-old { background: rgba(255, 255, 255, 0.035); }
+.sutide-map .monaco-editor .ai-old-text { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.45); opacity: .45; }
+.sutide-map .monaco-editor .ai-target { background: rgba(255, 255, 255, 0.05); }
+.sutide-map .monaco-editor .ai-asked { background: rgba(255, 255, 255, 0.05); }
+/* the node's slow band over the rows the AI works on */
+.sutide-map .monaco-editor .ai-work { background-image: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.07) 50%, transparent 100%); background-size: 50vw 100%; background-repeat: repeat-x; animation: aiRowFlow 2.4s linear infinite; }
+@keyframes aiRowFlow { from { background-position: -50vw 0; } to { background-position: 0 0; } }
+.sutide-map .monaco-editor .ai-flash { animation: aiFlash .9s ease-out; }
+@keyframes aiFlash { from { background: rgba(255, 255, 255, 0.12); } to { background: transparent; } }
+
+/* ---------- the new code, in a zone under the struck rows */
+.sutide-map .ai-rows { position: relative; font: 13px/20px ui-monospace, "SF Mono", Menlo, monospace; color: var(--m-text); white-space: pre; cursor: text; }
+.sutide-map .ai-row { position: relative; height: 20px; padding-left: 0; z-index: 1; }
+.sutide-map .ai-row.think, .sutide-map .ai-row.none { font-style: italic; color: var(--m-text-3); font-family: var(--theia-ui-font-family); }
+.sutide-map .ai-row.vsel { background: rgba(255, 255, 255, 0.12); }
+.sutide-map .ai-rows.stale .ai-row { opacity: .45; }
+/* ready: a flat section the rows' height with the node's drifting haze; no green, no corners */
+.sutide-map .ai-haze { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 120% at 30% 50%, rgba(255, 255, 255, 0.075), transparent 70%) 0 0 / 200% 100%; animation: aiDrift 7s ease-in-out infinite alternate; }
+.sutide-map .ai-band { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sutide-map .ai-band > i { position: absolute; top: 0; bottom: 0; left: 0; width: 400%; background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.07) 50%, transparent 100%) 0 0 / 50% 100% repeat-x; animation: aiFlow 2.4s linear infinite; will-change: transform; }
+.sutide-map .ai-vcur { position: absolute; z-index: 2; height: 20px; background: var(--vscode-editorCursor-foreground, #528bff); color: #111113; overflow: hidden; }
+.sutide-map .ai-no { position: absolute; height: 20px; text-align: right; font: 13px/20px ui-monospace, "SF Mono", Menlo, monospace; color: var(--vscode-editorLineNumber-foreground, #6e7681); box-sizing: border-box; padding-right: 0; }
+.sutide-map .ai-bar-l { position: absolute; top: 0; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.55); }
+.sutide-map .ai-bar-l.gen { background: rgba(255, 255, 255, 0.25); }
+.sutide-map .ai-bar-l.stale { background: rgba(255, 255, 255, 0.18); }
+/* the cursor lives in the new code: the real one steps aside */
+.sutide-map .sl-editor.ai-vc .monaco-editor .cursors-layer { opacity: 0; }
+.sutide-map .sl-editor.ai-vc .monaco-editor .current-line { border: 0 !important; background: none !important; }
+
+/* ---------- the pill: only inside an AI change; slides up from the bottom edge, lifts a little and slides away */
+.sutide-map .ai-pill {
+  position: absolute; left: 50%; bottom: 16px; z-index: 8; display: none; align-items: center; gap: 2px;
+  padding: 7px 14px; border-radius: 999px; background: #2c2c2e; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.4);
+  font: 12px/1.3 var(--theia-ui-font-family); color: var(--m-text-2); white-space: nowrap; transform: translateX(-50%); pointer-events: auto;
+}
+.sutide-map .ai-pill.show { display: flex; }
+.sutide-map .ai-pill.stop { cursor: pointer; }
+.sutide-map .ai-pill b { color: var(--m-text); font-weight: 600; }
+.sutide-map .ai-pill i { font-style: normal; margin: 0 6px; opacity: .45; }
+.sutide-map .ai-pill kbd { font: 11px/1 'SF Mono', ui-monospace, Menlo, monospace; color: var(--m-text-3); background: none; padding: 0; border: 0; }
+.sutide-map .ai-pill .ai-spin { margin-right: 8px; }
+.sutide-map .ai-pill.in { animation: aiPillIn .5s cubic-bezier(.3, 1.35, .5, 1); }
+.sutide-map .ai-pill.out { animation: aiPillOut .42s cubic-bezier(.45, 0, .6, 1) forwards; pointer-events: none; }
+@keyframes aiPillIn { from { transform: translate(-50%, calc(100% + 24px)); } }
+@keyframes aiPillOut { 0% { transform: translate(-50%, 0); } 28% { transform: translate(-50%, -6px); } 100% { transform: translate(-50%, calc(100% + 24px)); } }
+
+/* ---------- a mark on the right edge for each change; while a file has them they replace the diff marks */
+.sutide-map .ai-map { position: absolute; right: 2px; top: 64px; bottom: 8px; width: 4px; z-index: 5; pointer-events: none; }
+.sutide-map .ai-map i { position: absolute; left: 0; right: 0; border-radius: 2px; cursor: pointer; pointer-events: auto; }
+.sutide-map .ai-map i.aiw { background: linear-gradient(180deg, #48484a 0%, #d1d1d6 50%, #48484a 100%) 0 0 / 100% 300%; animation: aiRuler 1.8s linear infinite; }
+.sutide-map .ai-map i.air { background: #aeaeb2; animation: aiBreathe 4.5s ease-in-out infinite; }
+.sutide-map .ai-map i.ais { background: #48484a; }
+@keyframes aiRuler { from { background-position: 0 0; } to { background-position: 0 -300%; } }
+.sutide-map .sl-editor.ai-jobs .sd-map { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sutide-map .ai-haze, .sutide-map .ai-band > i, .sutide-map .monaco-editor .ai-work, .sutide-map .ai-map i, .sutide-map .ai-spin, .sutide-map .monaco-editor .ai-flash { animation: none !important; }
+}
