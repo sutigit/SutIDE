@@ -205,10 +205,11 @@ export class CodeCamera implements Disposable {
 
     /** Glides to a scroll position. */
     glide(r: number): void {
-        const to = Math.max(0, r);
+        /* not clamped: a target below 0 still carries the growth to come (shift() adds it back); tick() clamps */
+        const to = r;
         if (calm()) {
             this.stop();
-            this.to = this.y = Math.min(to, this.max);
+            this.to = this.y = Math.max(0, Math.min(to, this.max));
             this.set(this.y);
             return;
         }
@@ -276,8 +277,9 @@ export class CodeCamera implements Disposable {
         this.set(got);
         const now = this.control.getScrollTop();
         this.y = this.on ? this.y + (now - was) : now;
-        if (Math.abs(now - (was + d)) >= 0.5) {
-            /* it could not move all the way (top of the file, or capped): the camera glides the rest */
+        if (Math.abs(now - want) >= 0.5) {
+            /* the view could not go there (the top or the end of the file): the camera glides the rest.
+               A capped step just doesn't hold your row; the camera's aim already keeps the card in view */
             this.glide(this.to);
         }
     }

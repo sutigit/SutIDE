@@ -75,6 +75,12 @@ interface View {
     space?: number;
     closing?: boolean;
     opening?: boolean;
+    /** opening near the top of the file, where the view can't make room above: the code moves down and the camera glides */
+    topGlide?: boolean;
+    /** asking again: the answer's height as the box left it */
+    fit?: number;
+    /** asking again: the question the answer on screen answers */
+    asked?: string;
     /** the answer area's height on screen */
     ansH: number;
     ansWant?: number;
@@ -276,11 +282,24 @@ export class AiEditor implements Disposable {
         if (!v || !j || !this.jobs.live(j)) {
             return undefined;
         }
-        const [, z] = this.jobs.span(j);
+        const [a, z] = this.jobs.span(j);
         const top = this.cardTop(v);
-        const bottom = this.lineTop(z) + this.lh + (this.finalH(v) - v.cardH);
+        /* the card's growth still to come (opening, or the answer area opening): the camera gets it
+           frame by frame through shift(), so it is taken off here and the glide lands in one go */
+        const grow = this.finalH(v) - v.cardH;
+        const cur = this.curTop();
+        const pending = top < cur && !v.topGlide ? grow : 0;
+        /* the rows as central as they can be (as if the card appeared on top of your cursor), on the final layout */
+        const rowsTop = this.lineTop(a) + grow;
+        const bottom = this.lineTop(z) + this.lh + grow;
         const ht = this.control.getLayoutInfo().height;
-        return Math.min((top + bottom) / 2 - ht / 2, top - 8);
+        let t = Math.min((rowsTop + bottom) / 2 - ht / 2, top - 8);
+        if (j === this.hold) {
+            /* right after sending: your row never comes within 40 px of the view's edges */
+            const c = cur + pending;
+            t = Math.min(Math.max(t, c + this.lh + 40 - ht), c - 40);
+        }
+        return t - pending;
     }
 
     // ------------------------------------------------------------------ keys
@@ -294,6 +313,17 @@ export class AiEditor implements Disposable {
         const box = v?.card.querySelector('textarea');
         if (this.open && box && document.activeElement === box) {
             return this.promptKey(this.open, e, cmdI, plain);
+        }
+        if (this.open && box && this.open.stage === 'prompt' && (this.control.hasTextFocus() || document.activeElement === document.body)) {
+            /* while a prompt is open, the keys are the prompt's: they never move the cursor in the code.
+               Focus moved now, in keydown, so the typed character lands in the box */
+            box.focus({ preventScroll: true });
+            if (!this.promptKey(this.open, e, cmdI, plain) && plain && e.key.length === 1) {
+                /* the code never sees it: a typed character goes into the box */
+                box.setRangeText(e.key, box.selectionStart, box.selectionEnd, 'end');
+                box.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            return this.take(e, true);
         }
         if (this.vc) {
             return this.take(e, this.vc.job.stage === 'gen' ? this.genKey(e, cmdI, plain) : this.reviewKey(e, cmdI, plain));
@@ -628,7 +658,13 @@ export class AiEditor implements Disposable {
         const from = this.lastLine;
         this.lastLine = line;
         this.lastCol = e.position.column;
-        this.hold = undefined;
+        if (this.hold) {
+            /* the camera aimed before this ran: moving never re-aims at the card, it follows your cursor */
+            this.hold = undefined;
+            if (e.source !== 'mouse') {
+                this.camera.follow();
+            }
+        }
         if (this.vc) {
             /* moved from outside (the mouse, a search): the cursor leaves the job's code */
             this.vcOff();
@@ -697,23 +733,31 @@ export class AiEditor implements Disposable {
         this.jobs.warm('code');
         this.placeCursor(t.start, this.control.getPosition()?.column ?? 1);
         this.sync();
+        /* the view heads for the prompt at once, alongside the space opening and the fade: one motion */
+        this.camera.follow();
         this.focusBox(j);
         this.host.changed();
     }
 
-    protected focusBox(j: Job): void {
+    protected focusBox(j: Job, quiet = false): void {
         const box = this.views.get(j.id)?.card.querySelector('textarea');
-        box?.focus({ preventScroll: true });
-        requestAnimationFrame(() => this.open === j && box?.focus({ preventScroll: true }));
+        if (!box || document.activeElement === box) {
+            return;
+        }
+        /* only once it is in the page: before that, focus() does nothing */
+        if (box.isConnected) {
+            box.focus({ preventScroll: true });
+        }
+        if (!quiet) {
+            requestAnimationFrame(() => this.open === j && box.isConnected && document.activeElement !== box && box.focus({ preventScroll: true }));
+        }
     }
 
     protected setMode(j: Job, mode: 'code' | 'ask'): void {
-        if (j.again && mode === 'code') {
-            /* asking again, Code folds the answer away softly (Ask brings it back) */
-            j.again = false;
-        }
+        /* asking again, Code folds the answer away softly and Ask brings it back (drawCard) */
         this.jobs.setMode(j, mode);
         this.jobs.warm(mode);
+        this.camera.follow();
         this.focusBox(j);
         this.host.changed();
     }
@@ -731,6 +775,7 @@ export class AiEditor implements Disposable {
             return;
         }
         this.open = undefined;
+        const keep = j.again && j.mode === 'ask' ? v!.card.offsetHeight : 0;
         const [a] = this.jobs.span(j);
         this.placeCursor(a, this.lastCol);
         this.control.focus();
@@ -738,6 +783,9 @@ export class AiEditor implements Disposable {
             this.hold = j;
         }
         this.jobs.send(j, text);
+        if (keep) {
+            this.keepCard(v!, keep);
+        }
         if (j.mode === 'code') {
             /* your cursor is free at once, resting on the code being written */
             this.landOn(a, true);
@@ -781,6 +829,9 @@ export class AiEditor implements Disposable {
             this.closeJob(this.open);
         }
         this.open = j;
+        if (v) {
+            v.asked = j.prompt;
+        }
         this.jobs.askAgain(j);
         this.jobs.warm('ask');
         if (v) {
@@ -789,6 +840,7 @@ export class AiEditor implements Disposable {
             const ansEl = v.card.querySelector('.ai-ans') as HTMLElement | null;
             const box1 = box.offsetHeight;
             const to = Math.max(80, ans - (v.card.offsetHeight - keep));
+            v.fit = to;
             const put = (a: number, b: number) => {
                 v.ansH = v.ansWant = a;
                 if (ansEl) {
@@ -808,18 +860,46 @@ export class AiEditor implements Disposable {
             }
         }
         this.relayout();
+        this.camera.follow();
         this.focusBox(j);
         this.host.changed();
     }
 
     /** ⌘I in the ask-again box closes only the box: the answer stays. */
     protected closeAgain(j: Job): void {
+        const v = this.views.get(j.id);
+        const keep = v?.card.offsetHeight;
         j.again = false;
         j.stage = 'answer';
+        /* back to the answer: it shows the question it answers again */
+        j.prompt = v?.asked ?? j.prompt;
         this.open = undefined;
         this.control.focus();
         this.jobs.fire(j);
+        if (v && keep) {
+            this.keepCard(v, keep);
+        }
         this.host.changed();
+    }
+
+    /**
+     * The box just gave way to the question's text (⌘I back to the answer, or sending again): the answer
+     * takes the height the box gave up, so the card keeps its size, then eases to its own size.
+     */
+    protected keepCard(v: View, keep: number): void {
+        const ansEl = v.card.querySelector('.ai-ans') as HTMLElement | null;
+        this.anims.delete(`ans${v.job.id}`);
+        this.anims.delete(`trade${v.job.id}`);
+        const a = Math.max(0, v.ansH + keep - v.card.offsetHeight);
+        v.ansH = a;
+        v.ansWant = undefined;
+        v.fit = undefined;
+        if (ansEl) {
+            ansEl.style.height = `${a}px`;
+            ansEl.style.marginBottom = a > 0.5 ? '8px' : '0px';
+        }
+        this.ansTo(v, this.hold === v.job || this.askOpen(v.job) ? ansFull() : 0);
+        this.relayout();
     }
 
     protected stop(j: Job): void {
@@ -1086,12 +1166,23 @@ export class AiEditor implements Disposable {
             v.space = 0;
             v.opening = true;
             card.style.opacity = '0';
-            const to = this.naturalH(v);
-            this.animate(`space${j.id}`, 0, to, SPACE_MS * Math.max(.45, 1), x => v.space = x, () => {
+            /* the card's height is read every frame: Monaco puts the zone in the page on its next render,
+               so before that the card has no size yet (it opened clipped, then snapped open on typing) */
+            this.animate(`space${j.id}`, 0, 1, SPACE_MS, k => {
+                const full = this.naturalH(v);
+                if (v.topGlide === undefined && card.isConnected && full > 16) {
+                    v.topGlide = this.control.getScrollTop() < full;
+                }
+                v.space = k * full;
+                if (this.open === j && k < 1) {
+                    this.focusBox(j, true);
+                }
+            }, () => {
                 v.space = undefined;
                 v.opening = false;
                 card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
                 card.style.opacity = '';
+                this.relayout();
                 this.camera.follow();
             });
         }
@@ -1197,11 +1288,12 @@ export class AiEditor implements Disposable {
             err?.remove();
         }
         /* the answer area: open while your cursor is on the asked rows (or asking again), folded otherwise */
-        const want = showAns ? (j.again ? v.ansWant ?? v.ansH : this.askOpen(j) ? ansFull() : 0) : 0;
+        /* asking again: the answer keeps the size it traded with the box (v.fit), folded while the switch says Code */
+        const want = showAns ? (j.again ? (ask ? v.fit ?? v.ansWant ?? v.ansH : 0) : this.askOpen(j) ? ansFull() : 0) : 0;
         if (first) {
             v.ansH = want;
             v.ansWant = want;
-        } else if (!j.again) {
+        } else if (!this.anims.has(`trade${j.id}`)) {
             this.ansTo(v, want);
         }
         if (ans) {
@@ -1406,11 +1498,17 @@ export class AiEditor implements Disposable {
                 }
             });
         }
-        if (keep) {
+        /* near the top of the file an opening card doesn't hold your row: the code moves down, the camera glides */
+        const topGlide = [...this.views.values()].some(v => v.opening && v.topGlide);
+        if (keep && !topGlide) {
             const d = this.curTop() - y0;
             if (Math.abs(d) > 0.01) {
                 this.camera.shift(d, cap);
             }
+        }
+        if (changes.length && (this.open || this.hold) && (this.camera.on || topGlide)) {
+            /* the card's size is known better each frame: aim again (the aim counts the growth still to come) */
+            this.camera.follow();
         }
         this.drawMap();
     }
@@ -1552,7 +1650,7 @@ export class AiEditor implements Disposable {
         const j = this.pillJob();
         let html = '';
         if (j?.stage === 'gen') {
-            html = `<span class="ai-spin"></span><b>Generating</b>${SEP}${K('Space')}&nbsp;${K('Esc')}&nbsp;stop`;
+            html = `<span class="ai-spin"></span><b>Generating</b>${SEP}${K('Space')}&nbsp;${K('Esc')}&nbsp;or click to stop`;
         } else if (j?.stage === 'review' && j.stale) {
             html = `<b>The code changed under it</b>${SEP}${K('Esc')}&nbsp;reject${SEP}${K('⌘I')}&nbsp;send again`;
         } else if (j?.stage === 'review') {
@@ -1612,11 +1710,11 @@ export class AiEditor implements Disposable {
         if (dom) {
             this.map.style.top = `${dom.getBoundingClientRect().top - this.edEl.getBoundingClientRect().top}px`;
         }
-        this.map.innerHTML = js.map(j => {
+        this.map.innerHTML = js.filter(j => j.stage !== 'prompt' || j.again).map(j => {
             const [a, z] = this.jobs.span(j);
             const top = this.lineTop(a) - (this.views.get(j.id)?.cardH ?? 0);
             const bottom = this.lineTop(z) + this.lh + (this.views.get(j.id)?.rowsH ?? 0);
-            const cls = j.stage === 'gen' || j.stage === 'asking' ? 'aiw' : j.stale ? 'ais' : j.stage === 'review' || j.stage === 'answer' ? 'air' : 'ais';
+            const cls = j.stage === 'gen' || j.stage === 'asking' ? 'aiw' : j.stale ? 'ais' : 'air';
             return `<i class="${cls}" data-job="${j.id}" style="top:${(top / total * 100).toFixed(3)}%;height:max(4px,${((bottom - top) / total * 100).toFixed(3)}%)"></i>`;
         }).join('');
     }
