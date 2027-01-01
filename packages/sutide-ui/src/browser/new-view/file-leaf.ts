@@ -29,6 +29,7 @@ import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
 import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model';
 import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
+import { CodeCamera } from './code-camera.js';
 import { LeafVim } from './leaf-vim.js';
 import { CodeMode } from './code-mode.js';
 import { SutideAi } from './sutide-ai.js';
@@ -108,6 +109,7 @@ export class FileLeaf {
     editor: MonacoEditor | undefined;
     vim: LeafVim | undefined;
     code: CodeMode | undefined;
+    camera: CodeCamera | undefined;
     /** the diff against the last commit (⌘⇧D) */
     diff: EditorDiff | undefined;
     protected creating: Promise<MonacoEditor> | undefined;
@@ -810,10 +812,9 @@ export class FileLeaf {
                 lineHeight: 20,
                 fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
                 padding: { top: 12, bottom: 12 },
-                smoothScrolling: true,
-                /* the cursor line stays centred while scrolling */
-                cursorSurroundingLines: 999,
-                cursorSurroundingLinesStyle: 'all',
+                /* the camera (code-camera.ts) drives the view: Monaco only keeps the cursor on screen */
+                smoothScrolling: false,
+                cursorSurroundingLines: 0,
                 cursorSmoothCaretAnimation: 'on',
                 cursorBlinking: 'smooth',
                 roundedSelection: true,
@@ -857,18 +858,7 @@ export class FileLeaf {
                     changed: () => this.updateHeader()
                 }, this.edEl, this.codeEl);
                 control.onDidChangeCursorPosition(() => this.updateHeader());
-                /* held j/k (or arrows): each repeat restarted the smooth scroll from where it was, so the code fought
-                   itself and pulled back. While a key repeats the code simply follows the cursor; smooth again on release */
-                let held = false;
-                const hold = (on: boolean) => {
-                    if (held !== on) {
-                        held = on;
-                        control.updateOptions({ smoothScrolling: !on });
-                    }
-                };
-                this.edEl.addEventListener('keydown', e => hold(e.repeat), true);
-                this.edEl.addEventListener('keyup', () => hold(false), true);
-                control.onDidBlurEditorText(() => hold(false));
+                this.camera = new CodeCamera(control, this.edEl);
                 control.onDidFocusEditorText(() => {
                     if (this._open && !this.inEditor && this.shown && !this.items[this.idx]?.isDir) {
                         this.setInEditor(true, false);
