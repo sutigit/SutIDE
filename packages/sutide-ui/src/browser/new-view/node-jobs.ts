@@ -64,7 +64,10 @@ export type NodeState = 'working' | 'waiting' | 'done' | 'fail' | 'review' | und
 
 /** ⌘I in a file (ai-jobs.ts), as the nodes see it. */
 export interface InFileJobs {
-    state(path: string): 'working' | 'review' | undefined;
+    /** something generates or thinks in the file */
+    working(path: string): boolean;
+    /** finished work waits for you in the file (changes to review, answers to read) */
+    waits(path: string): boolean;
     readonly any: boolean;
 }
 
@@ -143,16 +146,30 @@ export class NodeJobs {
     /** files with unsaved changes: a save icon in place of the file icon */
     readonly unsaved = new Set<string>();
 
+    /** The node's right slot: the node chat's own mark first, then "!" for waiting ⌘I work, then the ⌘I spinner. */
     state(path: string): NodeState {
-        const f = this.inFile?.any ? this.inFile.state(path) : undefined;
         const c = this.chats.get(path);
-        if (f === 'working' || !c) {
-            return f;
-        }
-        if (c.busy) {
+        if (c?.busy) {
             return c.jobId ? 'working' : 'waiting';
         }
-        return c.unread ?? f;
+        if (c?.unread) {
+            return c.unread;
+        }
+        if (this.waits(path)) {
+            return 'review';
+        }
+        return this.inFile?.any && this.inFile.working(path) ? 'working' : undefined;
+    }
+
+    /** The flowing band: the AI works on the node (its chat or ⌘I in the file), whatever the slot shows. */
+    flows(path: string): boolean {
+        const c = this.chats.get(path);
+        return !!(c?.busy && c.jobId) || !!(this.inFile?.any && this.inFile.working(path));
+    }
+
+    /** The AI WORK TO REVIEW label: finished ⌘I work waits in the file, whatever the slot shows. */
+    waits(path: string): boolean {
+        return !!(this.inFile?.any && this.inFile.waits(path));
     }
 
     /** Has any node a state to show? (Saves looking every node up while nothing runs.) */

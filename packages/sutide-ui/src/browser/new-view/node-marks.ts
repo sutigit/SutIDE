@@ -104,7 +104,7 @@ export function aiClass(jobs: NodeJobs, path: string): string {
         return '';
     }
     const s = jobs.state(path);
-    return (s ? ` aiw ai-${s}` : '') + (jobs.unsaved.has(path) ? ' unsaved' : '');
+    return (s || jobs.flows(path) ? ` aiw ai-${s ?? 'working'}` : '') + (jobs.unsaved.has(path) ? ' unsaved' : '');
 }
 
 const SAVE = '<svg class="sv" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>';
@@ -118,14 +118,19 @@ export function aiHTML(jobs: NodeJobs, path: string): string {
 }
 
 function stateHTML(jobs: NodeJobs, path: string): string {
+    const flows = jobs.flows(path);
+    const band = flows ? '<i class="ai-halo"></i><i class="ai-flow"><i></i></i>' : '';
+    const glow = flows ? '' : '<i class="ai-glow"></i>';
+    let slot = '';
     switch (jobs.state(path)) {
-        case 'working': return '<i class="ai-halo"></i><i class="ai-flow"><i></i></i><span class="ai-mark ai-spin" title="The AI is working here"></span>';
-        case 'waiting': return '<span class="ai-mark ai-queue" title="The AI waits its turn here"></span>';
-        case 'done': return `<i class="ai-glow"></i><span class="ai-mark ai-ok" title="The AI finished here · ⌘I to see">${CHECK}</span>`;
-        case 'fail': return '<i class="ai-glow"></i><span class="ai-mark ai-ok fail" title="The AI failed here · ⌘I to see">!</span>';
-        case 'review': return '<i class="ai-glow still"></i><span class="ai-mark ai-ok" title="AI changes wait for your review">!</span><span class="ai-tag" aria-hidden="true">AI WORK TO REVIEW</span>';
-        default: return '';
+        case 'working': slot = '<span class="ai-mark ai-spin" title="The AI is working here"></span>'; break;
+        case 'waiting': slot = '<span class="ai-mark ai-queue" title="The AI waits its turn here"></span>'; break;
+        case 'done': slot = `${glow}<span class="ai-mark ai-ok" title="The AI finished here · ⌘I to see">${CHECK}</span>`; break;
+        case 'fail': slot = `${glow}<span class="ai-mark ai-ok fail" title="The AI failed here · ⌘I to see">!</span>`; break;
+        case 'review': slot = `${flows ? '' : '<i class="ai-glow still"></i>'}<span class="ai-mark ai-ok" title="AI work waits for your review">!</span>`; break;
     }
+    /* the label shows whenever ⌘I work waits, even when the node chat's mark wins the slot */
+    return band + slot + (jobs.waits(path) ? '<span class="ai-tag" aria-hidden="true">AI WORK TO REVIEW</span>' : '');
 }
 
 /** Puts a node's AI mark in place again, without redrawing the node. */
@@ -133,8 +138,8 @@ export function refreshAi(jobs: NodeJobs, el: HTMLElement, path: string): void {
     el.querySelectorAll(':scope > .ai-halo, :scope > .ai-flow, :scope > .ai-mark, :scope > .ai-glow, :scope > .ai-tag, :scope > .ai-sv').forEach(x => x.remove());
     el.classList.remove('aiw', 'ai-working', 'ai-waiting', 'ai-done', 'ai-fail', 'ai-review', 'unsaved');
     const s = jobs.state(path);
-    if (s) {
-        el.classList.add('aiw', `ai-${s}`);
+    if (s || jobs.flows(path)) {
+        el.classList.add('aiw', `ai-${s ?? 'working'}`);
     }
     el.classList.toggle('unsaved', jobs.unsaved.has(path));
     const h = aiHTML(jobs, path);

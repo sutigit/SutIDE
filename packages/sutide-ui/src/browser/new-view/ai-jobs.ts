@@ -127,15 +127,13 @@ export class AiJobs {
     }
 
     /** What the file's node shows: the AI working in it, or work waiting for you. */
-    state(path: string): 'working' | 'review' | undefined {
-        const js = this.jobs.get(path);
-        if (!js?.length) {
-            return undefined;
-        }
-        if (js.some(j => j.stage === 'gen' || j.stage === 'asking')) {
-            return 'working';
-        }
-        return js.some(j => j.stage === 'review') ? 'review' : undefined;
+    working(path: string): boolean {
+        return !!this.jobs.get(path)?.some(j => j.stage === 'gen' || j.stage === 'asking');
+    }
+
+    /** finished work waiting for you: code to review, or an answer (the quit question counts only code: `unreviewed`) */
+    waits(path: string): boolean {
+        return !!this.jobs.get(path)?.some(j => j.stage === 'review' || j.stage === 'answer' || (j.stage === 'prompt' && j.again));
     }
 
     /** Has any file a job? */
