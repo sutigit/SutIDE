@@ -88,6 +88,7 @@ The user marks some lines of a file (the target) and says what to do with them.
 Reply with only the code that replaces the target lines: no explanations, no Markdown, no code fences.
 Match the file's language, style and indentation, and keep the surrounding code working.
 If the target is an empty line, write new code that belongs at that spot.
+To delete the target lines, reply with nothing at all (no comment in their place).
 The instruction may span several lines. Treat each line as one step, like pseudocode, and carry the steps out in order.
 If an earlier answer about these lines is given, use it.`;
 
@@ -569,6 +570,12 @@ export class SutideAiServerImpl implements SutideAiServer {
         if (steps.some(s => /fail/i.test(s))) {
             await new Promise(r => setTimeout(r, 300));
             this.done(req.id, 'Fake provider: request failed on purpose');
+            return;
+        }
+        if (steps.some(s => /^delete\b/i.test(s))) {
+            /* the AI removes the target: an empty answer */
+            await new Promise(r => setTimeout(r, pace > 1 ? 1500 : 200));
+            this.done(req.id);
             return;
         }
         const lines = [

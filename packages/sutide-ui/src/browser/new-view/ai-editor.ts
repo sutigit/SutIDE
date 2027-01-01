@@ -106,6 +106,30 @@ export class AiEditor implements Disposable {
     protected lastLine = 1;
     protected lastCol = 1;
     protected gPending = false;
+    /** a vim count typed on the AI's rows (44G) */
+    protected count = '';
+
+    /** Counts and G / gg on the AI's rows: they leave for that line. Handled: true. */
+    protected lineKey(k: string, stay: boolean): boolean {
+        if (/^[1-9]$/.test(k) || (k === '0' && this.count)) {
+            this.count += k;
+            return true;
+        }
+        const n = this.count ? Math.min(+this.count, this.model!.getLineCount()) : undefined;
+        if (k === 'G' || (k === 'g' && this.gPending)) {
+            this.count = '';
+            this.gPending = false;
+            if (!stay) {
+                const to = n ?? (k === 'G' ? this.model!.getLineCount() : 1);
+                this.leaveTo(to, n === undefined && k === 'G');
+            }
+            return true;
+        }
+        if (k !== 'g') {
+            this.count = '';
+        }
+        return false;
+    }
     protected readonly decos: monaco.editor.IEditorDecorationsCollection;
     protected readonly pill: HTMLElement;
     protected pillOn = '';
@@ -369,11 +393,12 @@ export class AiEditor implements Disposable {
         if (!plain) {
             return false;
         }
+        if (this.lineKey(e.key, false)) {
+            return true;
+        }
         const d = this.vertical(e.key);
         if (d) {
             this.leave(d);
-        } else if (e.key === 'G' || (e.key === 'g' && this.gPending)) {
-            this.leaveTo(e.key === 'G' ? this.model!.getLineCount() : 1, e.key === 'G');
         } else if (e.key === 'g') {
             this.gPending = true;
             return true;
@@ -460,6 +485,7 @@ export class AiEditor implements Disposable {
         }
         const d = this.vertical(k);
         if (d) {
+            this.count = '';
             const to = vc.row + d;
             if (to < 0 || to >= rows.length) {
                 if (!vc.vmode) {
@@ -470,11 +496,7 @@ export class AiEditor implements Disposable {
             this.vcMove(to, vc.col);
             return true;
         }
-        if (k === 'G' || (k === 'g' && this.gPending)) {
-            this.gPending = false;
-            if (!vc.vmode) {
-                this.leaveTo(k === 'G' ? this.model!.getLineCount() : 1, k === 'G');
-            }
+        if (this.lineKey(k, !!vc.vmode)) {
             return true;
         }
         this.gPending = k === 'g';

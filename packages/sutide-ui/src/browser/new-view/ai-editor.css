@@ -108,7 +108,7 @@
 @keyframes aiPillOut { 0% { transform: translate(-50%, 0); } 28% { transform: translate(-50%, -6px); } 100% { transform: translate(-50%, calc(100% + 24px)); } }
 
 /* ---------- a mark on the right edge for each change; while a file has them they replace the diff marks */
-.sutide-map .ai-map { position: absolute; right: 2px; top: 64px; bottom: 8px; width: 4px; z-index: 5; pointer-events: none; }
+.sutide-map .ai-map { position: absolute; right: 2px; top: 64px; bottom: 8px; width: 4px; z-index: 30; pointer-events: none; }
 .sutide-map .ai-map i { position: absolute; left: 0; right: 0; border-radius: 2px; cursor: pointer; pointer-events: auto; }
 .sutide-map .ai-map i.aiw { background: linear-gradient(180deg, #48484a 0%, #d1d1d6 50%, #48484a 100%) 0 0 / 100% 300%; animation: aiRuler 1.8s linear infinite; }
 .sutide-map .ai-map i.air { background: #aeaeb2; animation: aiBreathe 4.5s ease-in-out infinite; }
