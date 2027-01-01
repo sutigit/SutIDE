@@ -16,7 +16,8 @@
 
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { isOSX } from '@theia/core/lib/common/os';
-import { ChatDrawer, md } from './chat-drawer.js';
+import { ChatDrawer } from './chat-drawer.js';
+import { md } from './markdown.js';
 import { FolderMapView } from './folder-map-view.js';
 import { NodeChat, NodeJobs, NodeMsg } from './node-jobs.js';
 import { NodeAiMode } from '../../common/sutide-node-ai-protocol.js';
