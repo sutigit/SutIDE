@@ -44,6 +44,8 @@ export interface AiEditorHost {
     changed(): void;
     /** j moves up (Ben's keys) */
     jUp(): boolean;
+    /** back to the tree (h at the line start) */
+    toTree(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -396,6 +398,10 @@ export class AiEditor implements Disposable {
         if (this.lineKey(e.key, false)) {
             return true;
         }
+        if (e.key === 'h' || e.key === 'ArrowLeft') {
+            this.leaveLeft();
+            return true;
+        }
         const d = this.vertical(e.key);
         if (d) {
             this.leave(d);
@@ -500,6 +506,10 @@ export class AiEditor implements Disposable {
             return true;
         }
         this.gPending = k === 'g';
+        if ((k === 'h' || k === 'ArrowLeft') && vc.col === 0 && !vc.vmode) {
+            this.leaveLeft();
+            return true;
+        }
         const t = rows[vc.row] ?? '';
         const last = Math.max(0, t.length - 1);
         let col = vc.col;
@@ -541,6 +551,16 @@ export class AiEditor implements Disposable {
     }
 
     /** Leaves the job's code for the line above or below it. */
+    /** h at the start of the AI's rows: back to the tree, as from any line start (the job goes on). */
+    protected leaveLeft(): void {
+        const j = this.vc!.job, [a, z] = this.jobs.span(j);
+        const line = a > 1 ? a - 1 : Math.min(z + 1, this.model!.getLineCount());
+        this.vcOff();
+        this.placeCursor(line, 1);
+        this.refresh();
+        this.host.toTree();
+    }
+
     protected leave(d: -1 | 1): void {
         const j = this.vc!.job, [a, z] = this.jobs.span(j);
         const line = d < 0 ? a - 1 : z + 1;

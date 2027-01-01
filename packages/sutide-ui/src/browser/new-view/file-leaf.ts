@@ -643,6 +643,8 @@ export class FileLeaf {
         }
         this.el.classList.remove('noted');
         const control = editor.getControl();
+        /* set before the model, so the file's ⌘I jobs draw again as the model comes in */
+        this.shown = entry.path;
         if (control.getModel() !== ref.object.textEditorModel) {
             control.setModel(ref.object.textEditorModel);
         }
@@ -653,7 +655,6 @@ export class FileLeaf {
             control.setScrollTop(0);
             control.setPosition({ lineNumber: 1, column: 1 });
         }
-        this.shown = entry.path;
         this.lineNotes?.show(entry.path);
         control.updateOptions({ readOnly: !!ref.object.readOnly });
         this.diff?.fileChanged();
@@ -870,6 +871,7 @@ export class FileLeaf {
                     path: () => this.shown,
                     flash: m => this.flash(m),
                     jUp: jMovesUp,
+                    toTree: () => this.setInEditor(false, true),
                     changed: () => {
                         /* the diff steps aside while the file has ⌘I jobs (they have their own look) */
                         if (!!this.code?.hasJobs !== had) {
