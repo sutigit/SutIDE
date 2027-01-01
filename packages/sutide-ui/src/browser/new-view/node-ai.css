@@ -133,6 +133,32 @@
 .sm-nask .nk-send.off { background: #3a3a3c; color: #8e8e93; cursor: default; }
 .sm-nask .nk-send.stop { background: rgba(255, 255, 255, 0.1); color: var(--m-text); }
 
-@media (prefers-reduced-motion: reduce) {
-  .sutide-map .ai-spin, .sutide-map .ai-flow > i, .sutide-map .ai-halo, .sutide-map .ai-glow, .sutide-map .ai-glow::before, .sm-nask .nk-shine { animation: none !important; }
+/* ⌘I in a file, waiting for review: the glow holds still; in focus, a tag on the node's top edge */
+.sutide-map .ai-glow.still, .sutide-map .ai-glow.still::before { animation: none; }
+.sutide-map .ai-glow.still::before { opacity: .6; }
+.sutide-map .ai-tag {
+  position: absolute; top: -8px; right: 18px; height: 16px; display: flex; align-items: center; padding: 0 7px;
+  border-radius: 5px; background: var(--m-text); color: #111113;
+  font: 700 8.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; letter-spacing: .06em; white-space: nowrap;
+  opacity: 0; transform: translateY(3px); transition: opacity .2s ease, transform .2s ease; pointer-events: none; z-index: 2;
 }
+.sutide-map .znode .ai-tag { top: -6px; right: 10px; height: 12px; padding: 0 5px; font-size: 7px; border-radius: 3px; }
+.sutide-map .focus > .ai-tag, .sutide-map .open > .ai-tag { opacity: 1; transform: none; }
+.sutide-map .sm-leaf.rail .ai-tag { display: none; }
+
+/* unsaved: a save icon in place of the file icon, in every view */
+.sutide-map .ai-sv { order: -1; flex: none; display: grid; place-items: center; }
+.sutide-map .ai-sv .sv { stroke: var(--m-text); }
+.sutide-map .znode .ai-sv .sv { width: 12px; height: 12px; }
+.sutide-map .unsaved > .fi { display: none; }
+
+/* squeezed nodes (the code rail): no labels; the spinner or mark takes the icon's place */
+.sutide-map .sm-leaf.rail .ft-item.aiw .ai-mark { display: grid; position: absolute; left: 11px; top: 50%; margin: -9px 0 0; width: 18px; height: 18px; }
+.sutide-map .sm-leaf.rail .ft-item.aiw > .fi, .sutide-map .sm-leaf.rail .ft-item.aiw > .ai-sv { visibility: hidden; }
+.sutide-map .sm-leaf.rail .ft-item.open .ai-spin { border-color: rgba(0, 0, 0, 0.2); border-top-color: #111113; background: var(--m-text); }
+.sutide-map .sm-leaf.rail .ft-item.open .ai-ok { background: #111113; color: var(--m-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sutide-map .ai-spin, .sutide-map .ai-flow > i, .sutide-map .ai-halo, .sutide-map .ai-glow, .sutide-map .ai-glow::before, .sutide-map .ai-tag, .sm-nask .nk-shine { animation: none !important; }
+}
+.sutide-map .ft-item.unsaved .dot { display: none; }

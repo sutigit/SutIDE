@@ -60,7 +60,13 @@ export interface NodeChat {
     jobId?: string;
 }
 
-export type NodeState = 'working' | 'waiting' | 'done' | 'fail' | undefined;
+export type NodeState = 'working' | 'waiting' | 'done' | 'fail' | 'review' | undefined;
+
+/** ⌘I in a file (ai-jobs.ts), as the nodes see it. */
+export interface InFileJobs {
+    state(path: string): 'working' | 'review' | undefined;
+    readonly any: boolean;
+}
 
 @injectable()
 export class NodeJobs {
@@ -132,20 +138,38 @@ export class NodeJobs {
         return c;
     }
 
+    /** ⌘I in files: their changes show on the nodes too (set by the file view) */
+    inFile: InFileJobs | undefined;
+    /** files with unsaved changes: a save icon in place of the file icon */
+    readonly unsaved = new Set<string>();
+
     state(path: string): NodeState {
+        const f = this.inFile?.any ? this.inFile.state(path) : undefined;
         const c = this.chats.get(path);
-        if (!c) {
-            return undefined;
+        if (f === 'working' || !c) {
+            return f;
         }
         if (c.busy) {
             return c.jobId ? 'working' : 'waiting';
         }
-        return c.unread;
+        return c.unread ?? f;
     }
 
     /** Has any node a state to show? (Saves looking every node up while nothing runs.) */
     get any(): boolean {
-        return this.chats.size > 0;
+        return this.chats.size > 0 || !!this.inFile?.any || this.unsaved.size > 0;
+    }
+
+    /** A file's state from outside the node chats changed (⌘I in the file, unsaved): its nodes follow. */
+    touch(path: string): void {
+        this.changed.fire(path);
+    }
+
+    setUnsaved(path: string, on: boolean): void {
+        if (on !== this.unsaved.has(path)) {
+            on ? this.unsaved.add(path) : this.unsaved.delete(path);
+            this.changed.fire(path);
+        }
     }
 
     /** The chat was opened: what finished out of sight is seen now. */

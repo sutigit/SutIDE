@@ -17,6 +17,9 @@
 //   ai       the AI at work on the node (⌘I on nodes): a spinner in the right slot and a
 //            gray flow across the node; a quiet ring while it waits its turn; a check or
 //            a red "!" with a calm glow when it finished out of sight
+//            ⌘I in a file: the same spinner and flow while it writes; a white "!" with a
+//            still glow and an AI WORK TO REVIEW tag (in focus) while changes wait for review
+//   unsaved  a save icon in place of the file icon
 //   health   a dot on the icon's corner (rock 21: reserved, no data yet)
 
 import { MarkersStore } from './markers-store.js';
@@ -101,31 +104,42 @@ export function aiClass(jobs: NodeJobs, path: string): string {
         return '';
     }
     const s = jobs.state(path);
-    return s ? ` aiw ai-${s}` : '';
+    return (s ? ` aiw ai-${s}` : '') + (jobs.unsaved.has(path) ? ' unsaved' : '');
 }
+
+const SAVE = '<svg class="sv" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>';
 
 /** The AI's mark on a node ('' when there is none). */
 export function aiHTML(jobs: NodeJobs, path: string): string {
     if (!jobs.any) {
         return '';
     }
+    return (jobs.unsaved.has(path) ? `<span class="ai-sv" title="Unsaved changes">${SAVE}</span>` : '') + stateHTML(jobs, path);
+}
+
+function stateHTML(jobs: NodeJobs, path: string): string {
     switch (jobs.state(path)) {
         case 'working': return '<i class="ai-halo"></i><i class="ai-flow"><i></i></i><span class="ai-mark ai-spin" title="The AI is working here"></span>';
         case 'waiting': return '<span class="ai-mark ai-queue" title="The AI waits its turn here"></span>';
         case 'done': return `<i class="ai-glow"></i><span class="ai-mark ai-ok" title="The AI finished here · ⌘I to see">${CHECK}</span>`;
         case 'fail': return '<i class="ai-glow"></i><span class="ai-mark ai-ok fail" title="The AI failed here · ⌘I to see">!</span>';
+        case 'review': return '<i class="ai-glow still"></i><span class="ai-mark ai-ok" title="AI changes wait for your review">!</span><span class="ai-tag" aria-hidden="true">AI WORK TO REVIEW</span>';
         default: return '';
     }
 }
 
 /** Puts a node's AI mark in place again, without redrawing the node. */
 export function refreshAi(jobs: NodeJobs, el: HTMLElement, path: string): void {
-    el.querySelectorAll(':scope > .ai-halo, :scope > .ai-flow, :scope > .ai-mark, :scope > .ai-glow').forEach(x => x.remove());
-    el.classList.remove('aiw', 'ai-working', 'ai-waiting', 'ai-done', 'ai-fail');
+    el.querySelectorAll(':scope > .ai-halo, :scope > .ai-flow, :scope > .ai-mark, :scope > .ai-glow, :scope > .ai-tag, :scope > .ai-sv').forEach(x => x.remove());
+    el.classList.remove('aiw', 'ai-working', 'ai-waiting', 'ai-done', 'ai-fail', 'ai-review', 'unsaved');
     const s = jobs.state(path);
     if (s) {
         el.classList.add('aiw', `ai-${s}`);
-        el.insertAdjacentHTML('beforeend', aiHTML(jobs, path));
+    }
+    el.classList.toggle('unsaved', jobs.unsaved.has(path));
+    const h = aiHTML(jobs, path);
+    if (h) {
+        el.insertAdjacentHTML('beforeend', h);
     }
 }
 

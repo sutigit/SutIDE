@@ -11,7 +11,13 @@ const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 /** Markdown for answers: fenced code (with Copy), headings, lists, bold, italic, inline code. Unclosed fences render as code while streaming. */
 export function md(t: string): string {
     const out: string[] = [];
-    const inl = (x: string) => esc(x).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>');
+    /* code spans first, set aside, so * and ** inside them stay as written */
+    const inl = (x: string) => {
+        const spans: string[] = [];
+        return esc(x).replace(/`([^`]+)`/g, (_, c: string) => `\u0001${spans.push(c) - 1}\u0001`)
+            .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
+            .replace(/\u0001(\d+)\u0001/g, (_, n: string) => `<code>${spans[+n]}</code>`);
+    };
     const LI = /^\s*([-*+]|\d+[.)])\s+/;
     const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
     const lines = t.split('\n');

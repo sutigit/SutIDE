@@ -143,6 +143,25 @@ export class NodeAiBox {
         /* the nodes move first, then the box appears beside them */
         const ms = this.view.shiftFocus(BOX.focusX);
         this.timer = window.setTimeout(() => this.draw(true), ms);
+        this.watchFocus();
+    }
+
+    protected focusWatch = 0;
+
+    /** The box belongs to its node: it closes when the node loses focus or the view changes (the chat is kept). */
+    protected watchFocus(): void {
+        window.clearInterval(this.focusWatch);
+        const view = this.view.host.querySelector('.sm-lvl span')?.textContent;
+        this.focusWatch = window.setInterval(() => {
+            if (!this.at) {
+                window.clearInterval(this.focusWatch);
+                return;
+            }
+            const now = this.view.host.querySelector('.sm-lvl span')?.textContent;
+            if (this.view.nodeAiBlocked || this.view.nodeTarget()?.path !== this.at.path || now !== view) {
+                this.close();
+            }
+        }, 150);
     }
 
     close(): void {

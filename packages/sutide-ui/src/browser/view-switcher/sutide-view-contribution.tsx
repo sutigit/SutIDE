@@ -8,7 +8,7 @@
 import { createRoot } from '@theia/core/shared/react-dom/client';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/core/lib/common';
-import { ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, OnWillStopAction } from '@theia/core/lib/browser';
+import { ConfirmDialog, ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, OnWillStopAction } from '@theia/core/lib/browser';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView } from '../new-view/folder-map-view.js';
@@ -85,12 +85,29 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     /** Unsaved files in the New view: ask before quitting. */
     /** Unsaved files ask before quitting: Save, Don't Save or Cancel. A plain `true` here would cancel the quit with no dialog. */
     onWillStop(): OnWillStopAction<void> | undefined {
-        if (!this.leaf.hasUnsaved) {
+        const ai = this.leaf.aiUnreviewed;
+        if (!this.leaf.hasUnsaved && !ai.length) {
             return undefined;
         }
         return {
-            reason: 'Unsaved files in the New view',
+            reason: ai.length ? 'AI changes not reviewed in the New view' : 'Unsaved files in the New view',
             action: async () => {
+                if (ai.length) {
+                    const msg = document.createElement('div');
+                    msg.textContent = `${ai.length === 1 ? ai[0] : ai.join('\n')}\n\nChanges you haven't accepted are lost when you quit.`;
+                    msg.style.whiteSpace = 'pre-line';
+                    const quit = await new ConfirmDialog({
+                        title: ai.length === 1 ? 'Quit with AI changes not reviewed?' : `Quit with AI changes in ${ai.length} files not reviewed?`,
+                        msg, ok: 'Quit', cancel: 'Cancel'
+                    }).open();
+                    if (!quit) {
+                        this.focusBack();
+                        return false;
+                    }
+                }
+                if (!this.leaf.hasUnsaved) {
+                    return true;
+                }
                 const files = this.leaf.unsaved;
                 const msg = document.createElement('div');
                 msg.textContent = files.length === 1 ? 'Your changes will be lost if you don\'t save them.' : files.join('\n');
@@ -100,6 +117,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
                     msg, save: files.length === 1 ? 'Save' : 'Save All', dontSave: 'Don\'t Save', cancel: 'Cancel'
                 }).open();
                 if (save === undefined) {
+                    this.focusBack();
                     return false;
                 }
                 return save ? this.leaf.saveAll() : true;
@@ -110,6 +128,15 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     onDidInitializeLayout(): void {
         if (this.viewService.mode === 'new') {
             this.takeFocus();
+        }
+    }
+
+    /** After a dialog was cancelled: the keys go back to the code, or to the map. */
+    protected focusBack(): void {
+        if (this.leaf.inCode) {
+            this.leaf.editor?.focus();
+        } else {
+            this.folderMap.focusHost();
         }
     }
 

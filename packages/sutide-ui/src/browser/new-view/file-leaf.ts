@@ -112,10 +112,18 @@ export class FileLeaf {
     code: AiEditor | undefined;
     /** the ⌘I jobs in every file (they outlive the editor) */
     protected _aiJobs: AiJobs | undefined;
+
+    /** Files with ⌘I changes not yet accepted or rejected (or still being written). */
+    get aiUnreviewed(): string[] {
+        return this._aiJobs?.unreviewed ?? [];
+    }
     get aiJobs(): AiJobs {
         if (!this._aiJobs) {
-            this._aiJobs = new AiJobs(this.ai);
-            this._aiJobs.cwd = () => this.model.root?.uri.path.fsPath();
+            const jobs = this._aiJobs = new AiJobs(this.ai);
+            jobs.cwd = () => this.model.root?.uri.path.fsPath();
+            /* the nodes of every view show the file's AI work */
+            this.jobs.inFile = jobs;
+            jobs.onDidChangeFile(path => this.jobs.touch(path));
         }
         return this._aiJobs;
     }
@@ -753,6 +761,7 @@ export class FileLeaf {
         m.onDidSaveModel(() => this.lineNotes?.saved(path));
         m.onDirtyChanged(() => {
             this.itemsEl.querySelector(`.ft-item[data-path="${CSS.escape(path)}"]`)?.classList.toggle('dirty', m.dirty);
+            this.jobs.setUnsaved(path, m.dirty);
             if (this.shown === path) {
                 this.updateHeader();
             }
@@ -1040,7 +1049,8 @@ export class FileLeaf {
 
     /** Moves the tree to the slide; the header sticks at the top and the items pass under it; distance fade. */
     protected paint(): void {
-        const y = this.sl.x, hy = Math.max(0, y - GAP - 4 - HH);
+        /* header to first file: 21 px, 14 px when squeezed */
+        const y = this.sl.x, hy = Math.max(0, y - (this.el.classList.contains('rail') ? 14 : 21) - HH);
         this.itemsEl.style.transform = `translateY(${y}px)`;
         this.headEl.style.transform = `translateY(${hy}px)`;
         /* the items pass under the header: clip them (not the tree, which holds the header) */

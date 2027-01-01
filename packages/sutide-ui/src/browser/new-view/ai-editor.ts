@@ -121,7 +121,6 @@ export class AiEditor implements Disposable {
         protected readonly edEl: HTMLElement
     ) {
         this.decos = control.createDecorationsCollection();
-        (window as unknown as Record<string, unknown>).__sutideAi = this; // DEBUG
         this.pill = document.createElement('div');
         this.pill.className = 'ai-pill';
         this.pill.addEventListener('mousedown', e => {

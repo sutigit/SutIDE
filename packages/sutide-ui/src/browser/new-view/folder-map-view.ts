@@ -7,7 +7,7 @@
 // approved prototype; the look is SutIDE's own.
 //
 // Keys (Ben's mapping, the reverse of vim's j/k): j up, k down, h left, l right.
-// ⌃O / ⌃I (or Tab) walk back and forward through the places you jumped from.
+// ⌃O / ⌃I walk back and forward through the places you jumped from.
 // "." shows or hides ignored files. Space does not navigate.
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
@@ -761,8 +761,7 @@ export class FolderMapView implements AtlasHost {
             return true;
         }
         if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-            this.pressKey('^i');
-            this.forward();
+            /* only ⌃O / ⌃I walk the jump list; Tab stays in the map */
             return true;
         }
         if ((isOSX ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && k0 === 'n') {

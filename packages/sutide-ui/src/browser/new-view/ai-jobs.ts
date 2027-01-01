@@ -135,7 +135,12 @@ export class AiJobs {
         if (js.some(j => j.stage === 'gen' || j.stage === 'asking')) {
             return 'working';
         }
-        return js.some(j => j.stage === 'review' || j.stage === 'answer') ? 'review' : undefined;
+        return js.some(j => j.stage === 'review') ? 'review' : undefined;
+    }
+
+    /** Has any file a job? */
+    get any(): boolean {
+        return this.jobs.size > 0;
     }
 
     /** The job's rows: first and last line (a 'new' job is one line). */
