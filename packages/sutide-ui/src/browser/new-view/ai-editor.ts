@@ -75,10 +75,10 @@ interface View {
     space?: number;
     closing?: boolean;
     opening?: boolean;
-    /** opening near the top of the file, where the view can't make room above: the code moves down and the camera glides */
-    topGlide?: boolean;
     /** asking again: the answer's height as the box left it */
     fit?: number;
+    /** opening where the rows don't fit under the card: it doesn't hold your row, the camera glides */
+    glide?: boolean;
     /** asking again: the question the answer on screen answers */
     asked?: string;
     /** the answer area's height on screen */
@@ -107,8 +107,8 @@ export class AiEditor implements Disposable {
     open: Job | undefined;
     /** the cursor inside a job's new code (or on the code it is writing) */
     vc: VCursor | undefined;
-    /** after sending an Ask the view holds where it settled, until you move */
-    protected hold: Job | undefined;
+    /** the Ask sent last: on its first row, with its answer open, the view settles on its card (Ben, 1 Jan, locked) */
+    protected lastAsk: Job | undefined;
     protected placing = false;
     protected applying = false;
     protected lastLine = 1;
@@ -267,8 +267,7 @@ export class AiEditor implements Disposable {
         if (v.closing) {
             return 0;
         }
-        const natural = v.card.offsetHeight + 16;
-        return natural - v.ansH + (v.ansWant ?? v.ansH);
+        return this.naturalH(v) - v.ansH + (v.ansWant ?? v.ansH);
     }
 
     /**
@@ -276,8 +275,18 @@ export class AiEditor implements Disposable {
      * and rows (the card's top at least 8 px from the view's top; the rows clip at the bottom). Else the
      * cursor row centred.
      */
+    /** The last sent Ask, when your cursor is on its first row with its answer open: the view settles on its card. */
+    protected settleAsk(): Job | undefined {
+        const j = this.lastAsk;
+        if (!j || this.open || !this.jobs.live(j) || j.model !== this.model) {
+            return undefined;
+        }
+        const line = this.control.getPosition()?.lineNumber;
+        return line === this.jobs.span(j)[0] && this.askOpen(j) ? j : undefined;
+    }
+
     protected aim(): number | undefined {
-        const j = this.open ?? this.hold;
+        const j = this.open ?? this.settleAsk();
         const v = j && this.views.get(j.id);
         if (!v || !j || !this.jobs.live(j)) {
             return undefined;
@@ -288,13 +297,26 @@ export class AiEditor implements Disposable {
            frame by frame through shift(), so it is taken off here and the glide lands in one go */
         const grow = this.finalH(v) - v.cardH;
         const cur = this.curTop();
-        const pending = top < cur && !v.topGlide ? grow : 0;
+        const pending = top < cur ? grow : 0;
         /* the rows as central as they can be (as if the card appeared on top of your cursor), on the final layout */
         const rowsTop = this.lineTop(a) + grow;
         const bottom = this.lineTop(z) + this.lh + grow;
         const ht = this.control.getLayoutInfo().height;
-        let t = Math.min((rowsTop + bottom) / 2 - ht / 2, top - 8);
-        if (j === this.hold) {
+        const centre = (rowsTop + bottom) / 2 - ht / 2;
+        let t = Math.min(centre, top - 8);
+        if (j === this.open && v.opening && t >= 0 && (v.glide || Math.abs(t - (this.control.getScrollTop() + pending)) > this.lh)) {
+            /* the view has to move anyway (a tall selection, rows off-centre): holding your row while the
+               camera also moves would swing the code one way and back. So the card opens without holding
+               and the camera glides to the settle point, in one motion */
+            v.glide = true;
+            return t;
+        }
+        if (j === this.open && t < 0) {
+            /* near the top of the file: your row holds while the card opens, until the card's top is 8 px
+               from the view's top; only what that refuses moves the code down */
+            t = Math.min(this.control.getScrollTop() + pending, top - 8);
+        }
+        if (j !== this.open) {
             /* right after sending: your row never comes within 40 px of the view's edges */
             const c = cur + pending;
             t = Math.min(Math.max(t, c + this.lh + 40 - ht), c - 40);
@@ -316,14 +338,18 @@ export class AiEditor implements Disposable {
         }
         if (this.open && box && this.open.stage === 'prompt' && (this.control.hasTextFocus() || document.activeElement === document.body)) {
             /* while a prompt is open, the keys are the prompt's: they never move the cursor in the code.
-               Focus moved now, in keydown, so the typed character lands in the box */
-            box.focus({ preventScroll: true });
-            if (!this.promptKey(this.open, e, cmdI, plain) && plain && e.key.length === 1) {
-                /* the code never sees it: a typed character goes into the box */
-                box.setRangeText(e.key, box.selectionStart, box.selectionEnd, 'end');
-                box.dispatchEvent(new Event('input', { bubbles: true }));
+               Shortcuts (⌘S, ⌘L, ⌃O...) stay the app's */
+            if ((e.metaKey || e.ctrlKey) && !cmdI) {
+                return false;
             }
-            return this.take(e, true);
+            box.focus({ preventScroll: true });
+            if (this.promptKey(this.open, e, cmdI, plain)) {
+                return true;
+            }
+            /* the focus moved in keydown, so the browser delivers the key itself to the box (a dead key's
+               composed letter too); the code never sees it */
+            e.stopPropagation();
+            return false;
         }
         if (this.vc) {
             return this.take(e, this.vc.job.stage === 'gen' ? this.genKey(e, cmdI, plain) : this.reviewKey(e, cmdI, plain));
@@ -658,13 +684,6 @@ export class AiEditor implements Disposable {
         const from = this.lastLine;
         this.lastLine = line;
         this.lastCol = e.position.column;
-        if (this.hold) {
-            /* the camera aimed before this ran: moving never re-aims at the card, it follows your cursor */
-            this.hold = undefined;
-            if (e.source !== 'mouse') {
-                this.camera.follow();
-            }
-        }
         if (this.vc) {
             /* moved from outside (the mouse, a search): the cursor leaves the job's code */
             this.vcOff();
@@ -678,6 +697,10 @@ export class AiEditor implements Disposable {
         }
         this.landOn(line, line >= from);
         this.refresh();
+        if (e.source !== 'mouse') {
+            /* the camera aimed before this ran: aim again now the prompt, the job cursor and the Ask rule are up to date */
+            this.camera.follow();
+        }
     }
 
     /** Clicking a mark on the right edge jumps to its change. */
@@ -731,8 +754,9 @@ export class AiEditor implements Disposable {
         }
         this.open = j;
         this.jobs.warm('code');
-        this.placeCursor(t.start, this.control.getPosition()?.column ?? 1);
+        /* the card first, then the cursor: the camera aims as the cursor moves, and it needs the card to aim at */
         this.sync();
+        this.placeCursor(t.start, this.control.getPosition()?.column ?? 1);
         /* the view heads for the prompt at once, alongside the space opening and the fade: one motion */
         this.camera.follow();
         this.focusBox(j);
@@ -742,6 +766,10 @@ export class AiEditor implements Disposable {
     protected focusBox(j: Job, quiet = false): void {
         const box = this.views.get(j.id)?.card.querySelector('textarea');
         if (!box || document.activeElement === box) {
+            return;
+        }
+        if (quiet && !this.control.hasTextFocus() && document.activeElement !== document.body) {
+            /* you clicked somewhere else while it opened: that stands */
             return;
         }
         /* only once it is in the page: before that, focus() does nothing */
@@ -780,7 +808,7 @@ export class AiEditor implements Disposable {
         this.placeCursor(a, this.lastCol);
         this.control.focus();
         if (j.mode === 'ask') {
-            this.hold = j;
+            this.lastAsk = j;
         }
         this.jobs.send(j, text);
         if (keep) {
@@ -800,8 +828,8 @@ export class AiEditor implements Disposable {
         if (this.open === j) {
             this.open = undefined;
         }
-        if (this.hold === j) {
-            this.hold = undefined;
+        if (this.lastAsk === j) {
+            this.lastAsk = undefined;
         }
         if (this.vc?.job === j) {
             this.vcOff();
@@ -898,7 +926,7 @@ export class AiEditor implements Disposable {
             ansEl.style.height = `${a}px`;
             ansEl.style.marginBottom = a > 0.5 ? '8px' : '0px';
         }
-        this.ansTo(v, this.hold === v.job || this.askOpen(v.job) ? ansFull() : 0);
+        this.ansTo(v, this.askOpen(v.job) ? ansFull() : 0);
         this.relayout();
     }
 
@@ -1043,7 +1071,6 @@ export class AiEditor implements Disposable {
             this.jobs.drop(this.open);
         }
         this.open = undefined;
-        this.hold = undefined;
         this.vc = undefined;
         this.edEl.classList.remove('ai-vc');
         this.control.updateOptions({ renderLineHighlight: 'line' });
@@ -1163,7 +1190,10 @@ export class AiEditor implements Disposable {
         const h = instant || calm() ? this.naturalH(v) : 0;
         v.cardH = h;
         v.cardZone = this.addZone({ afterLineNumber: this.jobs.span(j)[0] - 1, heightInPx: h, domNode: wrap, ordinal: 2, suppressMouseDown: true } as monaco.editor.IViewZone);
-        if (!instant && !calm()) {
+        if (instant || calm()) {
+            /* drawn at once: it is in the page only after Monaco's next render, so measure it again then */
+            requestAnimationFrame(() => this.relayout());
+        } else {
             /* opening: the space first, then the card fades in */
             v.space = 0;
             v.opening = true;
@@ -1171,11 +1201,7 @@ export class AiEditor implements Disposable {
             /* the card's height is read every frame: Monaco puts the zone in the page on its next render,
                so before that the card has no size yet (it opened clipped, then snapped open on typing) */
             this.animate(`space${j.id}`, 0, 1, SPACE_MS, k => {
-                const full = this.naturalH(v);
-                if (v.topGlide === undefined && card.isConnected && full > 16) {
-                    v.topGlide = this.control.getScrollTop() < full;
-                }
-                v.space = k * full;
+                v.space = k * this.naturalH(v);
                 if (this.open === j && k < 1) {
                     this.focusBox(j, true);
                 }
@@ -1191,9 +1217,19 @@ export class AiEditor implements Disposable {
         return v;
     }
 
+    /** the card's full height; before Monaco has put it in the page, the last fresh prompt card's (it has no size yet) */
     protected naturalH(v: View): number {
-        return v.card.offsetHeight + 16;
+        if (!v.card.isConnected) {
+            return this.guessH;
+        }
+        const h = v.card.offsetHeight + 16;
+        if (v.job.stage === 'prompt' && !v.job.again && !v.job.error) {
+            this.guessH = h;
+        }
+        return h;
     }
+
+    protected guessH = 141;
 
     /** The card's parts for the job's stage. */
     protected drawCard(v: View): void {
@@ -1261,7 +1297,9 @@ export class AiEditor implements Disposable {
                 box.autocomplete = 'off';
                 box.value = j.again ? '' : j.prompt;
                 box.addEventListener('input', () => {
+                    const h0 = v.card.offsetHeight;
                     this.grow(box!);
+                    this.fitAgain(v, h0);
                     v.card.querySelector('.ai-send')?.classList.toggle('off', !box!.value.trim());
                     this.relayout();
                 });
@@ -1323,7 +1361,7 @@ export class AiEditor implements Disposable {
                 ans.style.marginBottom = x > 0.5 ? '8px' : '0px';
             }
         }, () => {
-            if (this.hold === v.job || this.askOpen(v.job)) {
+            if (this.askOpen(v.job)) {
                 this.camera.follow();
             }
         });
@@ -1339,6 +1377,17 @@ export class AiEditor implements Disposable {
         const line = this.control.getPosition()?.lineNumber ?? 0;
         const [a, z] = this.jobs.span(j);
         return line >= a && line <= z;
+    }
+
+    /** Asking again: the card keeps its height, so the box grows into the answer area (at least 80 px stay). */
+    protected fitAgain(v: View, h0: number): void {
+        const ans = v.card.querySelector('.ai-ans') as HTMLElement | null;
+        if (!v.job.again || v.job.mode !== 'ask' || !ans || this.anims.has(`trade${v.job.id}`) || this.anims.has(`ans${v.job.id}`)) {
+            return;
+        }
+        const a = Math.max(80, v.ansH - (v.card.offsetHeight - h0));
+        v.ansH = v.ansWant = v.fit = a;
+        ans.style.height = `${a}px`;
     }
 
     protected grow(box: HTMLTextAreaElement): void {
@@ -1475,7 +1524,8 @@ export class AiEditor implements Disposable {
             if (v.cardZone && Math.abs(h - v.cardH) > 0.01) {
                 v.cardH = h;
                 changes.push([v.cardZone, h]);
-                if (v.opening) {
+                if (v.opening || v.job === this.open) {
+                    /* a card that opens or grows never pushes itself above the view's top */
                     cap = Math.min(cap, this.cardTop(v) - 8);
                 }
             }
@@ -1500,15 +1550,13 @@ export class AiEditor implements Disposable {
                 }
             });
         }
-        /* near the top of the file an opening card doesn't hold your row: the code moves down, the camera glides */
-        const topGlide = [...this.views.values()].some(v => v.opening && v.topGlide);
-        if (keep && !topGlide) {
+        if (keep && ![...this.views.values()].some(v => v.opening && v.glide)) {
             const d = this.curTop() - y0;
             if (Math.abs(d) > 0.01) {
                 this.camera.shift(d, cap);
             }
         }
-        if (changes.length && (this.open || this.hold) && (this.camera.on || topGlide)) {
+        if (changes.length && (this.open || this.settleAsk()) && (this.camera.on || [...this.views.values()].some(v => v.opening))) {
             /* the card's size is known better each frame: aim again (the aim counts the growth still to come) */
             this.camera.follow();
         }
@@ -1542,9 +1590,10 @@ export class AiEditor implements Disposable {
             this.camera.follow();
             return;
         }
-        /* the card fades out first, then its space closes, then the view glides to your row */
+        /* the card fades out first, then its space closes; the view heads for your row at once */
         v.closing = true;
         this.closingViews.add(v);
+        this.camera.follow();
         const from = v.cardH;
         const fade = v.card.animate([{ opacity: getComputedStyle(v.card).opacity }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in', fill: 'forwards' });
         fade.onfinish = () => {
@@ -1763,7 +1812,6 @@ export class AiEditor implements Disposable {
             this.jobs.drop(j);
         }
         this.open = undefined;
-        this.hold = undefined;
         if (this.vc) {
             this.vcOff();
         }
