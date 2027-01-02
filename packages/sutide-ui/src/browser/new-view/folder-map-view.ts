@@ -23,6 +23,7 @@ import { FolderMapModel, MapEntry } from './folder-map-model.js';
 import { kindOf } from './kind.js';
 import { FileLeaf, LeafClose, LGO, Rects } from './file-leaf.js';
 import { NotesStore } from './notes-store.js';
+import { PathFollow } from './path-follow.js';
 import { NoteBox } from './note-box.js';
 import { MarkersStore } from './markers-store.js';
 import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
@@ -83,6 +84,7 @@ export class FolderMapView implements AtlasHost {
     @inject(CommandService) protected readonly commands: CommandService;
     @inject(FileLeaf) protected readonly leaf: FileLeaf;
     @inject(NotesStore) protected readonly notes: NotesStore;
+    @inject(PathFollow) protected readonly follow: PathFollow;
     @inject(MarkersStore) readonly markers: MarkersStore;
     @inject(SutideAi) protected readonly ai: SutideAi;
     @inject(NodeJobs) readonly jobs: NodeJobs;
@@ -266,6 +268,7 @@ export class FolderMapView implements AtlasHost {
         this.emptyEl.style.display = 'none';
         const fresh = root.uri.toString() !== this.rootKey;
         if (fresh) {
+            this.follow.setRoot(root.uri);
             this.notes.load(root.uri);
             this.markers.load(root.uri);
         }

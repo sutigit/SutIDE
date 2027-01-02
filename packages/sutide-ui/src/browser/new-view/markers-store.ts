@@ -12,7 +12,8 @@
 //     ## Marked nodes (N)
 //     - <path>        (folders end in /)
 // Renaming a marker renames its file, deleting one deletes it. Marks follow files and
-// folders moved or renamed in SutIDE, and changes from outside (a git pull) are read back in.
+// folders that move or are renamed (path-follow.ts), stay when one is removed (they come back
+// with it), and changes to the marker files from outside (a git pull) are read back in.
 // Everything about the format lives in this file, so it is easy to change.
 
 import { inject, injectable } from '@theia/core/shared/inversify';
@@ -20,7 +21,7 @@ import { Emitter, Event } from '@theia/core/lib/common/event';
 import URI from '@theia/core/lib/common/uri';
 import { BinaryBuffer } from '@theia/core/lib/common/buffer';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
-import { FileOperation } from '@theia/filesystem/lib/common/files';
+import { PathFollow } from './path-follow.js';
 
 export const MARKERS_DIR = '.sutide/markers';
 /** the seven marker colors, in the order they are offered */
@@ -50,6 +51,7 @@ export function markerFileName(name: string): string {
 export class MarkersStore {
 
     @inject(FileService) protected readonly fileService: FileService;
+    @inject(PathFollow) protected readonly follow: PathFollow;
 
     readonly markers: Marker[] = PALETTE.map((color, slot) => ({ slot, color }));
     /** the path index: path -> its markers */
@@ -153,22 +155,8 @@ export class MarkersStore {
             return;
         }
         this.listening = true;
-        this.fileService.onDidRunOperation(e => {
-            const root = this.root;
-            if (!root) {
-                return;
-            }
-            const from = root.relative(e.resource)?.toString();
-            if (from === undefined || from === '' || from.startsWith('.sutide/')) {
-                return;
-            }
-            if (e.isOperation(FileOperation.MOVE)) {
-                const to = root.relative(e.target.resource)?.toString();
-                this.move(from, to);
-            } else if (e.isOperation(FileOperation.DELETE)) {
-                this.move(from, undefined);
-            }
-        });
+        this.follow.owns(path => [...this.marks.keys()].some(p => p === path || p.startsWith(path + '/')));
+        this.follow.onDidMove(({ from, to }) => this.move(from, to));
         this.fileService.onDidFilesChange(e => {
             const dir = this.dir;
             if (!dir) {
@@ -191,8 +179,8 @@ export class MarkersStore {
         this.load(this.root);
     }
 
-    /** A file or folder moved (to = undefined: deleted): its marks, and those inside it, follow. */
-    protected move(from: string, to: string | undefined): void {
+    /** A file or folder moved: its marks, and those inside it, follow. */
+    protected move(from: string, to: string): void {
         const pre = from + '/';
         let mask = 0;
         for (const [p, m] of [...this.marks]) {
@@ -200,9 +188,7 @@ export class MarkersStore {
                 continue;
             }
             this.marks.delete(p);
-            if (to !== undefined) {
-                this.marks.set(to + p.slice(from.length), m);
-            }
+            this.marks.set(to + p.slice(from.length), m);
             mask |= m.mask;
         }
         if (mask) {

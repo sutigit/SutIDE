@@ -8,13 +8,16 @@
 //   .sutide/notes/<file path>.md         the file's note, then a "## Line N" section per line
 //   .sutide/notes/<folder path>/_folder.md   a folder's note (the project root: .sutide/notes/_folder.md)
 // The layout is a proposal; everything about it lives in this file so it is easy to change.
+// Notes follow files and folders that move or are renamed (path-follow.ts) and stay when one
+// is removed: they come back with it. Nothing written is ever deleted without you.
 
-import { inject, injectable } from '@theia/core/shared/inversify';
+import { inject, injectable, postConstruct } from '@theia/core/shared/inversify';
 import { Emitter, Event } from '@theia/core/lib/common/event';
 import URI from '@theia/core/lib/common/uri';
 import { BinaryBuffer } from '@theia/core/lib/common/buffer';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
+import { PathFollow } from './path-follow.js';
 
 export const NOTES_DIR = '.sutide/notes';
 const FOLDER_FILE = '_folder.md';
@@ -32,6 +35,43 @@ export class NotesStore {
 
     @inject(FileService) protected readonly fileService: FileService;
     @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
+    @inject(PathFollow) protected readonly follow: PathFollow;
+
+    @postConstruct()
+    protected init(): void {
+        const inside = (keys: Iterable<string>, path: string) => [...keys].some(p => p === path || p.startsWith(path + '/'));
+        this.follow.owns(path => inside(this.files.keys(), path) || inside(this.folders.keys(), path));
+        this.follow.onDidMove(({ from, to }) => this.move(from, to));
+    }
+
+    /** A file or folder moved: its notes, and those of everything inside it, go with it. */
+    protected async move(from: string, to: string): Promise<void> {
+        const root = this.root;
+        if (!root) {
+            return;
+        }
+        const under = (p: string) => p === from || p.startsWith(from + '/');
+        const shift = (p: string) => to + p.slice(from.length);
+        const files = [...this.files].filter(([p]) => under(p));
+        const folders = [...this.folders].filter(([p]) => p !== '' && under(p));
+        if (!files.length && !folders.length) {
+            return;
+        }
+        files.forEach(([p]) => this.files.delete(p));
+        folders.forEach(([p]) => this.folders.delete(p));
+        files.forEach(([p, n]) => this.files.set(shift(p), n));
+        folders.forEach(([p, t]) => this.folders.set(shift(p), t));
+        /* on disk: <from>.md and the folder <from>/ under the notes folder move along */
+        const dir = root.resolve(NOTES_DIR);
+        for (const [a, b] of [[`${from}.md`, `${to}.md`], [from, to]]) {
+            const src = dir.resolve(a);
+            if (await this.fileService.exists(src)) {
+                await this.fileService.move(src, dir.resolve(b), { overwrite: false }).catch(() => undefined);
+            }
+        }
+        this.onDidChangeEmitter.fire(from);
+        this.onDidChangeEmitter.fire(to);
+    }
 
     protected root: URI | undefined;
     protected folders = new Map<string, string>();
