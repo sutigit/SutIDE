@@ -80,7 +80,7 @@ body.sutide-mode-new #theia-app-shell {
 
 .sutide-map .sm-stage {
   position: absolute;
-  inset: 72px 0 24px;
+  inset: 72px 0 36px;
   overflow: hidden;
 }
 
@@ -335,7 +335,7 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sm-keys {
   position: absolute;
   /* as much room above the row as below it, to the status strip */
-  bottom: var(--m-keys-b, 4px);
+  bottom: var(--m-keys-b, 10px);
   line-height: 16px;
   left: 50%;
   transform: translateX(-50%);
@@ -761,7 +761,7 @@ body.sutide-mode-new #theia-app-shell {
 
 /* ---- File View (step 9) ---- */
 
-.sutide-map .sm-leaf { inset: 72px 0 24px 0; transform-origin: 0 0; }
+.sutide-map .sm-leaf { inset: 72px 0 36px 0; transform-origin: 0 0; }
 .sutide-map .sm-leaf.ghost { display: block; z-index: 3; }
 
 .sutide-map .ft-tree {
