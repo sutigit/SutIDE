@@ -262,7 +262,7 @@ export class EditorDiff implements Disposable {
 
     toggle(): void {
         if (!this.has) {
-            this.host.flash('No changes in this file');
+            this.host.flash(this.host.git.repo ? 'No changes in this file' : 'This project isn\'t in git · nothing to compare with');
             return;
         }
         EditorDiff.on = !EditorDiff.on;
