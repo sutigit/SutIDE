@@ -49,8 +49,9 @@ import { StandaloneServices } from '@theia/monaco-editor-core/esm/vs/editor/stan
 import { ILanguageFeaturesService } from '@theia/monaco-editor-core/esm/vs/editor/common/services/languageFeatures.js';
 import { getDefinitionsAtPosition } from '@theia/monaco-editor-core/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js';
 import { CancellationToken } from '@theia/monaco-editor-core/esm/vs/base/common/cancellation.js';
+import { calm, esc, fileIcon, folderIcon, SLOW } from './dom.js';
+import { baseOf, parentOf } from './paths.js';
 
-const SLOW = 'cubic-bezier(.45,0,.25,1)';
 const MAX_SIZE = 10 * 1024 * 1024;
 const BINARY = /\.(png|jpe?g|gif|webp|bmp|ico|icns|tiff?|pdf|zip|gz|tgz|xz|bz2|7z|rar|jar|wasm|woff2?|ttf|otf|eot|mp[34]|mov|avi|webm|ogg|wav|flac|exe|dll|so|dylib|node|bin|class|o|a|sqlite|db)$/i;
 
@@ -63,10 +64,6 @@ interface Ref { object: MonacoEditorModel; dispose(): void }
 type Control = ReturnType<MonacoEditor['getControl']>;
 type ViewState = ReturnType<Control['saveViewState']>;
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const fileIcon = '<svg class="fi" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
-const folderIcon = '<svg class="fo" width="15" height="15" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 
 /** Where things were on screen, by path; '' is the project root. LGO is the "Open in Folder View" node. */
 export type Rects = Map<string, DOMRect>;
@@ -209,7 +206,7 @@ export class FileLeaf {
         }
         this.itemsEl.querySelectorAll<HTMLElement>('.ft-item[data-path]').forEach(b => {
             const path = b.dataset.path!, file = !b.classList.contains('fold');
-            refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>` : '');
+            refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(baseOf(path)))}</small>` : '');
         });
         this.renderHead();
     }
@@ -267,7 +264,7 @@ export class FileLeaf {
               <div class="ft-items"><svg class="ft-spine" aria-hidden="true"><path/></svg><div class="ft-rows"></div></div>
               <button class="ft-head" type="button" tabindex="-1"></button>
             </div>
-            <button class="ft-lgo" type="button" tabindex="-1">${folderIcon}<span>Open in Folder View</span><kbd>l</kbd></button>
+            <button class="ft-lgo" type="button" tabindex="-1">${folderIcon()}<span>Open in Folder View</span><kbd>l</kbd></button>
             <section class="sl-editor">
               <header><span class="sl-name"></span><span class="sl-meta"></span></header>
               <div class="sl-code"></div>
@@ -340,7 +337,7 @@ export class FileLeaf {
      * nodes were on screen (by path), for the glide; none = appear in place.
      */
     async open(entry: MapEntry, from?: Rects): Promise<void> {
-        const dir = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
+        const dir = parentOf(entry.path);
         if (this._open && dir === this.dir) {
             this.select(this.items.findIndex(f => f.path === entry.path), this.inEditor);
             return;
@@ -754,7 +751,7 @@ export class FileLeaf {
 
     /** Goes to a place in the code (the jump list): the file must be in the tree already, or it opens. */
     async goCode(entry: MapEntry, line: number, column: number): Promise<void> {
-        if (!this._open || entry.path.slice(0, entry.path.lastIndexOf('/') < 0 ? 0 : entry.path.lastIndexOf('/')) !== this.dir) {
+        if (!this._open || parentOf(entry.path) !== this.dir) {
             await this.open(entry);
         } else {
             const i = this.items.findIndex(f => f.path === entry.path);
@@ -1074,7 +1071,7 @@ export class FileLeaf {
     }
 
     protected renderHead(): void {
-        const name = this.dir ? this.dir.slice(this.dir.lastIndexOf('/') + 1) : this.model.root?.name ?? '';
+        const name = this.dir ? baseOf(this.dir) : this.model.root?.name ?? '';
         const c = this.model.counts(this.dir);
         const meta = c ? [c.folders ? `${c.folders} ${c.folders === 1 ? 'folder' : 'folders'}` : '', c.files ? `${c.files} ${c.files === 1 ? 'file' : 'files'}` : '']
             .filter(Boolean).join(' · ') : '';
@@ -1082,7 +1079,7 @@ export class FileLeaf {
         this.headEl.dataset.path = this.dir;
         this.headEl.title = this.dir || name;
         this.headEl.className = 'ft-head' + gitClass(this.git, this.dir);
-        this.headEl.innerHTML = `${folderIcon}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${diffHTML(this.git, this.dir, false) || (n ? `<span class="badge">${n}</span>` : '')}${markHTML(this.markers, this.dir)}`;
+        this.headEl.innerHTML = `${folderIcon()}<span class="t"><b>${esc(name)}</b><small>${esc(meta)}</small></span>${diffHTML(this.git, this.dir, false) || (n ? `<span class="badge">${n}</span>` : '')}${markHTML(this.markers, this.dir)}`;
     }
 
     /** Lays out the right side, the band and the line, and slides the tree so the focused item is on the center line. */
@@ -1119,7 +1116,7 @@ export class FileLeaf {
             const f = this.items[i], dirty = this.refs.get(f.path)?.object.dirty;
             const cls = `ft-item${f.isDir ? ' fold' : ''}${i === this.idx ? ' focus' : ''}${i === this.idx && this.inEditor ? ' open' : ''}${dirty ? ' dirty' : ''}${f.ignored ? ' ignored' : ''}${this.notes.has(f.path) ? ' has-note' : ''}${markClass(this.markers, f.path)}${aiClass(this.jobs, f.path)}${gitClass(this.git, f.path)}`;
             html.push(`<button class="${cls}" type="button" tabindex="-1" role="option" data-i="${i}" data-path="${esc(f.path)}" title="${esc(f.name)}" style="top:${this.fy(i)}px">`
-                + `${f.isDir ? folderIcon : fileIcon}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
+                + `${f.isDir ? folderIcon() : fileIcon(15)}<span class="nm">${esc(f.name)}</span><span class="dot" title="Modified"></span>`
                 + `${diffHTML(this.git, f.path, !f.isDir) || (f.isDir ? '' : `<small class="kind">${esc(kindOf(f.name))}</small>`)}${markHTML(this.markers, f.path)}${aiHTML(this.jobs, f.path)}</button>`);
         }
         const rowsEl = this.itemsEl.querySelector('.ft-rows')!;

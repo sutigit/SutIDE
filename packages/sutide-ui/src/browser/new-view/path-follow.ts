@@ -17,15 +17,13 @@ import { Emitter, Event } from '@theia/core/lib/common/event';
 import URI from '@theia/core/lib/common/uri';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { FileChangeType, FileOperation } from '@theia/filesystem/lib/common/files';
+import { baseOf, parentOf } from './paths.js';
 
 export interface PathMove {
     /** paths from the project root */
     readonly from: string;
     readonly to: string;
 }
-
-const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-const parent = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
 
 @injectable()
 export class PathFollow {
@@ -118,10 +116,10 @@ export class PathFollow {
             }
             const free = added.filter(a => !used.has(a) && !done.some(d => a.startsWith(d + '/')));
             /* moved: the only new path with the same name; renamed: the only new path in the same folder */
-            let twins = free.filter(a => base(a) === base(from));
+            let twins = free.filter(a => baseOf(a) === baseOf(from));
             if (twins.length !== 1) {
-                const inDir = free.filter(a => parent(a) === parent(from));
-                const goneInDir = removed.filter(r => parent(r) === parent(from));
+                const inDir = free.filter(a => parentOf(a) === parentOf(from));
+                const goneInDir = removed.filter(r => parentOf(r) === parentOf(from));
                 twins = inDir.length === 1 && goneInDir.length === 1 ? inDir : [];
             }
             const to = twins[0];

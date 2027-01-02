@@ -17,6 +17,7 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 import ignore from 'ignore';
 import { SutideTreeServer, TreeListing } from '../../common/sutide-tree-protocol.js';
 import { GitState } from './git-state.js';
+import { baseOf, parentOf } from './paths.js';
 
 export interface MapEntry {
     /** Path relative to the project root, '' for the root itself. */
@@ -138,7 +139,7 @@ export class FolderMapModel {
         if (path === '') {
             return this._root;
         }
-        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const parent = parentOf(path);
         return this.listings.get(parent)?.find(e => e.path === path);
     }
 
@@ -151,8 +152,8 @@ export class FolderMapModel {
         if (path === '') {
             return !!this._root;
         }
-        const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-        const name = path.slice(path.lastIndexOf('/') + 1);
+        const parent = parentOf(path);
+        const name = baseOf(path);
         return !!this.children(parent)?.some(e => e.isDir && e.name === name);
     }
 
@@ -456,7 +457,7 @@ export class FolderMapModel {
                     this.fireChange(true);
                 });
             }
-            const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+            const parent = parentOf(rel);
             if (rel.endsWith('/.gitignore')) {
                 /* a nested .gitignore changed: re-read that folder and everything below it */
                 for (const key of [...this.listings.keys()]) {

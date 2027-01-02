@@ -28,6 +28,8 @@ import { languageOf } from '../../common/languages.js';
 import { md } from './markdown.js';
 import '../../../src/browser/new-view/chat.css';
 import { followTop, scrollKey } from './answer-scroll.js';
+import { esc } from './dom.js';
+import { baseOf, parentOf } from './paths.js';
 
 @injectable()
 export class SutideChatClientImpl implements SutideChatClient {
@@ -83,7 +85,6 @@ const PH: Record<string, string[]> = {
 };
 const CMDS: [string, string][] = [['/new', 'Start a new chat'], ['/clear', 'Clear this chat'], ['/model', 'Switch the model'], ['/think', 'Thinking on / off'], ['/attach', 'Attach files'], ['/history', 'Show / hide the history'], ['/help', 'Keys and commands']];
 
-const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const svg = (d: string, w = 16) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
@@ -216,7 +217,7 @@ export class ChatDrawer {
                     continue;
                 }
                 /* the changed item and every folder above it */
-                for (let p = u.slice(root.length).replace(/^\//, ''); ; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') {
+                for (let p = u.slice(root.length).replace(/^\//, ''); ; p = parentOf(p)) {
                     this.details.delete(p);
                     if (!p) {
                         break;
@@ -378,7 +379,7 @@ export class ChatDrawer {
         if (!f || !root) {
             return undefined;
         }
-        return { ...f, name: f.path ? f.path.slice(f.path.lastIndexOf('/') + 1) : root.name };
+        return { ...f, name: f.path ? baseOf(f.path) : root.name };
     }
 
     protected renderFresh(): void {
@@ -407,7 +408,7 @@ export class ChatDrawer {
             host.innerHTML = '';
             return;
         }
-        host.innerHTML = this.emptyHTML(path, file, path ? path.slice(path.lastIndexOf('/') + 1) : root.name);
+        host.innerHTML = this.emptyHTML(path, file, path ? baseOf(path) : root.name);
         this.fillRows(true, host.querySelector<HTMLElement>('.ch-empty[data-p]') ?? undefined);
         this.fetchDetails(path, file);
     }
@@ -1213,7 +1214,7 @@ export class ChatDrawer {
                 }
             }
             scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length);
-            return { kind: 'file', at: this.q.selectionStart - at[2].length - 1, items: scored.slice(0, 8).map(([, p]) => [p.slice(p.lastIndexOf('/') + 1), p]), i: 0 };
+            return { kind: 'file', at: this.q.selectionStart - at[2].length - 1, items: scored.slice(0, 8).map(([, p]) => [baseOf(p), p]), i: 0 };
         }
         return undefined;
     }

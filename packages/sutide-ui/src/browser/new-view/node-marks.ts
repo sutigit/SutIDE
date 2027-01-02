@@ -25,8 +25,8 @@
 import { MarkersStore } from './markers-store.js';
 import { NodeJobs } from './node-jobs.js';
 import { GitState } from './git-state.js';
+import { esc } from './dom.js';
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** The marker stripe and the focus tags of one node, as HTML ('' when it has none). */
 export function markHTML(store: MarkersStore, path: string): string {

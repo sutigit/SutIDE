@@ -30,18 +30,19 @@ import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, re
 import { GitState } from './git-state.js';
 import { isLegendKey, isPickKey, MarkerLegend, MarkerPicker, nameFromPath, PickTarget } from './marker-ui.js';
 import { SutideAi } from './sutide-ai.js';
-import { AtlasHost, AtlasView, FOCUS, fileIcon, folderIcon } from './atlas-view.js';
+import { AtlasHost, AtlasView, FOCUS } from './atlas-view.js';
 import { NodeJobs, SutideNodeAiClientImpl } from './node-jobs.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
 import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { SUTIDE_SHOW_IGNORED } from '../sutide-preferences.js';
+import { calm, esc, fileIcon, folderIcon, SLOW } from './dom.js';
+import { baseOf, parentOf } from './paths.js';
 
 /* Folder View layout, from the prototype: 96 px between columns */
 const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, CX = 316;
 const SPINE = CX - 24, R = 10;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-const SLOW = 'cubic-bezier(.45,0,.25,1)';
 /* timings, from the prototype's T */
 const T = { camera: 380, layerMove: 420, pathBack: 480, nodeIn: 280, nodeDelay: 60, spring: 19, zDive: 460, zFar: 0.5, zNear: 1.9, toast: 1400 };
 /** Folders with more children than this only keep the rows near the screen in the DOM. */
@@ -64,8 +65,6 @@ interface Place { v: ViewName | 'code'; path: string; line?: number; column?: nu
 interface Snap { rects: Map<string, DOMRect>; fills: Map<string, [string, string]>; ghost?: HTMLElement }
 interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 /* key caps as printed on the keyboard: always capitals, with ⇧ ⌘ ⌥ ⌃ written out when a key needs one (Ben, 2 Jan) */
 const K = (k: string, cap = k.toUpperCase()) => `<kbd data-k="${k}">${cap}</kbd>`;
 const MOVE = `${K('h')}${K('j')}${K('k')}${K('l')} move`;
@@ -250,7 +249,7 @@ export class FolderMapView implements AtlasHost {
     }
 
     calm(): boolean {
-        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        return calm();
     }
 
     get view(): ViewName {
@@ -1592,7 +1591,7 @@ export class FolderMapView implements AtlasHost {
                 if (b.classList.contains('empty')) {
                     return;
                 }
-                refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(path.slice(path.lastIndexOf('/') + 1)))}</small>` : this.countPill(path));
+                refreshGit(this.git, b, path, file, file ? `<small class="kind">${esc(kindOf(baseOf(path)))}</small>` : this.countPill(path));
             });
         }
         this.atlas.markGit();

@@ -23,6 +23,7 @@ import { linesDiffComputers } from '@theia/monaco-editor-core/esm/vs/editor/comm
 import { Disposable, DisposableCollection } from '@theia/core/lib/common/disposable';
 import { isOSX } from '@theia/core/lib/common/os';
 import { GitState } from './git-state.js';
+import { calm, esc } from './dom.js';
 
 type Control = monaco.editor.ICodeEditor;
 
@@ -53,8 +54,6 @@ export interface EditorDiffHost {
     changed(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const DIFF_KEY = isOSX ? '⌘⇧D' : 'Ctrl+Shift+D';
 export const REVERT_KEY = isOSX ? '⌘⇧R' : 'Ctrl+Shift+R';
 

@@ -35,6 +35,7 @@ import { LeafVim } from './leaf-vim.js';
 import { md } from './markdown.js';
 import '../../../src/browser/new-view/ai-editor.css';
 import { scrollKey } from './answer-scroll.js';
+import { calm, esc } from './dom.js';
 
 type Control = monaco.editor.ICodeEditor;
 
@@ -49,8 +50,6 @@ export interface AiEditorHost {
     toTree(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const easeIO = (t: number) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const SPACE_MS = 340;
 const FADE_MS = 180;

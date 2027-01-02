@@ -6,7 +6,8 @@
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
 
-const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+import { esc } from './dom.js';
+
 
 /** Markdown for answers: fenced code (with Copy), headings, lists, bold, italic, inline code. Unclosed fences render as code while streaming. */
 export function md(t: string): string {

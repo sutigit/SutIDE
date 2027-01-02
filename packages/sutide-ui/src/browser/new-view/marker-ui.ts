@@ -14,8 +14,8 @@
 
 import { isOSX } from '@theia/core/lib/common/os';
 import { Marker, MarkersStore } from './markers-store.js';
+import { esc } from './dom.js';
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const mod = (e: KeyboardEvent) => isOSX ? e.metaKey : e.ctrlKey;
 /** ⌘M (no Shift) */
 export const isPickKey = (e: KeyboardEvent) => mod(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'm';

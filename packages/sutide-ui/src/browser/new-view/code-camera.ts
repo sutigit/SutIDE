@@ -21,12 +21,12 @@
 
 import * as monaco from '@theia/monaco-editor-core';
 import { Disposable, DisposableCollection } from '@theia/core/lib/common/disposable';
+import { calm } from './dom.js';
 
 type Control = monaco.editor.ICodeEditor;
 
 /** natural frequency per ms (Ben, 1 Jan) */
 const W = 1 / 62;
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class CodeCamera implements Disposable {
 

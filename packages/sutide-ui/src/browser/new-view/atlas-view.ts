@@ -20,6 +20,7 @@ import { MarkersStore } from './markers-store.js';
 import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
 import { GitState } from './git-state.js';
 import { NodeJobs } from './node-jobs.js';
+import { esc, fileIcon, folderIcon } from './dom.js';
 
 export interface AtlasHost {
     readonly model: FolderMapModel;
@@ -56,9 +57,6 @@ const T = { move: 500, step: 460, line: 430, fade: 400, spring: 19 };
 /** Where the focused node sits across the screen: the middle, or further left while the box of ⌘I on a node is open. */
 export const FOCUS = { x: 0.5 };
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-export const folderIcon = (cls = 'fo') => `<svg class="${cls}" width="15" height="15" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
-export const fileIcon = (size = 14) => `<svg class="fi" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>`;
 
 interface Col {
     el: HTMLElement;

@@ -13,6 +13,7 @@ import URI from '@theia/core/lib/common/uri';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { GitSnapshot, HeadText, SutideGitServer } from '../../common/sutide-git-protocol.js';
+import { baseOf, parentOf } from './paths.js';
 
 export type GitMark = 'new' | 'gone' | '';
 
@@ -153,7 +154,7 @@ export class GitState {
         let m = this.marks.get(path);
         if (m === undefined) {
             m = '';
-            for (let q = path; q; q = q.includes('/') ? q.slice(0, q.lastIndexOf('/')) : '') {
+            for (let q = path; q; q = parentOf(q)) {
                 if (this.news.has(q)) {
                     m = 'new';
                     break;
@@ -172,9 +173,9 @@ export class GitState {
     ghosts(): Map<string, [string, boolean][]> {
         const out = new Map<string, [string, boolean][]>();
         const add = (p: string, dir: boolean) => {
-            const parent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+            const parent = parentOf(p);
             const list = out.get(parent) ?? [];
-            list.push([p.slice(p.lastIndexOf('/') + 1), dir]);
+            list.push([baseOf(p), dir]);
             out.set(parent, list);
         };
         (this.snap?.removed ?? []).forEach(p => add(p, false));

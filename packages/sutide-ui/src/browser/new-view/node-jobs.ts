@@ -15,6 +15,7 @@ import { PreferenceService } from '@theia/core/lib/common/preferences';
 import { NodeAiMode, NodeJobEvent, SutideNodeAiClient, SutideNodeAiServer } from '../../common/sutide-node-ai-protocol.js';
 import { SUTIDE_AI_EFFORT, SUTIDE_AI_PROVIDER, SUTIDE_NODE_JOBS } from '../sutide-preferences.js';
 import { FolderMapModel } from './folder-map-model.js';
+import { baseOf } from './paths.js';
 
 @injectable()
 export class SutideNodeAiClientImpl implements SutideNodeAiClient {
@@ -360,7 +361,7 @@ export class NodeJobs {
             c.jobId = undefined;
         }
         c.busy = false;
-        const name = (c.path ? c.path.slice(c.path.lastIndexOf('/') + 1) : this.model.root?.name ?? '') + (c.file ? '' : '/');
+        const name = (c.path ? baseOf(c.path) : this.model.root?.name ?? '') + (c.file ? '' : '/');
         if (this.shownPath !== c.path && !e.stopped) {
             c.unread = e.error ? 'fail' : 'done';
             this.toast(e.error ? `Failed · ${name}` : `${m.mode === 'ask' ? 'Answered' : 'Done'} · ${name}`);
