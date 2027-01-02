@@ -42,7 +42,7 @@
 .sutide-map .ai-err { margin: 6px 4px 0; font-size: 12px; color: #ff6961; }
 
 /* the answer, inside the card above the question: a fixed height, scrolls inside, always from its start */
-.sutide-map .ai-ans { overflow: auto; padding: 0 8px; font-size: 14.5px; line-height: 1.65; color: var(--m-text); scrollbar-width: thin; overscroll-behavior: contain; }
+.sutide-map .ai-ans { overflow: auto; padding: 0 8px; font-size: 14.5px; line-height: 1.65; color: var(--m-text); scrollbar-width: none; overscroll-behavior: contain; }
 .sutide-map .ai-ans p { margin: 0 0 8px; }
 .sutide-map .ai-ans ul, .sutide-map .ai-ans ol { margin: 0 0 8px; padding-left: 18px; }
 .sutide-map .ai-ans li { margin: 2px 0; }

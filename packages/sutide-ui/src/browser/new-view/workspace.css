@@ -145,7 +145,7 @@
 .sutide-map .sd-left .monaco-editor .cursors-layer { display: none; }
 
 /* removed file with the diff on: all its old lines as removed */
-.sutide-map .sm-leaf.ghost-diff .sl-note { display: block; overflow: auto; padding: 12px 0 12px 0; }
+.sutide-map .sm-leaf.ghost-diff .sl-note { display: block; overflow: auto; padding: 12px 0 12px 0; scrollbar-width: none; }
 .sutide-map .sd-ghost .sd-zone { padding-left: 56px; position: relative; min-height: 100%; box-sizing: border-box; }
 .sutide-map .sd-ghost .sd-zone::before { content: ''; position: absolute; left: 44px; top: 0; bottom: 0; width: 3px; background: var(--g-del); }
 

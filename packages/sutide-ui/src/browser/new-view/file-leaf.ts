@@ -916,7 +916,7 @@ export class FileLeaf {
                 scrollBeyondLastLine: true,
                 overviewRulerLanes: 0,
                 hideCursorInOverviewRuler: true,
-                scrollbar: { horizontal: 'auto', verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+                scrollbar: { vertical: 'hidden', horizontal: 'hidden', useShadows: false, handleMouseWheel: true },
                 minimap: { enabled: false },
                 automaticLayout: true,
                 fontSize: 13,
