@@ -30,7 +30,7 @@ export class SutideNodeAiClientImpl implements SutideNodeAiClient {
     }
 }
 
-export interface NodeFile { path: string; state: 'working' | 'done'; add: number; del: number }
+export interface NodeFile { path: string; state: 'working' | 'done'; add: number; del: number; folder?: boolean }
 
 export interface NodeMsg {
     q: string;
@@ -324,7 +324,7 @@ export class NodeJobs {
                 }
             } else {
                 if (!f) {
-                    f = { path: e.path, state: 'working', add: 0, del: 0 };
+                    f = { path: e.path, state: 'working', add: 0, del: 0, folder: e.folder };
                     files.push(f);
                 }
                 if (e.state === 'done') {

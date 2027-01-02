@@ -22,6 +22,7 @@ import { injectable } from '@theia/core/shared/inversify';
 import type { PermissionResult, Query } from '@anthropic-ai/claude-agent-sdk';
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 import { NodeJobEvent, NodeJobSend, SutideNodeAiClient, SutideNodeAiServer } from '../common/sutide-node-ai-protocol.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
 import { readOnlyCommand, staysInside } from './sutide-chat-server.js';
@@ -39,10 +40,12 @@ const CODE = `This is Code mode: change the code of the node exactly as the user
 Hard rules:
 - Change only what the message asks for. No extra changes: no refactoring, renaming, reformatting, comments, docs or tests that were not asked for.
 - Only change files inside the node (the folder and everything under it, or the one file). Files elsewhere are refused. If the request needs changes outside the node, make none there and say what else would need changing.
-- Create new files only when the message asks for them.
+- Create new files or folders only when the message asks for them. Make an empty folder with the MakeFolder tool; a new file's folders are made by writing the file.
 - You can't run commands that change anything, so don't try to build, test, format or install.
 - If the request is unclear, don't guess: change nothing and ask.
 Read the code you change first. When you're done, say in one or two short sentences what you changed.`;
+
+const FOLDER_TOOL = 'mcp__sutide__MakeFolder';
 
 /** Loaded on first use: the SDK is an ES module. */
 let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
@@ -143,6 +146,21 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         /* each message carries its own mode and rules: a resumed chat may have had the other mode before */
         const where = `[Node: ${req.file ? 'file' : 'folder'} ${req.rel || '. (the project folder)'}] [Mode: ${code ? 'Code' : 'Ask'}]\n${code ? CODE : ASK}`
             + (gone ? `\nThis ${req.file ? 'file' : 'folder'} was removed since the last commit. Answer about it as it was in the last commit: read it with git (git show HEAD:./${req.rel}${req.file ? '' : '/ and git ls-tree -r HEAD -- ' + req.rel}).` : '');
+        /* Code on a folder: one tool to make folders in it (commands stay read-only) */
+        const folders = code && !req.file;
+        const { createSdkMcpServer, tool } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
+        const mcpServers = folders ? {
+            sutide: createSdkMcpServer({
+                name: 'sutide', version: '1.0.0', tools: [tool(
+                    'MakeFolder',
+                    'Make a new, empty folder (and any missing folders above it) inside the node. Only when the message asks for a folder.',
+                    { path: z.string().describe('the folder to make, relative to the project folder') },
+                    async a => {
+                        const err = await this.makeFolder(job, a.path);
+                        return { content: [{ type: 'text' as const, text: err ?? `Made the folder ${a.path}.` }], isError: !!err };
+                    })]
+            })
+        } : undefined;
         let stderr = '';
         const q = job.q = query({
             prompt: `${where}\n\nThe message:\n${req.text}`,
@@ -150,7 +168,9 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
                 pathToClaudeCodeExecutable: bin,
                 cwd: job.root, env, model: req.model, effort: req.effort as 'low' | 'high',
                 resume: req.session,
+                mcpServers,
                 tools: code ? ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write'] : ['Read', 'Grep', 'Glob', 'Bash'],
+                allowedTools: folders ? [FOLDER_TOOL] : [],
                 /* every command and every write comes to canUseTool, even ones Claude Code thinks are safe */
                 settings: { permissions: { ask: code ? ['Bash', 'Edit', 'Write'] : ['Bash'] } }, settingsDelivery: 'argv',
                 /* nothing from the project or the user's own Claude Code setup: no hooks, MCP servers, CLAUDE.md rules or skills */
@@ -243,7 +263,33 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             job.writes.set(toolId, abs);
             return allow;
         }
+        if (name === FOLDER_TOOL && job.req.mode === 'code' && !job.req.file) {
+            /* checked and made by makeFolder */
+            return allow;
+        }
         return deny('This tool is not available here.');
+    }
+
+    /** Makes a folder for a Code job on a folder node: undefined when made, else why not. */
+    protected async makeFolder(job: Job, p: string): Promise<string | undefined> {
+        if (job.ended || job.req.mode !== 'code' || job.req.file) {
+            return 'Folders can only be made in Code mode on a folder.';
+        }
+        const abs = typeof p === 'string' && p.trim() ? path.resolve(job.root, p.trim()) : '';
+        if (!abs || !this.inside(abs, job.node) || abs.split(path.sep).includes('.git') || !(await this.realInside(job, abs))) {
+            return `You may only make folders inside ${job.req.rel || 'the project folder'}/. Make none elsewhere, and say what would be needed.`;
+        }
+        const was = await fs.stat(abs).catch(() => undefined);
+        if (was) {
+            return was.isDirectory() ? `${this.rel(job, abs)}/ is already there.` : `${this.rel(job, abs)} is a file.`;
+        }
+        try {
+            await fs.mkdir(abs, { recursive: true });
+        } catch (e) {
+            return `Couldn't make ${this.rel(job, abs)}/: ${(e as Error).message}`;
+        }
+        this.emit(job.req.jobId, { t: 'file', path: this.rel(job, abs), state: 'done', folder: true });
+        return undefined;
     }
 
     /**
@@ -369,6 +415,13 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             return;
         }
         later(400, async () => {
+            if (/\bfolder\b/i.test(req.text)) {
+                /* a test: "folder" makes an empty folder through the same checks as MakeFolder */
+                const err = await this.makeFolder(job, path.join(req.rel, 'made-by-ai'));
+                this.emit(id, { t: 'text', text: err ?? 'Made the folder made-by-ai.' });
+                this.finish(job);
+                return;
+            }
             const targets = await this.fakeTargets(job);
             if (/\boutside\b/i.test(req.text)) {
                 /* a test: reach for a file next to the node, which the checks must refuse */

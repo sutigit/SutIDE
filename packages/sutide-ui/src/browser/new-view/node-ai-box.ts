@@ -25,6 +25,7 @@ import '../../../src/browser/new-view/node-ai.css';
 import { followTop, scrollKey } from './answer-scroll.js';
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>';
 const FILE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
 const SEND = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 const STOP = '<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/></svg>';
@@ -295,13 +296,16 @@ export class NodeAiBox {
     protected msgHTML(c: NodeChat, m: NodeMsg, last: boolean): string {
         let ai = '';
         if (m.mode === 'code' && m.files && (m.files.length || m.done)) {
-            const n = m.files.filter(f => f.state === 'done').length, all = m.files.length;
+            const files = m.files.filter(f => !f.folder), dirs = m.files.length - files.length;
+            const n = files.filter(f => f.state === 'done').length, all = m.files.length;
             const s = (k: number) => `${k} file${k === 1 ? '' : 's'}`;
-            const head = !m.done ? (all ? `Changing ${s(all)}` : '') : all ? `Changed ${s(n)}` : (m.a.trim() || m.err || m.stopped ? '' : 'Changed nothing');
+            const made = dirs ? `made ${dirs} folder${dirs === 1 ? '' : 's'}` : '';
+            const did = (verb: string, k: number) => [files.length ? `${verb} ${s(k)}` : '', made].filter(Boolean).join(' · ').replace(/^m/, 'M');
+            const head = !m.done ? (all ? did('Changing', files.length) : '') : all ? did('Changed', n) : (m.a.trim() || m.err || m.stopped ? '' : 'Changed nothing');
             ai += head ? `<p class="nk-sum">${head}</p>` : '';
             if (all) {
-                ai += `<div class="nk-files">${m.files.map(f => `<div class="${f.state === 'done' ? '' : 'wait'}">${FILE}<span><bdi>${esc(f.path)}</bdi></span>`
-                    + (f.state === 'done' ? `<span class="diff"><b>+${f.add}</b><s>−${f.del}</s></span>` : '<span class="ch-spin"></span>') + '</div>').join('')}</div>`;
+                ai += `<div class="nk-files">${m.files.map(f => `<div class="${f.state === 'done' ? '' : 'wait'}">${f.folder ? FOLDER : FILE}<span><bdi>${esc(f.path)}${f.folder ? '/' : ''}</bdi></span>`
+                    + (f.folder ? '<span class="diff">new</span>' : f.state === 'done' ? `<span class="diff"><b>+${f.add}</b><s>−${f.del}</s></span>` : '<span class="ch-spin"></span>') + '</div>').join('')}</div>`;
             }
         }
         if (m.a.trim()) {
