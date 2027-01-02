@@ -38,6 +38,9 @@ import { NotesStore } from './notes-store.js';
 import { MarkersStore } from './markers-store.js';
 import { aiClass, aiHTML, diffHTML, gitClass, markClass, markHTML, refreshAi, refreshGit, refreshMarks } from './node-marks.js';
 import { GitState } from './git-state.js';
+import { ClassAt, ClassModel, CssClassDefs } from './css-class-defs.js';
+import URI from '@theia/core/lib/common/uri';
+import { QuickInputService } from '@theia/core/lib/common/quick-pick-service';
 import { NodeJobs } from './node-jobs.js';
 import { LineNotes } from './line-notes.js';
 import { DIFF_KEY, EditorDiff, linesOf } from './editor-diff.js';
@@ -93,6 +96,8 @@ export class FileLeaf {
     @inject(MarkersStore) protected readonly markers: MarkersStore;
     @inject(NodeJobs) protected readonly jobs: NodeJobs;
     @inject(GitState) protected readonly git: GitState;
+    @inject(CssClassDefs) protected readonly cssDefs: CssClassDefs;
+    @inject(QuickInputService) protected readonly quickInput: QuickInputService;
     protected lineNotes: LineNotes | undefined;
     /** For keymaps.json `when` clauses: the vim mode while the code has focus, '' otherwise. */
     protected vimModeKey: ContextKey<string> | undefined;
@@ -677,8 +682,18 @@ export class FileLeaf {
         if (!control || !model || !pos) {
             return;
         }
+        /* a CSS class: the language servers don't know where it is styled */
+        const cls = this.cssDefs.classAt(model, pos.lineNumber, pos.column);
+        if (cls?.sure) {
+            await this.goClass(model, cls);
+            return;
+        }
         const registry = StandaloneServices.get(ILanguageFeaturesService).definitionProvider;
         if (!registry.has(model)) {
+            if (cls) {
+                await this.goClass(model, cls);
+                return;
+            }
             this.flash(`No go to definition for ${model.getLanguageId()} files yet`);
             return;
         }
@@ -699,11 +714,42 @@ export class FileLeaf {
                 || pos.column < r.startColumn || pos.column > r.endColumn;
         });
         if (!link) {
+            if (!links.length && cls) {
+                /* a string the language server knows nothing about: maybe a class after all */
+                await this.goClass(model, cls);
+                return;
+            }
             this.flash(links.length ? 'This is the definition' : 'No definition found');
             return;
         }
         const r = link.targetSelectionRange ?? link.range;
         this.onDefinition({ uri: link.uri.toString(), line: r.startLineNumber, column: r.startColumn });
+    }
+
+    /** gd on a class name: its rule in the stylesheets; a short list when there are several. */
+    protected async goClass(model: ClassModel, at: ClassAt): Promise<void> {
+        const control = this.editor?.getControl();
+        const targets = await this.cssDefs.find(model, at);
+        if (control?.getModel() as unknown !== model) {
+            return;
+        }
+        if (!targets.length) {
+            this.flash(at.self ? 'This is the only rule for this class' : `No styles found for .${at.name}`);
+            return;
+        }
+        let to = targets[0];
+        if (targets.length > 1) {
+            const root = this.model.root?.uri;
+            const rel = (u: string) => root?.path.relative(new URI(u).path)?.toString() ?? new URI(u).path.base;
+            const pick = await this.quickInput.showQuickPick(targets.map(t => ({ label: `${rel(t.uri)}:${t.line}`, description: t.text, target: t })),
+                { placeholder: `.${at.name} is styled in ${targets.length} places` });
+            if (!pick) {
+                this.setInEditor(true, true);
+                return;
+            }
+            to = pick.target;
+        }
+        this.onDefinition({ uri: to.uri, line: to.line, column: to.column });
     }
 
     /** Goes to a place in the code (the jump list): the file must be in the tree already, or it opens. */

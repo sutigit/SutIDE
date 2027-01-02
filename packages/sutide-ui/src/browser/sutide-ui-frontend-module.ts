@@ -24,6 +24,7 @@ import { FolderMapView } from './new-view/folder-map-view.js';
 import { FileLeaf } from './new-view/file-leaf.js';
 import { MarkersStore } from './new-view/markers-store.js';
 import { NotesStore } from './new-view/notes-store.js';
+import { CssClassDefs } from './new-view/css-class-defs.js';
 import { PathFollow } from './new-view/path-follow.js';
 import { SutideKeyRouter } from './new-view/sutide-key-router.js';
 import { PreferenceContribution } from '@theia/core/lib/common/preferences';
@@ -104,6 +105,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(FolderMapView).toSelf().inSingletonScope();
     bind(FileLeaf).toSelf().inSingletonScope();
     bind(PathFollow).toSelf().inSingletonScope();
+    bind(CssClassDefs).toSelf().inSingletonScope();
     bind(NotesStore).toSelf().inSingletonScope();
     bind(MarkersStore).toSelf().inSingletonScope();
     bind(SutideKeyRouter).toSelf().inSingletonScope();
