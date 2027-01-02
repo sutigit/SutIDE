@@ -8,7 +8,8 @@
 import { createRoot } from '@theia/core/shared/react-dom/client';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/core/lib/common';
-import { ConfirmDialog, ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, OnWillStopAction } from '@theia/core/lib/browser';
+import { ApplicationShell, ConfirmDialog, ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, NavigatableWidget, OnWillStopAction, Saveable } from '@theia/core/lib/browser';
+import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
 import { FolderMapView } from '../new-view/folder-map-view.js';
@@ -46,6 +47,8 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     @inject(NodeAiBox) protected readonly nodeAi: NodeAiBox;
     @inject(Sidebar) protected readonly sidebar: Sidebar;
     @inject(StatusStrip) protected readonly strip: StatusStrip;
+    @inject(ApplicationShell) protected readonly shell: ApplicationShell;
+    @inject(WorkspaceService) protected readonly workspace: WorkspaceService;
 
     /** Ben's mapping (j up, k down) unless turned off in settings */
     protected jUp = true;
@@ -86,7 +89,7 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
     /** Unsaved files ask before quitting: Save, Don't Save or Cancel. A plain `true` here would cancel the quit with no dialog. */
     onWillStop(): OnWillStopAction<void> | undefined {
         const ai = this.leaf.aiUnreviewed;
-        if (!this.leaf.hasUnsaved && !ai.length) {
+        if (!this.unsaved().length && !ai.length) {
             return undefined;
         }
         return {
@@ -105,10 +108,10 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
                         return false;
                     }
                 }
-                if (!this.leaf.hasUnsaved) {
+                const files = this.unsaved();
+                if (!files.length) {
                     return true;
                 }
-                const files = this.leaf.unsaved;
                 const msg = document.createElement('div');
                 msg.textContent = files.length === 1 ? 'Your changes will be lost if you don\'t save them.' : files.join('\n');
                 msg.style.whiteSpace = 'pre-line';
@@ -120,9 +123,29 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
                     this.focusBack();
                     return false;
                 }
-                return save ? this.leaf.saveAll() : true;
+                if (!save) {
+                    return true;
+                }
+                await this.shell.saveAll().catch(() => undefined);
+                return await this.leaf.saveAll() && !this.classicUnsaved().length;
             }
         };
+    }
+
+    /** Every unsaved file, in the New view and in Classic tabs (untitled tabs are Theia's question). */
+    protected unsaved(): string[] {
+        return [...new Set([...this.leaf.unsaved, ...this.classicUnsaved()])];
+    }
+
+    protected classicUnsaved(): string[] {
+        return this.shell.widgets.filter(w => Saveable.isDirty(w)).flatMap(w => {
+            const uri = NavigatableWidget.is(w) ? w.getResourceUri() : undefined;
+            if (!uri || uri.scheme === 'untitled') {
+                return [];
+            }
+            const root = this.workspace.getWorkspaceRootUri(uri);
+            return [root?.path.relative(uri.path)?.toString() ?? uri.path.base];
+        });
     }
 
     onDidInitializeLayout(): void {
