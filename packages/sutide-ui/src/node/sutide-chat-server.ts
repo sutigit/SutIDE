@@ -563,6 +563,11 @@ export class SutideChatServerImpl implements SutideChatServer {
             });
             return;
         }
+        if (/long/i.test(q)) {
+            /* "long" in the question: an answer taller than the view */
+            stream(Array.from({ length: 24 }, (_, i) => `**Part ${i + 1}.** This paragraph is here so the answer is longer than the view, to test reading it from the start.`).join('\n\n'), 1500);
+            return;
+        }
         stream(`Here's what **${where}** does, in short:\n\n- It exposes one entry point, \`index.ts\`, that the rest of the app imports.\n- Most of the logic sits in two files; the rest are small helpers.\n\n\`\`\`ts\nexport function main(): void {\n    start();\n}\n\`\`\`\n\nWant me to walk through the main file?`, 1500);
     }
 

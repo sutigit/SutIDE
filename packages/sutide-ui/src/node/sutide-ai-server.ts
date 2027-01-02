@@ -554,7 +554,9 @@ export class SutideAiServerImpl implements SutideAiServer {
                 return;
             }
             const first = req.target.split('\n')[0].trim() || '(an empty line)';
-            const md = `**Fake answer** to: ${req.prompt.trim()}\n\nThe target starts with \`${first}\`. It runs once per call.\n\n- one point\n- another point\n\n\`\`\`${req.language}\nconst answer = 42;\nconsole.log(answer);\n\`\`\`\n\nThat is all.`;
+            /* "long" in the prompt: an answer taller than the view */
+            const long = /long/i.test(req.prompt) ? '\n\n' + Array.from({ length: 24 }, (_, i) => `**Part ${i + 1}.** This paragraph is here so the answer is longer than the view, to test reading it from the start.`).join('\n\n') : '';
+            const md = `**Fake answer** to: ${req.prompt.trim()}\n\nThe target starts with \`${first}\`. It runs once per call.\n\n- one point\n- another point\n\n\`\`\`${req.language}\nconst answer = 42;\nconsole.log(answer);\n\`\`\`\n\nThat is all.${long}`;
             for (let i = 0; i < md.length; i += 8) {
                 await new Promise(r => setTimeout(r, pace > 1 ? 250 : 30));
                 if (stopped) {

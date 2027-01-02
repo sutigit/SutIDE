@@ -27,6 +27,7 @@ import { GitState } from './git-state.js';
 import { languageOf } from '../../common/languages.js';
 import { md } from './markdown.js';
 import '../../../src/browser/new-view/chat.css';
+import { followTop, scrollKey } from './answer-scroll.js';
 
 @injectable()
 export class SutideChatClientImpl implements SutideChatClient {
@@ -822,7 +823,7 @@ export class ChatDrawer {
             this.col.innerHTML = ms.map((m, i) => this.msgHTML(m, i, i === ms.length - 1)).join('');
         }
         if (stick && (atEnd || this.gen)) {
-            this.conv.scrollTop = this.conv.scrollHeight;
+            this.conv.scrollTop = this.gen ? Math.max(this.conv.scrollTop, this.answerTop()) : this.conv.scrollHeight;
         }
         this.updDown();
         const ed = this.col.querySelector<HTMLTextAreaElement>('.ch-edit textarea');
@@ -855,10 +856,17 @@ export class ChatDrawer {
             const nel = this.col.querySelector(`.ch-msg[data-i="${i}"]`);
             nel?.querySelectorAll('details').forEach((d, k) => d.open = !!open[k]);
             if (atEnd) {
-                this.conv.scrollTop = this.conv.scrollHeight;
+                /* follow the answer down, until its start reaches the top */
+                this.conv.scrollTop = Math.max(this.conv.scrollTop, followTop(this.conv, nel));
             }
             this.updDown();
         });
+    }
+
+    /** The streaming answer's start, as the furthest the view follows it. */
+    protected answerTop(): number {
+        const g = this.gen, i = g && this.cur ? this.cur.msgs.indexOf(g.m) : -1;
+        return followTop(this.conv, i >= 0 ? this.col.querySelector(`.ch-msg[data-i="${i}"]`) : undefined);
     }
 
     protected updDown(): void {
@@ -1324,6 +1332,9 @@ export class ChatDrawer {
         if (t.closest('.ch-edit')) {
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { handled(); this.el.querySelector<HTMLElement>('[data-a="editsend"]')!.click(); }
             if (e.key === 'Escape') { handled(); this.el.querySelector<HTMLElement>('[data-a="editcancel"]')!.click(); }
+            return;
+        }
+        if (t === q && scrollKey(e, this.conv)) {
             return;
         }
         if (t === q && this.popKeys(e)) {

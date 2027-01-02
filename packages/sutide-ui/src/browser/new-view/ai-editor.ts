@@ -34,6 +34,7 @@ import { CodeCamera } from './code-camera.js';
 import { LeafVim } from './leaf-vim.js';
 import { md } from './markdown.js';
 import '../../../src/browser/new-view/ai-editor.css';
+import { scrollKey } from './answer-scroll.js';
 
 type Control = monaco.editor.ICodeEditor;
 
@@ -383,6 +384,9 @@ export class AiEditor implements Disposable {
                 this.closeJob(here);
                 return this.take(e, true);
             }
+            if (scrollKey(e, this.views.get(here.id)?.card.querySelector<HTMLElement>('.ai-ans'))) {
+                return true;
+            }
             if (cmdI) {
                 if (here.stage === 'asking') {
                     this.host.flash('Still thinking · Space or Esc stops it');
@@ -425,6 +429,9 @@ export class AiEditor implements Disposable {
     }
 
     protected promptKey(j: Job, e: KeyboardEvent, cmdI: boolean, plain: boolean): boolean {
+        if (j.again && scrollKey(e, this.views.get(j.id)?.card.querySelector<HTMLElement>('.ai-ans'))) {
+            return true;
+        }
         if (e.key === 'Escape') {
             /* Esc does not close the prompt (Ben, 1 Jan): only ⌘I does */
             return this.take(e, true);

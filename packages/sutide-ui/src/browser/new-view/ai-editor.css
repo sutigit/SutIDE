@@ -42,17 +42,17 @@
 .sutide-map .ai-err { margin: 6px 4px 0; font-size: 12px; color: #ff6961; }
 
 /* the answer, inside the card above the question: a fixed height, scrolls inside, always from its start */
-.sutide-map .ai-ans { overflow: auto; padding: 0 8px; font-size: 13px; line-height: 1.55; color: var(--m-text); scrollbar-width: thin; overscroll-behavior: contain; }
+.sutide-map .ai-ans { overflow: auto; padding: 0 8px; font-size: 14.5px; line-height: 1.65; color: var(--m-text); scrollbar-width: thin; overscroll-behavior: contain; }
 .sutide-map .ai-ans p { margin: 0 0 8px; }
 .sutide-map .ai-ans ul, .sutide-map .ai-ans ol { margin: 0 0 8px; padding-left: 18px; }
 .sutide-map .ai-ans li { margin: 2px 0; }
 .sutide-map .ai-ans b { font-weight: 600; }
-.sutide-map .ai-ans code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font: 11.5px 'SF Mono', ui-monospace, Menlo, monospace; }
+.sutide-map .ai-ans code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font: 12.5px 'SF Mono', ui-monospace, Menlo, monospace; }
 .sutide-map .ai-ans pre { position: relative; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--ai-field); overflow-x: auto; }
-.sutide-map .ai-ans pre code { padding: 0; background: none; font-size: 11.5px; line-height: 1.5; white-space: pre; }
+.sutide-map .ai-ans pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.5; white-space: pre; }
 .sutide-map .ai-ans .ch-cpy { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 6px; padding: 2px 7px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); font: 11px var(--theia-ui-font-family); cursor: pointer; opacity: 0; transition: opacity .15s; }
 .sutide-map .ai-ans pre:hover .ch-cpy { opacity: 1; }
-.sutide-map .ai-ans table { border-collapse: collapse; margin: 0 0 8px; font-size: 12.5px; }
+.sutide-map .ai-ans table { border-collapse: collapse; margin: 0 0 8px; font-size: 13.5px; }
 .sutide-map .ai-ans th, .sutide-map .ai-ans td { border: 1px solid var(--ai-line); padding: 3px 8px; }
 .sutide-map .ai-ans .ch-h { font-weight: 600; margin: 4px 0 6px; }
 .sutide-map .ai-ans > :last-child { margin-bottom: 4px; }

@@ -22,6 +22,7 @@ import { FolderMapView } from './folder-map-view.js';
 import { NodeChat, NodeJobs, NodeMsg } from './node-jobs.js';
 import { NodeAiMode } from '../../common/sutide-node-ai-protocol.js';
 import '../../../src/browser/new-view/node-ai.css';
+import { followTop, scrollKey } from './answer-scroll.js';
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const FILE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
@@ -98,6 +99,9 @@ export class NodeAiBox {
             if (!this.at.gone) {
                 this.setMode(this.at.mode === 'ask' ? 'code' : 'ask');
             }
+            return true;
+        }
+        if (scrollKey(e, this.el?.querySelector<HTMLElement>('.nk-conv'))) {
             return true;
         }
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.metaKey && !e.ctrlKey) {
@@ -267,8 +271,11 @@ export class NodeAiBox {
             }
         } else {
             col.innerHTML = c!.msgs.map((m, i) => this.msgHTML(c!, m, i === c!.msgs.length - 1)).join('');
-            if (end || !wasHas) {
+            if (!wasHas) {
                 conv.scrollTop = conv.scrollHeight;
+            } else if (end) {
+                /* follow the answer down, until its start reaches the top */
+                conv.scrollTop = Math.max(conv.scrollTop, followTop(conv, col.querySelector('.nk-msg.ai:last-child')));
             }
         }
         el.querySelector('.nk-queue')!.innerHTML = (c?.queue ?? []).map((x, i) =>

@@ -350,7 +350,9 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         const later = (ms: number, f: () => void) => job.timers.push(setTimeout(() => !job.ended && f(), ms));
         this.emit(id, { t: 'session', id: 'fake-' + id });
         if (req.mode === 'ask') {
-            const answer = `This is a test answer about \`${req.rel || '.'}\`. It explains what is there in a few words, with **bold** and \`code\`.\n\nA second paragraph keeps going for a while, so the stream can be watched.`;
+            const answer = `This is a test answer about \`${req.rel || '.'}\`. It explains what is there in a few words, with **bold** and \`code\`.\n\nA second paragraph keeps going for a while, so the stream can be watched.`
+                /* "long" in the question: an answer taller than the view */
+                + (/long/i.test(req.text) ? '\n\n' + Array.from({ length: 24 }, (_, i) => `**Part ${i + 1}.** This paragraph is here so the answer is longer than the view.`).join('\n\n') : '');
             const cut = fails ? Math.floor(answer.length * 0.4) : answer.length;
             let at = 0;
             const step = () => {

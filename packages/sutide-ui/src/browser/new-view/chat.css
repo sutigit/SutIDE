@@ -166,12 +166,12 @@ body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px
 .sm-chat .ch-msg.me { align-items: flex-end; position: relative; margin-top: 14px; }
 .sm-chat .ch-bub { max-width: 82%; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sm-chat .me .ch-bub { padding: 8px 13px; line-height: 1.55; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--ch-line-2); color: var(--m-text); }
-:is(.sm-chat, .sm-nask) .ai .ch-bub { max-width: 100%; width: 100%; line-height: 1.6; white-space: normal; color: #e4e4e8; }
+:is(.sm-chat, .sm-nask) .ai .ch-bub { max-width: 100%; width: 100%; font-size: 14.5px; line-height: 1.65; white-space: normal; color: #e4e4e8; }
 :is(.sm-chat, .sm-nask) .ai .ch-bub p { margin: 0 0 10px; }
 :is(.sm-chat, .sm-nask) .ai .ch-bub p:last-child { margin-bottom: 0; }
 :is(.sm-chat, .sm-nask) .ai .ch-bub p.ch-h { font-weight: 600; color: var(--m-text); margin-top: 4px; }
 :is(.sm-chat, .sm-nask) .ai .ch-bub b { font-weight: 600; color: var(--m-text); }
-:is(.sm-chat, .sm-nask) .ai .ch-bub code { font: 12px 'SF Mono', ui-monospace, Menlo, monospace; padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.07); }
+:is(.sm-chat, .sm-nask) .ai .ch-bub code { font: 12.5px 'SF Mono', ui-monospace, Menlo, monospace; padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.07); }
 :is(.sm-chat, .sm-nask) .ai .ch-bub pre {
   position: relative;
   margin: 8px 0 12px;
@@ -180,7 +180,7 @@ body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px
   background: var(--ch-field);
   box-shadow: inset 0 0 0 1px var(--ch-line);
   overflow: auto;
-  font: 12px/1.55 'SF Mono', ui-monospace, Menlo, monospace;
+  font: 12.5px/1.55 'SF Mono', ui-monospace, Menlo, monospace;
   white-space: pre;
 }
 :is(.sm-chat, .sm-nask) .ai .ch-bub pre code { padding: 0; background: none; }
@@ -378,7 +378,7 @@ body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px
 .sm-chat .ch-plan .it.done { color: var(--m-text-3); }
 .sm-chat .ch-plan .it.done > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--m-text-3) 50%, transparent); }
 :is(.sm-chat, .sm-nask) .ch-tbl { overflow-x: auto; margin: 8px 0; }
-:is(.sm-chat, .sm-nask) .ch-tbl table { border-collapse: collapse; font-size: 12.5px; min-width: 60%; }
+:is(.sm-chat, .sm-nask) .ch-tbl table { border-collapse: collapse; font-size: 13.5px; min-width: 60%; }
 :is(.sm-chat, .sm-nask) .ch-tbl th, :is(.sm-chat, .sm-nask) .ch-tbl td { text-align: left; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--m-line, rgba(255,255,255,.08)); vertical-align: top; }
 :is(.sm-chat, .sm-nask) .ch-tbl th { font-weight: 500; color: var(--m-text-3); }
 :is(.sm-chat, .sm-nask) .ch-bub hr { border: none; border-top: 1px solid var(--m-line, rgba(255,255,255,.08)); margin: 10px 0; }
