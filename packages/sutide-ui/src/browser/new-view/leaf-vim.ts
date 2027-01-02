@@ -25,6 +25,41 @@ interface Adapter {
     dispose(): void;
 }
 
+type Pos = { line: number; ch: number };
+type CommentOperator = (cm: { editor: Control }, args: { linewise?: boolean }, ranges: { anchor: Pos; head: Pos }[], oldAnchor: Pos) => Pos;
+
+/**
+ * Comments the lines the motion or selection covers, or uncomments them when
+ * every one already is; the language's own comment style, one undo step.
+ */
+const toggleComment: CommentOperator = (cm, _args, ranges, oldAnchor) => {
+    const editor = cm.editor;
+    const model = editor.getModel();
+    if (!model) {
+        return oldAnchor;
+    }
+    let first = Infinity;
+    let last = -1;
+    for (const r of ranges) {
+        const [a, b] = r.anchor.line < r.head.line || (r.anchor.line === r.head.line && r.anchor.ch <= r.head.ch) ? [r.anchor, r.head] : [r.head, r.anchor];
+        /* a range that ends at the very start of a line leaves that line out */
+        const end = b.line > a.line && b.ch === 0 ? b.line - 1 : b.line;
+        first = Math.min(first, a.line);
+        last = Math.max(last, end);
+    }
+    last = Math.min(last, model.getLineCount() - 1);
+    const cursorLine = oldAnchor.line;
+    const before = cursorLine >= first && cursorLine <= last ? model.getLineLength(cursorLine + 1) : 0;
+    editor.setSelection({ startLineNumber: first + 1, startColumn: 1, endLineNumber: last + 1, endColumn: model.getLineMaxColumn(last + 1) });
+    editor.trigger('vim', 'editor.action.commentLine', undefined);
+    if (first === last && cursorLine === first) {
+        /* gcc: the cursor stays on its character */
+        return { line: cursorLine, ch: Math.max(0, oldAnchor.ch + model.getLineLength(cursorLine + 1) - before) };
+    }
+    const text = model.getLineContent(first + 1);
+    return { line: first, ch: text.length - text.trimStart().length };
+};
+
 let exDefined = false;
 let current: LeafVim | undefined;
 
@@ -115,6 +150,7 @@ export class LeafVim {
             defineEx(name: string, prefix: string, fn: () => void): void;
             defineAction(name: string, fn: () => void): void;
             mapCommand(keys: string, type: string, name: string, args: object, extra: object): void;
+            defineOperator(name: string, fn: CommentOperator): void;
         } }).Vim;
         /* the commands are global; route them to whichever leaf is current */
         current = this;
@@ -128,6 +164,9 @@ export class LeafVim {
             vim.defineAction('sutideDefinition', () => current?.ex.definition());
             vim.mapCommand('gd', 'action', 'sutideDefinition', {}, { context: 'normal' });
             vim.mapCommand('gD', 'action', 'sutideDefinition', {}, { context: 'normal' });
+            /* gc{motion}, gcc, {count}gcc and gc in visual: comment or uncomment lines, as in Neovim */
+            vim.defineOperator('sutideComment', toggleComment);
+            vim.mapCommand('gc', 'operator', 'sutideComment', {}, { isEdit: true });
         }
     }
 
