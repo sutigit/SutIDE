@@ -29,6 +29,8 @@ export class LineNotes implements Disposable {
     protected box: NoteBox;
     protected zoneId: string | undefined;
     protected zoneLine = 0;
+    /** the open box has been on screen: until then the code is still gliding to its line */
+    protected seen = false;
     /** our own writes don't repaint the notes from the file */
     protected writing = false;
     protected readonly toDispose = new DisposableCollection();
@@ -145,6 +147,7 @@ export class LineNotes implements Disposable {
         const m = this.marks.get(path);
         const was = m ? this.current(m).get(line) ?? '' : '';
         this.zoneLine = line;
+        this.seen = false;
         this.box.open({
             what: `Line ${line}`,
             text: was,
@@ -169,14 +172,31 @@ export class LineNotes implements Disposable {
         });
     }
 
+    /** where the open box belongs in the editor, as it is scrolled now */
+    protected top(): number {
+        return this.control.getTopForLineNumber(this.zoneLine + 1) - this.control.getScrollTop() - this.box.height - 7;
+    }
+
+    protected onScreen(top: number): boolean {
+        return top + this.box.height > 0 && top < this.control.getLayoutInfo().height;
+    }
+
     protected place(): void {
         if (!this.box.isOpen) {
             return;
         }
         const info = this.control.getLayoutInfo();
-        const top = this.control.getTopForLineNumber(this.zoneLine + 1) - this.control.getScrollTop() - this.box.height - 7;
-        this.box.el.style.visibility = top + this.box.height > 0 && top < info.height ? '' : 'hidden';
-        this.box.moveTo(info.contentLeft, top, Math.max(240, Math.min(560, info.width - info.contentLeft - info.verticalScrollbarWidth - 24)));
+        const top = this.top(), onScreen = this.onScreen(top);
+        if (onScreen && !this.seen) {
+            /* a jump's glide first sets the end position, then starts from the old one: only what is still there a frame later counts */
+            requestAnimationFrame(() => this.seen ||= this.box.isOpen && this.onScreen(this.top()));
+        }
+        /* a hidden box can't take the keys, and they would land in the code: before it is first seen it is only see-through, and waits inside the editor */
+        const waiting = !this.seen && !onScreen, style = this.box.el.style;
+        style.visibility = onScreen || waiting ? '' : 'hidden';
+        style.opacity = waiting ? '0' : '';
+        style.pointerEvents = waiting ? 'none' : '';
+        this.box.moveTo(info.contentLeft, waiting ? Math.max(0, Math.min(top, info.height - this.box.height)) : top, Math.max(240, Math.min(560, info.width - info.contentLeft - info.verticalScrollbarWidth - 24)));
     }
 
     protected async closed(path: string, line: number, was: string, text: string): Promise<void> {
