@@ -21,6 +21,7 @@ import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { ChatEvent, ChatSend, PlanItem, GitDetails, StatDetails, SutideChatClient, SutideChatServer, TallyDetails } from '../common/sutide-chat-protocol.js';
+import { loadSdk, planEnv } from './claude-plan.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
 import { Inbox } from './sdk-inbox.js';
 import { languageOf } from '../common/languages.js';
@@ -210,9 +211,6 @@ interface Run {
     plan: { id: string; text: string; state: PlanItem['state'] }[];
 }
 
-/** Loaded on first use: the SDK is an ES module, and most sessions never open the chat. */
-let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
-
 @injectable()
 export class SutideChatServerImpl implements SutideChatServer {
 
@@ -277,15 +275,9 @@ export class SutideChatServerImpl implements SutideChatServer {
     }
 
     protected async start(req: ChatSend, key: string): Promise<Run> {
-        const bin = await claudeCode.find();
-        if (!bin) {
-            throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
-        }
-        const { query } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
-        const env: Record<string, string | undefined> = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
-        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
-            delete env[k];
-        }
+        const bin = await claudeCode.locate();
+        const { query } = await loadSdk();
+        const env = planEnv({ GIT_OPTIONAL_LOCKS: '0' });
         const id = req.chatId, inbox = new Inbox();
         let stderr = '';
         const run: Run = { q: undefined!, inbox, key, model: req.model, busy: false, asks: new Map(), plan: [] };

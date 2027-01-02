@@ -24,6 +24,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { NodeJobEvent, NodeJobSend, SutideNodeAiClient, SutideNodeAiServer } from '../common/sutide-node-ai-protocol.js';
+import { loadSdk, planEnv } from './claude-plan.js';
 import { claudeCode, friendly } from './sutide-ai-server.js';
 import { readOnlyCommand, staysInside } from './sutide-chat-server.js';
 
@@ -46,9 +47,6 @@ Hard rules:
 Read the code you change first. When you're done, say in one or two short sentences what you changed.`;
 
 const FOLDER_TOOL = 'mcp__sutide__MakeFolder';
-
-/** Loaded on first use: the SDK is an ES module. */
-let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
 
 interface Job {
     req: NodeJobSend;
@@ -128,18 +126,12 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
 
     protected async start(job: Job): Promise<void> {
         const { req } = job;
-        const bin = await claudeCode.find();
-        if (!bin) {
-            throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
-        }
-        const { query } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
+        const bin = await claudeCode.locate();
+        const { query } = await loadSdk();
         if (job.stopped) {
             return;
         }
-        const env: Record<string, string | undefined> = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
-        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
-            delete env[k];
-        }
+        const env = planEnv({ GIT_OPTIONAL_LOCKS: '0' });
         const code = req.mode === 'code';
         /* a node removed since the last commit (Ask only): it is read from the last commit */
         const gone = !!req.rel && await fs.stat(path.join(job.root, req.rel)).then(() => false, () => true);
@@ -148,7 +140,7 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
             + (gone ? `\nThis ${req.file ? 'file' : 'folder'} was removed since the last commit. Answer about it as it was in the last commit: read it with git (git show HEAD:./${req.rel}${req.file ? '' : '/ and git ls-tree -r HEAD -- ' + req.rel}).` : '');
         /* Code on a folder: one tool to make folders in it (commands stay read-only) */
         const folders = code && !req.file;
-        const { createSdkMcpServer, tool } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
+        const { createSdkMcpServer, tool } = await loadSdk();
         const mcpServers = folders ? {
             sutide: createSdkMcpServer({
                 name: 'sutide', version: '1.0.0', tools: [tool(

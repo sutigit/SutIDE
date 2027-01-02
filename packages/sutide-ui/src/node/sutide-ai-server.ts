@@ -11,12 +11,12 @@
 
 import { injectable } from '@theia/core/shared/inversify';
 import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process';
-import { existsSync } from 'fs';
-import { promises as fs } from 'fs';
+import { existsSync, promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Anthropic from '@anthropic-ai/sdk';
 import type { PermissionResult, Query } from '@anthropic-ai/claude-agent-sdk';
+import { loadSdk, planEnv } from './claude-plan.js';
 import { Inbox, userMessage as sdkUserMessage } from './sdk-inbox.js';
 import { AiMode, CodeRequest, MarkerNameRequest, SutideAiClient, SutideAiServer } from '../common/sutide-ai-protocol.js';
 
@@ -145,17 +145,20 @@ class ClaudeCode {
         return this.bin;
     }
 
-    protected async start(model: string, effort: string, mode: AiMode): Promise<ChildProcessWithoutNullStreams> {
+    /** As `find`, for a request that can't go on without it. */
+    async locate(): Promise<string> {
         const bin = await this.find();
         if (!bin) {
             throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
         }
+        return bin;
+    }
+
+    protected async start(model: string, effort: string, mode: AiMode): Promise<ChildProcessWithoutNullStreams> {
+        const bin = await this.locate();
         const cwd = path.join(os.tmpdir(), 'sutide-claude-code');
         await fs.mkdir(cwd, { recursive: true });
-        const env = { ...process.env };
-        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
-            delete env[k];
-        }
+        const env = planEnv();
         return spawn(bin, [
             '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
             '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
@@ -252,8 +255,6 @@ export function friendly(msg: string): string {
 
 export const claudeCode = new ClaudeCode();
 
-let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | undefined;
-
 const LOOK = `
 You may read other files of this project (Read, Grep, Glob) when the answer depends on them, such as a function defined elsewhere. Keep it short: look only where you need to. You cannot change files or run commands.`;
 
@@ -269,15 +270,9 @@ class SdkEngine {
     protected spare: Spare | undefined;
 
     protected async start(model: string, effort: string, mode: AiMode, cwd: string | undefined): Promise<Spare> {
-        const bin = await claudeCode.find();
-        if (!bin) {
-            throw new Error('Claude Code was not found on this Mac. Install it, sign in with claude, then try again.');
-        }
-        const { query } = await (sdk ??= import('@anthropic-ai/claude-agent-sdk'));
-        const env: Record<string, string | undefined> = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
-        for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) {
-            delete env[k];
-        }
+        const bin = await claudeCode.locate();
+        const { query } = await loadSdk();
+        const env = planEnv({ GIT_OPTIONAL_LOCKS: '0' });
         const root = cwd && existsSync(cwd) ? path.resolve(cwd) : undefined;
         const dir = root ?? path.join(os.tmpdir(), 'sutide-claude-code');
         await fs.mkdir(dir, { recursive: true });
