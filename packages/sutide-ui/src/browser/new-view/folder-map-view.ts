@@ -193,6 +193,7 @@ export class FolderMapView implements AtlasHost {
         this.leaf.onDidJump(p => this.pushPlace({ v: 'code', path: p.path, line: p.line, column: p.column }));
         this.leaf.flasher = m => this.flash(m);
         this.leaf.onNav = back => back ? this.back() : this.forward();
+        this.leaf.onDefinition = to => this.goDefinition(to);
         this.graph.addEventListener('click', e => this.onClick(e));
         this.keysEl.addEventListener('click', e => {
             if ((e.target as HTMLElement).closest('.sm-vimkeys')) {
@@ -1342,6 +1343,35 @@ export class FolderMapView implements AtlasHost {
             return;
         }
         this.goPlace(this.jl[++this.ji]);
+    }
+
+    /** gd: a jump like any other, so ⌃O comes back to the exact place you left, even from another file. */
+    protected async goDefinition(to: { uri: string; line: number; column: number }): Promise<void> {
+        const root = this.model.root;
+        const rel = root && root.uri.path.relative(new URI(to.uri).path);
+        if (!root || rel === undefined) {
+            this.flash('The definition is outside this project');
+            return;
+        }
+        const path = rel.toString();
+        const entry = await this.entryAt(path);
+        if (!entry) {
+            this.flash(`The definition is in ${path}, which isn't on the map`);
+            return;
+        }
+        this.mark();
+        await this.goPlace({ v: 'code', path, line: to.line, column: to.column });
+    }
+
+    /** The entry at a path, reading the folders on the way if they haven't been read yet. */
+    protected async entryAt(path: string): Promise<MapEntry | undefined> {
+        const parts = path.split('/');
+        let dir = this.model.root;
+        for (let i = 0; dir && i < parts.length; i++) {
+            await this.model.ensureFolder(dir);
+            dir = this.model.entry(parts.slice(0, i + 1).join('/'));
+        }
+        return dir;
     }
 
     /** Goes to a saved place with the same moves as going there by hand. */

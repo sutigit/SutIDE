@@ -44,7 +44,7 @@ export class LeafVim {
         protected readonly onChange: () => void,
         protected readonly message: (text: string) => void,
         /** :w, :q and :wq */
-        protected readonly ex: { save(): Promise<void>; close(): void }
+        protected readonly ex: { save(): Promise<void>; close(): void; definition(): void }
     ) { }
 
     /** called with the place a vim jump (G, gg, %, /, n, *, ...) leaves, 1-based */
@@ -111,7 +111,11 @@ export class LeafVim {
         });
         this.mode = 'normal';
         this.onChange();
-        const vim = (VimMode as unknown as { Vim: { defineEx(name: string, prefix: string, fn: () => void): void } }).Vim;
+        const vim = (VimMode as unknown as { Vim: {
+            defineEx(name: string, prefix: string, fn: () => void): void;
+            defineAction(name: string, fn: () => void): void;
+            mapCommand(keys: string, type: string, name: string, args: object, extra: object): void;
+        } }).Vim;
         /* the commands are global; route them to whichever leaf is current */
         current = this;
         if (!exDefined) {
@@ -120,6 +124,10 @@ export class LeafVim {
             vim.defineEx('quit', 'q', () => current?.ex.close());
             vim.defineEx('wq', 'wq', () => current?.ex.save().then(() => current?.ex.close()));
             vim.defineEx('xit', 'x', () => current?.ex.save().then(() => current?.ex.close()));
+            /* gd / gD: go to the definition (the language server's); ⌃O comes back */
+            vim.defineAction('sutideDefinition', () => current?.ex.definition());
+            vim.mapCommand('gd', 'action', 'sutideDefinition', {}, { context: 'normal' });
+            vim.mapCommand('gD', 'action', 'sutideDefinition', {}, { context: 'normal' });
         }
     }
 

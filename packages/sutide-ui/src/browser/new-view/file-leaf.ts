@@ -42,6 +42,10 @@ import { NodeJobs } from './node-jobs.js';
 import { LineNotes } from './line-notes.js';
 import { DIFF_KEY, EditorDiff, linesOf } from './editor-diff.js';
 import { ContextKey, ContextKeyService } from '@theia/core/lib/browser/context-key-service';
+import { StandaloneServices } from '@theia/monaco-editor-core/esm/vs/editor/standalone/browser/standaloneServices.js';
+import { ILanguageFeaturesService } from '@theia/monaco-editor-core/esm/vs/editor/common/services/languageFeatures.js';
+import { getDefinitionsAtPosition } from '@theia/monaco-editor-core/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js';
+import { CancellationToken } from '@theia/monaco-editor-core/esm/vs/base/common/cancellation.js';
 
 const SLOW = 'cubic-bezier(.45,0,.25,1)';
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -155,6 +159,8 @@ export class FileLeaf {
     flasher: (msg: string) => void = () => undefined;
     /** ⌃O / ⌃I pressed in the code: the app's jump list, not vim's own */
     onNav: (back: boolean) => void = () => undefined;
+    /** gd found a definition (this file or another): the view saves where you are and goes there */
+    onDefinition: (to: { uri: string; line: number; column: number }) => void = () => undefined;
 
     protected readonly onDidCloseEmitter = new Emitter<LeafClose>();
     readonly onDidClose: Event<LeafClose> = this.onDidCloseEmitter.event;
@@ -661,6 +667,44 @@ export class FileLeaf {
         this.updateHeader();
     }
 
+    /** gd: the definition of the symbol under the cursor, from the language's own server. */
+    async goDefinition(): Promise<void> {
+        const control = this.editor?.getControl();
+        /* the editor's inner model type: the same object the language features work on */
+        const model = control?.getModel() as unknown as Parameters<typeof getDefinitionsAtPosition>[1] | null | undefined;
+        const pos = control?.getPosition();
+        if (!control || !model || !pos) {
+            return;
+        }
+        const registry = StandaloneServices.get(ILanguageFeaturesService).definitionProvider;
+        if (!registry.has(model)) {
+            this.flash(`No go to definition for ${model.getLanguageId()} files yet`);
+            return;
+        }
+        let links: Awaited<ReturnType<typeof getDefinitionsAtPosition>> = [];
+        try {
+            links = await getDefinitionsAtPosition(registry, model, pos, false, CancellationToken.None);
+        } catch {
+            links = [];
+        }
+        if (control.getModel() as unknown !== model) {
+            return;
+        }
+        const here = model.uri.toString();
+        /* on the definition itself, a link back to it is no jump: take the next one if there is one */
+        const link = links.find(l => {
+            const r = l.targetSelectionRange ?? l.range;
+            return l.uri.toString() !== here || r.startLineNumber !== pos.lineNumber
+                || pos.column < r.startColumn || pos.column > r.endColumn;
+        });
+        if (!link) {
+            this.flash(links.length ? 'This is the definition' : 'No definition found');
+            return;
+        }
+        const r = link.targetSelectionRange ?? link.range;
+        this.onDefinition({ uri: link.uri.toString(), line: r.startLineNumber, column: r.startColumn });
+    }
+
     /** Goes to a place in the code (the jump list): the file must be in the tree already, or it opens. */
     async goCode(entry: MapEntry, line: number, column: number): Promise<void> {
         if (!this._open || entry.path.slice(0, entry.path.lastIndexOf('/') < 0 ? 0 : entry.path.lastIndexOf('/')) !== this.dir) {
@@ -847,7 +891,7 @@ export class FileLeaf {
                 this.editor = editor;
                 const control = editor.getControl();
                 this.vim = new LeafVim(control, this.el.querySelector('.sl-vimbar') as HTMLElement, () => this.updateHeader(), m => this.flash(m),
-                    { save: () => this.save(), close: () => this.close() });
+                    { save: () => this.save(), close: () => this.close(), definition: () => this.goDefinition() });
                 this.vim.attach();
                 this.lineNotes = new LineNotes(control, this.notes, m => this.flash(m));
                 this.lineNotes.show(this.shown);
