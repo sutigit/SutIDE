@@ -313,7 +313,8 @@ export class FolderMapView implements AtlasHost {
         this.prefetch();
     }
 
-    protected atlasCount = 0;
+    /** what the Atlas was built from: how many items, and a hash of their names in order */
+    protected atlasKey = '';
     protected rebuildTimer = 0;
     protected loaded(): void {
         if (!this.model.root) {
@@ -337,20 +338,25 @@ export class FolderMapView implements AtlasHost {
     /** New listings arrived while the Atlas is up: rebuild it, keeping the focus by path. */
     protected rebuildAtlas(): void {
         const keep = this.atlas.focused?.path;
-        let n = 0;
+        let n = 0, hash = 0;
         const count = (p: string) => {
             for (const k of this.model.children(p) ?? []) {
                 n++;
+                for (let i = 0; i < k.name.length; i++) {
+                    hash = (hash * 31 + k.name.charCodeAt(i)) | 0;
+                }
+                hash = (hash * 31 + (k.isDir ? 1 : 2)) | 0;
                 if (k.isDir) {
                     count(k.path);
                 }
             }
         };
         count('');
-        if (n === this.atlasCount && this.atlas.ZI.length) {
+        const key = `${n}:${hash}`;
+        if (key === this.atlasKey && this.atlas.ZI.length) {
             return;
         }
-        this.atlasCount = n;
+        this.atlasKey = key;
         this.atlas.build();
         let i = keep === undefined ? -1 : this.atlas.indexOf(keep);
         for (let p = keep; i < 0 && p; p = parentOf(p)) {
@@ -1215,7 +1221,7 @@ export class FolderMapView implements AtlasHost {
         this.slide.raf = 0;
         this.zoom = true;
         this.atlas.build();
-        this.atlasCount = 0;
+        this.atlasKey = '';
         this.atlas.zf = Math.max(0, this.atlas.indexOf(path));
         if (path === '' && this.atlas.ZI[0]?.kids.length) {
             this.atlas.zf = 0;
