@@ -22,7 +22,7 @@
 .sutide-map.chat-open.chat-open .sm-keys { white-space: normal; width: calc(100% - 40px); text-align: center; line-height: 1.7; }
 .sutide-map.chat-drag .sm-main,
 .sutide-map.chat-drag .sm-minimap,
-.sutide-map.chat-drag .sm-chat { transition: none; }
+.sutide-map.chat-drag .sm-chat.sm-chat { transition: none; }
 .sutide-map.chat-drag, .sutide-map.chat-drag * { cursor: col-resize !important; user-select: none; }
 .sutide-switch-host { transition: right var(--ch-dur, .26s) cubic-bezier(.2, .8, .2, 1); }
 body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px) + 12px); }
@@ -44,7 +44,8 @@ body.sutide-chat-open .sutide-switch-host { right: calc(var(--sutide-chat-w, 0px
   visibility: hidden;
   transition: transform var(--ch-dur) var(--m-ease), visibility var(--ch-dur), width var(--ch-dur) var(--m-ease);
 }
-.sutide-map .sm-chat.on { transform: none; visibility: visible; }
+/* visible at once when it opens (no transition): a hidden box can't take the cursor */
+.sutide-map .sm-chat.on { transform: none; visibility: visible; transition: transform var(--ch-dur) var(--m-ease), width var(--ch-dur) var(--m-ease); }
 .sutide-map .sm-chat, .sutide-map .sm-chat * { box-sizing: border-box; }
 .sutide-map .sm-chat [hidden] { display: none !important; }
 .sutide-map .sm-chat button { font: inherit; color: inherit; cursor: pointer; }
