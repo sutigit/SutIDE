@@ -28,15 +28,14 @@ import { readOnlyCommand, staysInside } from './sutide-chat-server.js';
 
 const BASE = `You are the AI on one node in SutIDE, a code editor where the user browses their project as a map of folders and files.
 The user is talking to you about one folder or file of their project (the node). Paths are relative to the project folder, which is your working folder.
-Each message starts with a line like "[Node: folder src/app]" naming the node.`;
+Each message starts with a line like "[Node: folder src/app] [Mode: Code]" naming the node and the mode of that message, followed by that mode's rules.
+A chat can switch between Ask and Code from one message to the next. Follow only the mode and rules of the message you are answering; earlier messages may have had the other mode.`;
 
-const ASK = `${BASE}
-This is Ask mode: answer the user's question about the node. Read the code before you answer.
+const ASK = `This is Ask mode: answer the user's question about the node. Read the code before you answer.
 You never change anything: do not write, edit, create, move or delete files, and do not run commands that change anything.
 Keep answers short and concrete; use Markdown, with code in fenced blocks, and name files as paths relative to the project folder.`;
 
-const CODE = `${BASE}
-This is Code mode: change the code of the node exactly as the user asks.
+const CODE = `This is Code mode: change the code of the node exactly as the user asks.
 Hard rules:
 - Change only what the message asks for. No extra changes: no refactoring, renaming, reformatting, comments, docs or tests that were not asked for.
 - Only change files inside the node (the folder and everything under it, or the one file). Files elsewhere are refused. If the request needs changes outside the node, make none there and say what else would need changing.
@@ -141,11 +140,12 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
         const code = req.mode === 'code';
         /* a node removed since the last commit (Ask only): it is read from the last commit */
         const gone = !!req.rel && await fs.stat(path.join(job.root, req.rel)).then(() => false, () => true);
-        const where = `[Node: ${req.file ? 'file' : 'folder'} ${req.rel || '. (the project folder)'}]`
+        /* each message carries its own mode and rules: a resumed chat may have had the other mode before */
+        const where = `[Node: ${req.file ? 'file' : 'folder'} ${req.rel || '. (the project folder)'}] [Mode: ${code ? 'Code' : 'Ask'}]\n${code ? CODE : ASK}`
             + (gone ? `\nThis ${req.file ? 'file' : 'folder'} was removed since the last commit. Answer about it as it was in the last commit: read it with git (git show HEAD:./${req.rel}${req.file ? '' : '/ and git ls-tree -r HEAD -- ' + req.rel}).` : '');
         let stderr = '';
         const q = job.q = query({
-            prompt: `${where}\n${req.text}`,
+            prompt: `${where}\n\nThe message:\n${req.text}`,
             options: {
                 pathToClaudeCodeExecutable: bin,
                 cwd: job.root, env, model: req.model, effort: req.effort as 'low' | 'high',
@@ -155,7 +155,7 @@ export class SutideNodeAiServerImpl implements SutideNodeAiServer {
                 settings: { permissions: { ask: code ? ['Bash', 'Edit', 'Write'] : ['Bash'] } }, settingsDelivery: 'argv',
                 /* nothing from the project or the user's own Claude Code setup: no hooks, MCP servers, CLAUDE.md rules or skills */
                 settingSources: [], strictMcpConfig: true, extraArgs: { 'disable-slash-commands': null },
-                systemPrompt: { type: 'preset', preset: 'claude_code', append: code ? CODE : ASK },
+                systemPrompt: { type: 'preset', preset: 'claude_code', append: `${BASE}\n\nThe mode of the message you are answering now:\n${code ? CODE : ASK}` },
                 includePartialMessages: true,
                 canUseTool: (name, input, o) => this.permission(job, name, input as Record<string, unknown>, o.toolUseID),
                 stderr: d => { stderr = (stderr + d).slice(-2000); }
