@@ -1118,7 +1118,7 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .mk-lrow i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .sutide-map .mk-lrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sutide-map .mk-lrow small { flex: none; color: var(--m-text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.sutide-map .mk-legend .sn-foot { margin-top: 4px; }
+.sutide-map .mk-legend .sn-foot { display: block; margin-top: 4px; white-space: normal; }
 
 /* noted lines: bold number, a bar in the gutter, the note's first line as a tag at the end */
 .sutide-map .monaco-editor .sn-ln { color: #f5f5f7 !important; font-weight: 700; }
@@ -1141,35 +1141,38 @@ body.sutide-mode-new #theia-app-shell {
   z-index: 9;
   display: none;
   box-sizing: border-box;
-  width: 320px;
-  padding: 10px 12px 8px;
-  border-radius: 12px;
-  background: rgba(44, 44, 48, 0.97);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-  font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  width: 460px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--ch-bg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  font: 13px/1.5 var(--theia-ui-font-family);
   color: var(--m-text, #f5f5f7);
   pointer-events: auto;
 }
 .sutide-map .sn-box.open { display: block; animation: sn-in .18s var(--m-ease, ease-out); }
 @keyframes sn-in { from { opacity: 0; transform: translateY(4px); } }
-.sutide-map .sn-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--m-text-2, rgba(235, 235, 245, 0.7)); font-size: 11px; font-weight: 600; min-width: 0; }
+.sutide-map .sn-head { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px 8px; min-width: 0; color: var(--m-text-2); font-size: 12px; }
 .sutide-map .sn-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sutide-map .sn-tag { flex: none; padding: 2px 6px; border-radius: 5px; background: #f5f5f7; color: #111113; font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.sutide-map .sn-tag { flex: none; font: 600 9.5px/1 var(--theia-ui-font-family); letter-spacing: .08em; text-transform: uppercase; color: var(--m-text-3); }
+.sutide-map .sn-field { background: var(--ch-field); border-radius: 13px; padding: 10px 12px 8px; }
 .sutide-map .sn-input {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 22px;
+  min-height: 88px;
   padding: 0;
   border: 0;
   outline: none;
   resize: none;
   background: transparent;
   color: var(--m-text, #f5f5f7);
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font: 14.5px/1.55 var(--theia-ui-font-family);
+  scrollbar-width: none;
 }
-.sutide-map .sn-foot { margin-top: 6px; color: var(--m-text-3, rgba(235, 235, 245, 0.4)); font-size: 11px; }
-.sutide-map .sn-foot kbd { font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 2px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); }
+.sutide-map .sn-input::placeholder { color: var(--m-text-3); }
+.sutide-map .sn-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--m-text-3, rgba(235, 235, 245, 0.4)); font-size: 11px; white-space: nowrap; }
+.sutide-map .sn-foot kbd { font: 600 10.5px var(--theia-ui-font-family); color: var(--m-text-2); }
 .sutide-map .sn-input:focus, .sutide-map .sn-input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
 
 /* no focus frame around a whole view, the editor or a panel: the focused node, the cursor and the mode badge already say where you are */

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
 
-// The note box: one small text box for a note on a node, a file or a line.
+// The note box: one text box for a note on a node, a file or a line, in the node chat's look.
 // ⌘N or Esc closes it and saves; closing it empty deletes the note.
 
 import { isOSX } from '@theia/core/lib/common/os';
@@ -41,9 +41,10 @@ export class NoteBox {
     constructor(parent: HTMLElement) {
         this.el = document.createElement('div');
         this.el.className = 'sn-box';
-        this.el.innerHTML = '<div class="sn-head"><span class="sn-tag">NOTE</span><span class="sn-what"></span></div>'
-            + '<textarea class="sn-input" rows="1" spellcheck="false" placeholder="Write a note…"></textarea>'
-            + '<div class="sn-foot"><kbd>⌘N</kbd> or <kbd>Esc</kbd> save and close · empty deletes</div>';
+        /* the same shape as the node chat: a quiet label, one field, a hint line */
+        this.el.innerHTML = '<div class="sn-head"><span class="sn-tag">Note</span><span class="sn-what"></span></div>'
+            + '<div class="sn-field"><textarea class="sn-input" rows="4" spellcheck="false" placeholder="Write a note…"></textarea>'
+            + '<div class="sn-foot"><span><kbd>⌘N</kbd> or <kbd>Esc</kbd> saves and closes</span><span>Empty deletes it</span></div></div>';
         parent.appendChild(this.el);
         this.input = this.el.querySelector('textarea')!;
         this.input.addEventListener('input', () => this.grow());
@@ -90,11 +91,15 @@ export class NoteBox {
             NoteBox.current = undefined;
         }
         this.el.classList.remove('open');
+        this.anchor = undefined;
         if (document.activeElement === this.input) {
             this.input.blur();
         }
         o.done(this.input.value);
     }
+
+    /** the node the box sits by (placeBy): as the note grows the box stays clear of it */
+    protected anchor: DOMRect | undefined;
 
     /** Puts the box at a spot inside its parent, in px. */
     moveTo(left: number, top: number, width?: number): void {
@@ -109,9 +114,10 @@ export class NoteBox {
      * Above the anchor (below it when there is no room), always fully inside the parent.
      */
     placeBy(anchor: DOMRect): void {
+        this.anchor = anchor;
         const p = this.el.parentElement!.getBoundingClientRect();
-        const w = Math.max(260, Math.min(360, anchor.width + 60));
-        const h = this.el.offsetHeight || 110;
+        const w = Math.min(460, p.width - 16);
+        const h = this.el.offsetHeight || 170;
         let top = anchor.top - p.top - h - 10;
         if (top < 8) {
             top = anchor.bottom - p.top + 10;
@@ -127,7 +133,10 @@ export class NoteBox {
 
     protected grow(): void {
         this.input.style.height = 'auto';
-        this.input.style.height = `${Math.min(220, this.input.scrollHeight)}px`;
+        this.input.style.height = `${Math.max(88, Math.min(360, this.input.scrollHeight))}px`;
+        if (this.anchor && this.opts) {
+            this.placeBy(this.anchor);
+        }
         this.opts?.resized?.(this.el.offsetHeight);
     }
 }
