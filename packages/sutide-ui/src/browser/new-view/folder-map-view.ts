@@ -42,8 +42,6 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const SLOW = 'cubic-bezier(.45,0,.25,1)';
 /* timings, from the prototype's T */
 const T = { camera: 380, layerMove: 420, pathBack: 480, nodeIn: 280, nodeDelay: 60, spring: 19, zDive: 460, zFar: 0.5, zNear: 1.9, toast: 1400 };
-/** F F / D D: a second press within this many ms */
-const D_WAIT = 150;
 /** Folders with more children than this only keep the rows near the screen in the DOM. */
 const ALL_ROWS = 400;
 
@@ -67,9 +65,9 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="d">d</kbd> Atlas View · <kbd data-k="f">f</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="f">f</kbd> Folder View · <kbd data-k="f">ff</kbd> File View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="d">d</kbd> Folder View · <kbd data-k="d">dd</kbd> Atlas View · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
+    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
     code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
@@ -132,8 +130,6 @@ export class FolderMapView implements AtlasHost {
 
     /* moves that can be taken over */
     protected fly: { lv: Leave; arr: Animation; at: number } | undefined;
-    protected fWait = 0;
-    protected dWait = 0;
 
     /* jump list */
     protected jl: Place[] = [];
@@ -785,9 +781,9 @@ export class FolderMapView implements AtlasHost {
             this.toggleIgnored();
             return true;
         }
-        if (k === 'd' || k === 'f') {
+        if ((k === 's' || k === 'd' || k === 'f') && !event.shiftKey) {
             this.pressKey(k);
-            k === 'd' ? this.keyD() : this.keyF();
+            k === 's' ? this.keyS() : k === 'd' ? this.keyD() : this.keyF();
             return true;
         }
         if (event.shiftKey && this.leaf.isOpen && ['h', 'j', 'k', 'l'].includes(k)) {
@@ -800,7 +796,7 @@ export class FolderMapView implements AtlasHost {
         this.pressKey(k);
         if (this.leaf.isOpen) {
             if (k === 'h') {
-                this.flash('D Folder View · DD Atlas View');
+                this.flash('D Folder View · S Atlas View');
                 return true;
             }
             return this.leaf.key(k);
@@ -816,68 +812,52 @@ export class FolderMapView implements AtlasHost {
         return true;
     }
 
-    /** F: one view in. On a file in the Atlas it waits a moment for a second F (straight to the File View). */
+    /** S: the Atlas View, from any view. */
+    protected keyS(): void {
+        if (this.leaf.isOpen) {
+            this.leafToAtlas();
+        } else if (this.zoom) {
+            this.flash('Already in the Atlas View');
+        } else {
+            this.zoomOut();
+        }
+    }
+
+    /** D: the Folder View, on the item you're on. */
+    protected keyD(): void {
+        if (this.leaf.isOpen) {
+            this.leaf.close();
+        } else if (this.zoom) {
+            const it = this.atlas.focused;
+            if (it) {
+                this.zoomTo(it.path, false);
+            }
+        } else {
+            this.flash('Already in the Folder View');
+        }
+    }
+
+    /** F: the File View, on a file, straight from the Atlas or the Folder View. */
     protected keyF(): void {
         if (this.leaf.isOpen) {
+            this.flash('Already in the File View');
             return;
         }
         if (this.zoom) {
             const it = this.atlas.focused;
-            if (!it) {
-                return;
-            }
-            if (this.fWait) {
-                window.clearTimeout(this.fWait);
-                this.fWait = 0;
+            if (it?.file) {
                 this.zoomTo(it.path, true);
-                return;
+            } else if (it) {
+                this.flash('F opens a file · D Folder View');
             }
-            if (it.file) {
-                this.fWait = window.setTimeout(() => {
-                    this.fWait = 0;
-                    if (this.zoom) {
-                        this.zoomTo(this.atlas.focused!.path, false);
-                    }
-                }, D_WAIT);
-                return;
-            }
-            this.zoomTo(it.path, false);
             return;
         }
-        /* a second F just after the Atlas -> Folder View dive started: the file straight away */
         const it = this.C[this.fi];
         if (it?.file) {
             this.openFile(it.e, this.graphRects());
         } else {
-            this.flash('Already in the Folder View · F on a file opens it');
+            this.flash('F opens a file · l goes into the folder');
         }
-    }
-
-    /** D: one view out. In the File View it waits a moment for a second D (straight to the Atlas). */
-    protected keyD(): void {
-        if (this.leaf.isOpen) {
-            if (this.leaf.inCode) {
-                return;
-            }
-            if (this.dWait) {
-                window.clearTimeout(this.dWait);
-                this.dWait = 0;
-                this.leafToAtlas();
-                return;
-            }
-            this.dWait = window.setTimeout(() => {
-                this.dWait = 0;
-                if (this.leaf.isOpen && !this.leaf.inCode) {
-                    this.leaf.close();
-                }
-            }, D_WAIT);
-            return;
-        }
-        if (this.zoom) {
-            this.flash('Already showing the whole project');
-            return;
-        }
-        this.zoomOut();
     }
 
     protected go(k: string): void {
@@ -1229,7 +1209,7 @@ export class FolderMapView implements AtlasHost {
         this.fly = dir === 'in' ? { lv, arr, at: performance.now() } : undefined;
     }
 
-    /** D: out to the Atlas View, on the item you were on. */
+    /** S: out to the Atlas View, on the item you were on. */
     protected zoomOut(given?: Leave, at?: string): void {
         const path = at ?? this.here().path;
         if (!given) {
@@ -1250,7 +1230,7 @@ export class FolderMapView implements AtlasHost {
         this.model.loadTree().catch(() => undefined);
     }
 
-    /** F: into the Folder View on `path`; `openIt` = F F on a file, straight on into the File View. */
+    /** D: into the Folder View on `path`; `openIt` (F on a file): straight on into the File View. */
     protected async zoomTo(path: string, openIt: boolean): Promise<void> {
         this.mark();
         const lv = this.leave();
@@ -1261,7 +1241,7 @@ export class FolderMapView implements AtlasHost {
         this.drawFocus(false);
         const it = this.C[this.fi];
         if (openIt && it?.file) {
-            /* F F: the File View itself comes in; the Folder View is never shown */
+            /* F: the File View itself comes in; the Folder View is never shown */
             this.jbusy = true;
             try {
                 this.openFile(it.e);
@@ -1275,7 +1255,7 @@ export class FolderMapView implements AtlasHost {
         this.prefetch();
     }
 
-    /** D D: the File View, exactly as it looks, dives out while the Atlas comes in. */
+    /** S from the File View: it dives out, exactly as it looks, while the Atlas comes in. */
     protected leafToAtlas(): void {
         const path = this.leaf.current?.path ?? '';
         this.mark();

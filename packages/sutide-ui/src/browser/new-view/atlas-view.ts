@@ -640,7 +640,7 @@ export class AtlasView {
             this.zf = it.pi;
         } else if (k === 'l') {
             if (it.file) {
-                return 'F Folder View · FF File View';
+                return 'D Folder View · F File View';
             }
             if (!it.kids.length) {
                 return `${it.e.name} is empty`;

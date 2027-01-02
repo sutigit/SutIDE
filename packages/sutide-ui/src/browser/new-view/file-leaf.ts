@@ -9,7 +9,7 @@
 // Keys (Ben's mapping): in the tree j/k move, l on a file goes into the code,
 // l on a folder goes into it in the Folder View; ⇧J/⇧K scroll the code, ⇧H/⇧L
 // pan it. In the code (the "Editor View") h at the start of a line goes back
-// to the tree; Esc stays vim's. D / DD leave (handled by the view). ⌘S saves.
+// to the tree; Esc stays vim's. S / D leave (handled by the view). ⌘S saves.
 //
 // One Monaco editor is reused for every file; each file keeps its own text
 // model, so unsaved changes, undo history, cursor and scroll survive moving
@@ -298,7 +298,7 @@ export class FileLeaf {
                 this.diff?.setSplit(b.dataset.dv === 'split');
             }
         });
-        this.headEl.addEventListener('click', () => this.flash('D Folder View · DD Atlas View'));
+        this.headEl.addEventListener('click', () => this.flash('D Folder View · S Atlas View'));
         /* clicking the code goes into it, like l */
         this.codeEl.addEventListener('mousedown', () => {
             if (this._open && !this.inEditor && this.shown) {
