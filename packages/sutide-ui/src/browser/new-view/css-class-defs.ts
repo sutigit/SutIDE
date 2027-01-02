@@ -2,7 +2,7 @@
 // gd on a CSS class name: no language server links a class in the markup or the
 // script (className="card", class="card", clsx('card'), styles.card) to the rule
 // that styles it, so SutIDE finds it: a ripgrep search of the project's CSS, SCSS,
-// Sass and Less files for the selector (git-ignored files left out), and for BEM
+// Sass and Less files for the selector (git-ignored files, packages and build output left out), and for BEM
 // names also the nested `&__title` under `.card`. A CSS module (styles.card) looks
 // only in the file it imports.
 //
@@ -38,6 +38,9 @@ export interface ClassAt {
 const STYLE_LANGS = new Set(['css', 'scss', 'sass', 'less']);
 const STYLE_FILE = /\.(css|scss|sass|less)$/i;
 const GLOBS = ['*.css', '*.scss', '*.sass', '*.less'];
+/** never the source of a rule: installed packages, build output, caches, minified copies (even when git keeps them) */
+const SKIP = ['node_modules', 'bower_components', 'jspm_packages', 'dist', 'build', 'out', 'coverage', '.next', '.nuxt', '.svelte-kit',
+    '.angular', '.output', '.cache', '.parcel-cache', '.turbo', '.vercel', '.yarn', 'storybook-static', '*.min.css', '*.bundle.css', '*.css.map'];
 /** words before a string that make it a list of classes */
 const CLASS_HINT = /(\bclass(Name|List|es)?\b|\bclsx\b|\bclassnames\b|\bcn\b|\bcx\b|\bcva\b|\btw\b|\bngClass\b|:class\b|class:)[^;{}]*$/i;
 
@@ -156,7 +159,7 @@ export class CssClassDefs {
                     }
                 },
                 onDone: () => { window.clearTimeout(timer); finish(); }
-            }, { useRegExp: true, matchCase: true, include, maxResults: 200 }).then(n => { id = n; }, () => { window.clearTimeout(timer); finish(); });
+            }, { useRegExp: true, matchCase: true, include, exclude: only ? undefined : SKIP, maxResults: 200 }).then(n => { id = n; }, () => { window.clearTimeout(timer); finish(); });
         });
     }
 
