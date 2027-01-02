@@ -412,6 +412,7 @@ export class FileLeaf {
                 if (this.items[this.idx]?.isDir) {
                     this.enterFolder();
                 } else {
+                    this.cursorOnScreen();
                     this.setInEditor(true, true);
                 }
                 break;
@@ -983,6 +984,30 @@ export class FileLeaf {
         }
     }
     protected slideTimer = 0;
+
+    /** Going into the code after scrolling the File View: a cursor that is off screen comes to the row nearest the middle, so the view doesn't move. */
+    protected cursorOnScreen(): void {
+        const control = this.editor?.getControl();
+        const model = control?.getModel();
+        const pos = control?.getPosition();
+        if (!control || !model || !pos) {
+            return;
+        }
+        const top = control.getScrollTop();
+        const height = control.getLayoutInfo().height;
+        const lh = control.getOption(66 /* lineHeight */) as unknown as number || 20;
+        const y = control.getTopForLineNumber(pos.lineNumber);
+        if (y >= top && y + lh <= top + height) {
+            return;
+        }
+        const mid = top + height / 2;
+        const lines = control.getVisibleRanges().flatMap(r => Array.from({ length: r.endLineNumber - r.startLineNumber + 1 }, (_, i) => r.startLineNumber + i));
+        const line = lines.find(n => control.getTopForLineNumber(n) + lh > mid) ?? lines[lines.length - 1];
+        if (!line) {
+            return;
+        }
+        control.setPosition({ lineNumber: line, column: model.getLineFirstNonWhitespaceColumn(line) || 1 });
+    }
 
     /** l on a folder of the tree: into it in the Folder View. */
     protected enterFolder(): void {
