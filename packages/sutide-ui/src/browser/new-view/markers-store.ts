@@ -155,7 +155,7 @@ export class MarkersStore {
             return;
         }
         this.listening = true;
-        this.follow.owns(path => [...this.marks.keys()].some(p => p === path || p.startsWith(path + '/')));
+        this.follow.owns(() => this.marks.keys());
         this.follow.onDidMove(({ from, to }) => this.move(from, to));
         this.fileService.onDidFilesChange(e => {
             const dir = this.dir;

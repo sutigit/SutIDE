@@ -39,8 +39,8 @@ export class NotesStore {
 
     @postConstruct()
     protected init(): void {
-        const inside = (keys: Iterable<string>, path: string) => [...keys].some(p => p === path || p.startsWith(path + '/'));
-        this.follow.owns(path => inside(this.files.keys(), path) || inside(this.folders.keys(), path));
+        this.follow.owns(() => this.files.keys());
+        this.follow.owns(() => this.folders.keys());
         this.follow.onDidMove(({ from, to }) => this.move(from, to));
     }
 

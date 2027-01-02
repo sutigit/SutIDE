@@ -32,8 +32,8 @@ export class PathFollow {
 
     protected root: URI | undefined;
     protected listening = false;
-    /** each store says whether a path, or something inside it, carries its data */
-    protected readonly owners: ((path: string) => boolean)[] = [];
+    /** each store's paths that carry its data */
+    protected readonly owners: (() => Iterable<string>)[] = [];
     protected removed = new Set<string>();
     protected added = new Set<string>();
     protected timer = 0;
@@ -48,12 +48,23 @@ export class PathFollow {
         this.listen();
     }
 
-    owns(has: (path: string) => boolean): void {
-        this.owners.push(has);
+    owns(paths: () => Iterable<string>): void {
+        this.owners.push(paths);
     }
 
-    protected carries(path: string): boolean {
-        return this.owners.some(has => has(path));
+    /** Which of these paths carry data, or hold something that does. One look at the data, however many paths. */
+    protected carrying(paths: Set<string>): Set<string> {
+        const hit = new Set<string>();
+        for (const owned of paths.size ? this.owners : []) {
+            for (const own of owned()) {
+                for (let p = own; p; p = parentOf(p)) {
+                    if (paths.has(p)) {
+                        hit.add(p);
+                    }
+                }
+            }
+        }
+        return hit;
     }
 
     protected rel(uri: URI): string | undefined {
@@ -72,24 +83,25 @@ export class PathFollow {
             }
             const from = this.rel(e.resource);
             const to = e.target && this.rel(e.target.resource);
-            if (from && to && from !== to && this.carries(from)) {
+            if (from && to && from !== to && this.carrying(new Set([from])).size) {
                 this.onDidMoveEmitter.fire({ from, to });
             }
         });
         this.fileService.onDidFilesChange(e => {
+            const deleted = new Set<string>();
             for (const c of e.changes) {
                 const p = this.rel(c.resource);
                 if (!p) {
                     continue;
                 }
                 if (c.type === FileChangeType.DELETED) {
-                    if (this.carries(p)) {
-                        this.removed.add(p);
-                    }
+                    deleted.add(p);
                 } else if (c.type === FileChangeType.ADDED) {
                     this.added.add(p);
                 }
             }
+            const carrying = this.carrying(deleted);
+            deleted.forEach(p => carrying.has(p) && this.removed.add(p));
             if (this.removed.size || this.added.size) {
                 /* one batch per burst of changes (a branch switch is many) */
                 window.clearTimeout(this.timer);
@@ -105,7 +117,7 @@ export class PathFollow {
         this.removed.clear();
         this.added.clear();
         const root = this.root;
-        if (!root || !removed.length) {
+        if (!root || !removed.length || !added.length) {
             return;
         }
         const done: string[] = [];

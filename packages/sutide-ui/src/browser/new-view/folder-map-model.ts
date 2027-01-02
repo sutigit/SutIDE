@@ -30,6 +30,21 @@ export interface MapEntry {
     ghost?: boolean;
 }
 
+/** An entry inside a folder. Its URI is made when it is asked for: a big project has far more entries than are ever opened. */
+class ChildEntry implements MapEntry {
+    readonly path: string;
+    ignored = false;
+    protected _uri: URI | undefined;
+
+    constructor(protected readonly dir: MapEntry, readonly name: string, readonly isDir: boolean, readonly ghost?: boolean) {
+        this.path = dir.path ? `${dir.path}/${name}` : name;
+    }
+
+    get uri(): URI {
+        return this._uri ??= this.dir.uri.resolve(this.name);
+    }
+}
+
 export interface FolderCounts {
     folders: number;
     files: number;
@@ -41,6 +56,16 @@ const LOAD_CONCURRENCY = 24;
 const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** folders first, then by name */
 const sorted = (list: MapEntry[]) => list.sort((a, b) => (a.isDir === b.isDir ? COLLATOR.compare(a.name, b.name) : a.isDir ? -1 : 1));
+
+/** Is the path one of these folders, or inside one ('' is the whole project)? */
+const within = (path: string, dirs: Set<string>): boolean => {
+    for (let p = path; p; p = parentOf(p)) {
+        if (dirs.has(p)) {
+            return true;
+        }
+    }
+    return dirs.has('');
+};
 
 @injectable()
 export class FolderMapModel {
@@ -65,6 +90,8 @@ export class FolderMapModel {
     protected generation = 0;
 
     protected readonly listings = new Map<string, MapEntry[]>();
+    /** each listing without its ignored entries, made once: a listing is replaced, never changed */
+    protected visible = new WeakMap<MapEntry[], MapEntry[]>();
     protected readonly pending = new Map<string, Promise<MapEntry[]>>();
     protected excludes: ParsedExpression | undefined;
     /** .gitignore files of the root and its parents up to the git repository root, with the root's path inside each. */
@@ -119,10 +146,18 @@ export class FolderMapModel {
 
     // ---------------------------------------------------------------- queries
 
-    /** Visible entries of a loaded folder, folders first, or undefined while not loaded. */
-    children(path: string): MapEntry[] | undefined {
+    /** Visible entries of a loaded folder, folders first, or undefined while not loaded. The same list until something in it changes. */
+    children(path: string): readonly MapEntry[] | undefined {
         const all = this.listings.get(path);
-        return all && (this._showIgnored ? all : all.filter(e => !e.ignored));
+        if (!all || this._showIgnored) {
+            return all;
+        }
+        let list = this.visible.get(all);
+        if (!list) {
+            list = all.some(e => e.ignored) ? all.filter(e => !e.ignored) : all;
+            this.visible.set(all, list);
+        }
+        return list;
     }
 
     counts(path: string): FolderCounts | undefined {
@@ -251,17 +286,19 @@ export class FolderMapModel {
                 // unreadable: no rules
             }
         }
-        const list = (raw ?? []).map(([name, isDir]) => {
-            const path = entry.path ? `${entry.path}/${name}` : name;
-            const e: MapEntry = { path, name, uri: entry.uri.resolve(name), isDir, ignored: false };
-            e.ignored = this.isIgnored(e);
-            return e;
-        });
+        const list = (raw ?? []).map(([name, isDir]) => this.child(entry, name, isDir));
         this.pending.delete(entry.path);
         this.listings.set(entry.path, this.withGhosts(entry, list));
     }
 
-    async ensureFolder(entry: MapEntry): Promise<MapEntry[]> {
+    /** An entry read from disk, with the ignore rules as they are now. */
+    protected child(dir: MapEntry, name: string, isDir: boolean): MapEntry {
+        const e = new ChildEntry(dir, name, isDir);
+        e.ignored = this.isIgnored(e);
+        return e;
+    }
+
+    async ensureFolder(entry: MapEntry): Promise<readonly MapEntry[]> {
         await this.load(entry);
         return this.children(entry.path) ?? [];
     }
@@ -301,7 +338,7 @@ export class FolderMapModel {
         if (entry.ghost) {
             /* a removed folder: what it held in the last commit */
             const raw = await this.git.headList(entry.path);
-            return sorted(raw.map(([name, isDir]) => ({ path: `${entry.path}/${name}`, name, uri: entry.uri.resolve(name), isDir, ignored: false, ghost: true })));
+            return sorted(raw.map(([name, isDir]) => new ChildEntry(entry, name, isDir, true)));
         }
         try {
             const stat = await this.fileService.resolve(entry.uri);
@@ -315,13 +352,7 @@ export class FolderMapModel {
                     // unreadable: no rules
                 }
             }
-            const list = (stat.children ?? []).map(child => {
-                const path = entry.path ? `${entry.path}/${child.name}` : child.name;
-                const e: MapEntry = { path, name: child.name, uri: child.resource, isDir: child.isDirectory, ignored: false };
-                e.ignored = this.isIgnored(e);
-                return e;
-            });
-            return this.withGhosts(entry, list);
+            return this.withGhosts(entry, (stat.children ?? []).map(child => this.child(entry, child.name, child.isDirectory)));
         } catch {
             return this.withGhosts(entry, []);
         }
@@ -367,9 +398,12 @@ export class FolderMapModel {
             if (this.gitignores.some(g => g.matcher.ignores(g.prefix + rel))) {
                 return true;
             }
-            for (const [dir, matcher] of this.nestedGitignores) {
-                if (entry.path.startsWith(dir + '/') && matcher.ignores(rel.slice(dir.length + 1))) {
-                    return true;
+            if (this.nestedGitignores.size) {
+                /* the folders the entry is in, outermost first */
+                for (let i = entry.path.indexOf('/'); i > 0; i = entry.path.indexOf('/', i + 1)) {
+                    if (this.nestedGitignores.get(entry.path.slice(0, i))?.ignores(rel.slice(i + 1))) {
+                        return true;
+                    }
                 }
             }
             return false;
@@ -379,6 +413,7 @@ export class FolderMapModel {
     }
 
     protected reflagAll(): void {
+        this.visible = new WeakMap();
         for (const list of this.listings.values()) {
             for (const e of list) {
                 e.ignored = this.isIgnored(e);
@@ -398,7 +433,7 @@ export class FolderMapModel {
             const have = new Set(list.map(e => e.name));
             for (const [name, isDir] of g) {
                 if (!have.has(name)) {
-                    list.push({ path: dir.path ? `${dir.path}/${name}` : name, name, uri: dir.uri.resolve(name), isDir, ignored: false, ghost: true });
+                    list.push(new ChildEntry(dir, name, isDir, true));
                 }
             }
         }
@@ -444,7 +479,8 @@ export class FolderMapModel {
         if (!root) {
             return;
         }
-        let changed = false;
+        /* folders whose listing goes, with everything below them: taken out in one pass, however many were removed */
+        const gone = new Set<string>();
         const reread = new Set<string>();
         for (const change of event.changes) {
             const rel = root.uri.relative(change.resource)?.toString();
@@ -460,28 +496,27 @@ export class FolderMapModel {
             const parent = parentOf(rel);
             if (rel.endsWith('/.gitignore')) {
                 /* a nested .gitignore changed: re-read that folder and everything below it */
-                for (const key of [...this.listings.keys()]) {
-                    if (key === parent || key.startsWith(parent + '/')) {
-                        this.listings.delete(key);
-                        changed = true;
-                    }
-                }
+                gone.add(parent);
             }
             /* something added or removed: read the folder again, keeping what is shown until the new listing is in */
-            if (rel !== '' && change.type !== FileChangeType.UPDATED && this.listings.has(parent)) {
+            if (rel !== '' && change.type !== FileChangeType.UPDATED && this.listings.has(parent) && !within(parent, gone)) {
                 reread.add(parent);
             }
             if (change.type === FileChangeType.DELETED) {
-                for (const key of [...this.listings.keys()]) {
-                    if (rel === '' || key === rel || key.startsWith(rel + '/')) {
-                        this.listings.delete(key);
-                        changed = true;
-                    }
-                }
+                gone.add(rel);
             }
         }
-        if (changed) {
-            this.fireChange(false);
+        if (gone.size) {
+            let changed = false;
+            for (const key of [...this.listings.keys()]) {
+                if (within(key, gone)) {
+                    this.listings.delete(key);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                this.fireChange(false);
+            }
         }
         for (const path of reread) {
             this.reread(path);

@@ -140,6 +140,8 @@ export class FileLeaf {
 
     protected dir = '';
     protected items: MapEntry[] = [];
+    /** the model's listing `items` was made from */
+    protected listed: readonly MapEntry[] | undefined;
     protected idx = 0;
     protected inEditor = false;
     protected _open = false;
@@ -311,7 +313,8 @@ export class FileLeaf {
         window.addEventListener('keyup', e => this.scrollKeyUp(e), true);
         window.addEventListener('blur', () => this.scrollStop());
         this.model.onDidChange(() => this._open && this.reloadItems());
-        this.model.onDidLoad(() => this._open && this.reloadItems());
+        /* more of the project was read: only a new listing of this folder changes the tree */
+        this.model.onDidLoad(() => this._open && this.model.children(this.dir) !== this.listed && this.reloadItems());
         this.fileService.onDidFilesChange(event => {
             const f = this.shownEntry();
             if (!f) {
@@ -544,7 +547,8 @@ export class FileLeaf {
 
     /** The folder's folders and files, folders first (the model's order). */
     protected list(entry: MapEntry): MapEntry[] {
-        const kids = [...(this.model.children(this.dir) ?? [])];
+        this.listed = this.model.children(this.dir);
+        const kids = [...(this.listed ?? [])];
         return kids.some(e => e.path === entry.path) ? kids : [...kids, entry];
     }
 
@@ -554,6 +558,7 @@ export class FileLeaf {
         if (!kids.length && !this.model.isFolder(this.dir) && this.dir !== '') {
             return;
         }
+        this.listed = this.model.children(this.dir);
         this.items = kids.some(e => e.path === cur.path) ? [...kids] : [...kids, cur];
         this.idx = this.items.findIndex(f => f.path === cur.path);
         this.renderHead();
