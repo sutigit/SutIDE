@@ -12,6 +12,8 @@ export const SUTIDE_J_UP = 'sutide.keys.jMovesUp';
 export const SUTIDE_AI_PROVIDER = 'sutide.ai.provider';
 export const SUTIDE_AI_MODEL = 'sutide.ai.model';
 export const SUTIDE_AI_EFFORT = 'sutide.ai.effort';
+/** files and folders the project's .gitignore leaves out: shown on the map or not */
+export const SUTIDE_SHOW_IGNORED = 'sutide.map.showIgnoredFiles';
 /** how many nodes the AI works on at once (⌘I on nodes); more wait their turn */
 export const SUTIDE_NODE_JOBS = 'sutide.ai.nodeJobsAtOnce';
 
@@ -22,6 +24,11 @@ export const sutidePreferenceSchema: PreferenceSchema = {
             type: 'boolean',
             default: true,
             description: 'In the New view (folder map, file list and vim), j moves up and k moves down. Turn off for vim\'s usual j down, k up.'
+        },
+        [SUTIDE_SHOW_IGNORED]: {
+            type: 'boolean',
+            default: false,
+            description: 'Show the files and folders the project\'s .gitignore leaves out (node_modules, build output…) in the Atlas, Folder View and File View.'
         },
         [SUTIDE_AI_PROVIDER]: {
             type: 'string',

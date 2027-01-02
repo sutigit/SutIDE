@@ -8,7 +8,7 @@
 //
 // Keys (Ben's mapping, the reverse of vim's j/k): j up, k down, h left, l right.
 // ⌃O / ⌃I walk back and forward through the places you jumped from.
-// "." shows or hides ignored files. Space does not navigate.
+// Ignored files are a setting (Settings → SutIDE). Space does not navigate.
 //
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
 // *****************************************************************************
@@ -34,6 +34,8 @@ import { AtlasHost, AtlasView, FOCUS, fileIcon, folderIcon } from './atlas-view.
 import { NodeJobs, SutideNodeAiClientImpl } from './node-jobs.js';
 export { kindOf };
 import '../../../src/browser/new-view/new-view.css';
+import { PreferenceService } from '@theia/core/lib/common/preferences';
+import { SUTIDE_SHOW_IGNORED } from '../sutide-preferences.js';
 
 /* Folder View layout, from the prototype: 96 px between columns */
 const W = 220, H = 48, FH = 38, EH = 34, GAP = 10, CX = 316;
@@ -64,11 +66,16 @@ interface Leave { ghost: HTMLElement; from: { x: number; y: number } }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+/* key caps as printed on the keyboard: always capitals, with ⇧ ⌘ ⌥ ⌃ written out when a key needs one (Ben, 2 Jan) */
+const K = (k: string, cap = k.toUpperCase()) => `<kbd data-k="${k}">${cap}</kbd>`;
+const MOVE = `${K('h')}${K('j')}${K('k')}${K('l')} move`;
+const TAIL = `${K('s')} Atlas · ${K('d')} Folder · ${K('f')} File · ${K('n', '⌘N')} note · ${K('m', '⌘M')} marker · ${K('i', '⌘I')} code / ask · `
+    + `${K('^o', '⌃O')} / ${K('^i', '⌃I')} back / forward · <kbd>⌘L</kbd> AI chat`;
 const KEYS: Record<string, string> = {
-    folder: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    atlas: '<kbd data-k="h">h</kbd><kbd data-k="j">j</kbd><kbd data-k="k">k</kbd><kbd data-k="l">l</kbd> move · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    tree: '<kbd data-k="j">j</kbd><kbd data-k="k">k</kbd> move · <kbd data-k="l">l</kbd> into the code · <kbd data-k="H">H</kbd><kbd data-k="J">J</kbd><kbd data-k="K">K</kbd><kbd data-k="L">L</kbd> pan · <kbd data-k="s">s</kbd> Atlas · <kbd data-k="d">d</kbd> Folder · <kbd data-k="f">f</kbd> File · <kbd data-k="n">⌘N</kbd> note · <kbd data-k="m">⌘M</kbd> marker · <kbd data-k="i">⌘I</kbd> code / ask · <kbd data-k="^o">⌃O</kbd> / <kbd data-k="^i">⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat',
-    code: '<kbd>h</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
+    folder: `${MOVE} · ${TAIL}`,
+    atlas: `${MOVE} · ${TAIL}`,
+    tree: `${K('j')}${K('k')} move · ${K('l')} into the code · ${K('H', '⇧H')}${K('J', '⇧J')}${K('K', '⇧K')}${K('L', '⇧L')} pan · ${TAIL}`,
+    code: '<kbd>H</kbd> at the line start back to the tree · <kbd>⌘N</kbd> line note · <kbd>⌃O</kbd> / <kbd>⌃I</kbd> back / forward · <kbd>⌘L</kbd> AI chat · <button class="sm-vimkeys" type="button" tabindex="-1">the editor uses vim keys ↗</button>'
 };
 
 /** the focus spot's move when the box of ⌘I on a node opens or closes */
@@ -88,6 +95,7 @@ export class FolderMapView implements AtlasHost {
     @inject(NodeJobs) readonly jobs: NodeJobs;
     @inject(SutideNodeAiClientImpl) protected readonly nodeAiClient: SutideNodeAiClientImpl;
     @inject(GitState) readonly git: GitState;
+    @inject(PreferenceService) protected readonly preferences: PreferenceService;
     protected noteBox: NoteBox;
     protected picker: MarkerPicker;
     protected legend: MarkerLegend;
@@ -99,7 +107,6 @@ export class FolderMapView implements AtlasHost {
     protected mainEl: HTMLElement;
     protected titleText: HTMLElement;
     protected lvlEl: HTMLElement;
-    protected ignoredBtn: HTMLButtonElement;
     protected toastEl: HTMLElement;
     protected keysEl: HTMLElement;
     protected emptyEl: HTMLElement;
@@ -147,7 +154,6 @@ export class FolderMapView implements AtlasHost {
             <div class="sm-main">
             <div class="sm-title"><b></b></div>
             <div class="sm-lvl" aria-hidden="true"><svg width="30" height="24" viewBox="0 0 32 26"><path data-v="file" d="M2 19L16 14L30 19L16 24Z"/><path data-v="folder" d="M2 13L16 8L30 13L16 18Z"/><path data-v="atlas" d="M2 7L16 2L30 7L16 12Z"/></svg><span></span></div>
-            <button class="sm-ignored" type="button" tabindex="-1" title="Show or hide ignored files (.)"></button>
             <div class="sm-stage"><div class="sm-graph"></div></div>
             <div class="sm-empty"></div>
             <div class="sm-status"></div>
@@ -176,7 +182,6 @@ export class FolderMapView implements AtlasHost {
         this.nodeAiClient.unsaved = () => this.leaf.unsaved;
         this.titleText = q('.sm-title b');
         this.lvlEl = q('.sm-lvl');
-        this.ignoredBtn = q('.sm-ignored');
         this.stage = q('.sm-stage');
         this.graph = q('.sm-graph');
         this.emptyEl = q('.sm-empty');
@@ -198,7 +203,11 @@ export class FolderMapView implements AtlasHost {
                 this.flash('A guide to the vim keys is coming · for now they work as in vim');
             }
         });
-        this.ignoredBtn.addEventListener('click', () => { this.toggleIgnored(); this.focusHost(); });
+        /* ignored files: a setting (Settings → SutIDE), no button */
+        const applyIgnored = () => { this.model.showIgnored = this.preferences.get<boolean>(SUTIDE_SHOW_IGNORED) ?? false; };
+        applyIgnored();
+        this.preferences.ready.then(applyIgnored);
+        this.toDispose.push(this.preferences.onPreferenceChanged(e => e.preferenceName === SUTIDE_SHOW_IGNORED && applyIgnored()));
         this.emptyEl.addEventListener('click', e => this.onEmptyClick(e));
         let wh = '';
         const ro = new ResizeObserver(() => {
@@ -671,7 +680,8 @@ export class FolderMapView implements AtlasHost {
         const el = this.titleText, segs = this.titleSegs;
         el.textContent = segs.join(' / ');
         el.title = segs.join(' / ');
-        const max = this.ignoredBtn.getBoundingClientRect().left - el.getBoundingClientRect().left - 32;
+        const right = document.querySelector('.sutide-switch-host')?.getBoundingClientRect().left ?? this.mainEl.getBoundingClientRect().right;
+        const max = right - el.getBoundingClientRect().left - 32;
         if (max <= 0) {
             return;
         }
@@ -697,14 +707,6 @@ export class FolderMapView implements AtlasHost {
         if (!root) {
             this.titleText.textContent = '';
         }
-        this.ignoredBtn.textContent = this.model.showIgnored ? 'Ignored shown' : 'Ignored hidden';
-        this.ignoredBtn.classList.toggle('on', this.model.showIgnored);
-    }
-
-    protected toggleIgnored(): void {
-        this.model.showIgnored = !this.model.showIgnored;
-        this.flash(this.model.showIgnored ? 'Showing ignored files' : 'Hiding ignored files');
-        this.updateChrome();
     }
 
     // ------------------------------------------------------------------ no project
@@ -775,11 +777,6 @@ export class FolderMapView implements AtlasHost {
         let k = k0;
         if (!jUp && (k === 'j' || k === 'k')) {
             k = k === 'j' ? 'k' : 'j';
-        }
-        if (k === '.') {
-            this.pressKey('.');
-            this.toggleIgnored();
-            return true;
         }
         if ((k === 's' || k === 'd' || k === 'f') && !event.shiftKey) {
             this.pressKey(k);
