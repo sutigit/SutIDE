@@ -7,6 +7,8 @@
 import { ContainerModule, injectable, inject } from '@theia/core/shared/inversify';
 import { CommonFrontendContribution, FrontendApplicationContribution } from '@theia/core/lib/browser';
 import { SutideCommonFrontendContribution } from './view-switcher/sutide-common-contribution.js';
+import { QuickFileOpenService } from '@theia/file-search/lib/browser/quick-file-open';
+import { SutideQuickFileOpen } from './view-switcher/sutide-quick-file-open.js';
 import { MonacoThemingService } from '@theia/monaco/lib/browser/monaco-theming-service';
 import lightPlus from '@theia/monaco/data/monaco-themes/vscode/light_plus.json' with { type: 'json' };
 import lightVs from '@theia/monaco/data/monaco-themes/vscode/light_vs.json' with { type: 'json' };
@@ -90,6 +92,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(SutideViewService).toSelf().inSingletonScope();
     /* quitting with unsaved files asks once: SutIDE's question covers Classic tabs too */
     rebind(CommonFrontendContribution).to(SutideCommonFrontendContribution).inSingletonScope();
+    /* ⌘P in the New view opens the file in its own views */
+    rebind(QuickFileOpenService).to(SutideQuickFileOpen).inSingletonScope();
     bind(SutideViewContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(SutideViewContribution);
     bind(CommandContribution).toService(SutideViewContribution);

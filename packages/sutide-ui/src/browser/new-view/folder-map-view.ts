@@ -1363,6 +1363,24 @@ export class FolderMapView implements AtlasHost {
         await this.goPlace({ v: 'code', path, line: to.line, column: to.column });
     }
 
+    /** ⌘P: a file picked from the search, as a jump (⌃O comes back); with a line, straight into the code there. */
+    async openFound(uri: URI, at?: { line: number; column: number }): Promise<void> {
+        const root = this.model.root;
+        const rel = root && root.uri.path.relative(uri.path);
+        if (!root || rel === undefined) {
+            this.flash('That file is outside this project');
+            return;
+        }
+        const path = rel.toString();
+        const entry = await this.entryAt(path);
+        if (!entry) {
+            this.flash(`${path} isn't on the map`);
+            return;
+        }
+        this.mark();
+        await this.goPlace(at ? { v: 'code', path, line: at.line, column: at.column } : { v: 'file', path });
+    }
+
     /** The entry at a path, reading the folders on the way if they haven't been read yet. */
     protected async entryAt(path: string): Promise<MapEntry | undefined> {
         const parts = path.split('/');
