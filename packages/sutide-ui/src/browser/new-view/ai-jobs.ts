@@ -301,14 +301,9 @@ export class AiJobs {
             }
             const clean = j.raw.replace(/^\s*```[\w+-]*\n/, '').replace(/\n?```\s*$/, '');
             const lines = clean.length ? clean.split('\n') : [];
-            j.out = this.indent(j, lines);
+            j.out = lines;
         }
         this.changedEmitter.fire(j);
-    }
-
-    /** The new code keeps the rows' indent when the engine wrote it flush left. */
-    protected indent(j: Job, lines: string[]): string[] {
-        return lines;
     }
 
     protected finish(j: Job, error?: string): void {

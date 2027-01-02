@@ -11,8 +11,6 @@
 .sutide-map .diff b { font-weight: 600; color: #30a46c; }
 .sutide-map .diff s { text-decoration: none; color: #e5484d; }
 .sutide-map .znode .diff { margin-left: auto; font-size: 9.5px; }
-.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff b { color: color-mix(in srgb, #30a46c 65%, #1c1c1e); }
-.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff s { color: color-mix(in srgb, #e5484d 65%, #1c1c1e); }
 
 /* ---------- the AI on a node: its mark takes the right slot (count, diff or kind) */
 .sutide-map .aiw > .badge,

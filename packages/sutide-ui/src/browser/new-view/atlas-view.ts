@@ -29,7 +29,6 @@ export interface AtlasHost {
     readonly host: HTMLElement;
     calm(): boolean;
     setTitle(view: string, path: string): void;
-    afterFocus(): void;
     /** whether a folder or file has a note */
     noted(path: string): boolean;
     readonly markers: MarkersStore;
@@ -293,7 +292,6 @@ export class AtlasView {
         }
     }
 
-    /** Sets the state classes on one column's rendered nodes and frames. */
     /** Notes changed: the note marks follow, without a re-render. */
     markNotes(): void {
         for (const col of this.cols ?? []) {
@@ -346,6 +344,7 @@ export class AtlasView {
         }
     }
 
+    /** Sets the state classes on one column's rendered nodes and frames. */
     protected classes(c: number): void {
         const col = this.cols[c], ZI = this.ZI, f = ZI[this.zf];
         if (!f) {
@@ -581,7 +580,6 @@ export class AtlasView {
         this.fade();
         this.h.setTitle('Atlas View', f.path);
         this.drawMinimap();
-        this.h.afterFocus();
     }
 
     /** A soft fade toward the top and bottom of the focused column, centred on the focus: a veil that only moves. */

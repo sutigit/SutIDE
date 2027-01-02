@@ -84,7 +84,6 @@ export class NodeAiBox {
             this.open();
             return true;
         }
-        const c = this.jobs.chat(this.at.path);
         if (isCmd(e) && !e.shiftKey && !e.altKey && k === 'i') {
             this.close();
             return true;
@@ -109,7 +108,6 @@ export class NodeAiBox {
             this.send();
             return true;
         }
-        void c;
         if (document.activeElement !== this.q) {
             /* the box takes every key: bring them back into its text box */
             this.q.focus({ preventScroll: true });

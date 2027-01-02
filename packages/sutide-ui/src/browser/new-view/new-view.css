@@ -129,15 +129,6 @@ body.sutide-mode-new #theia-app-shell {
   filter: drop-shadow(0 0 4px rgba(10, 132, 255, 0.6));
 }
 
-.sutide-map .sm-edges circle.port {
-  fill: #0a84ff;
-}
-
-.sutide-map .sm-edges circle.port.hot {
-  fill: #fff;
-  filter: drop-shadow(0 0 4px rgba(10, 132, 255, 0.9));
-}
-
 /* nodes */
 .sutide-map .node {
   position: absolute;
@@ -245,7 +236,6 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .node.ignored .t b { font-style: italic; color: var(--m-text-2); }
 
 /* focus and the active group */
-.sutide-map .node.dim { opacity: .4; }
 .sutide-map .node.focus {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   opacity: 1;

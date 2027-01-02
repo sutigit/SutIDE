@@ -698,7 +698,6 @@ export class FolderMapView implements AtlasHost {
         }
     }
 
-    afterFocus(): void { /* notes hook (step 7) */ }
 
     protected updateChrome(): void {
         const root = this.model.root;
@@ -1462,8 +1461,6 @@ export class FolderMapView implements AtlasHost {
         this.folderAt(to.path);
     }
 
-    // ------------------------------------------------------------------ the File View (the leaf)
-
     // ------------------------------------------------------------------ notes
 
     /** ⌘N on the focused node (Atlas, Folder View) or the focused item of the File View's tree. */
@@ -1472,19 +1469,7 @@ export class FolderMapView implements AtlasHost {
             this.noteBox.close();
             return;
         }
-        let entry: MapEntry | undefined, rect: DOMRect | undefined;
-        if (this.leaf.isOpen) {
-            entry = this.leaf.current;
-            rect = this.leaf.itemRect();
-        } else if (this.zoom) {
-            const f = this.atlas.focused;
-            entry = f && this.model.entry(f.path);
-            rect = this.atlas.focusRect();
-        } else if (!this.top || this.C.length) {
-            const it = this.C[this.fi] ?? this.P[0];
-            entry = it?.e;
-            rect = this.nodeEl(this.fi)?.getBoundingClientRect();
-        }
+        const { entry, rect } = this.focusedNode();
         if (!entry || !rect) {
             this.flash('Nothing here to note');
             return;
@@ -1546,21 +1531,24 @@ export class FolderMapView implements AtlasHost {
         return true;
     }
 
-    /** The focused node: Atlas, Folder View, or the File View's tree. */
-    protected pickTarget(): PickTarget | undefined {
-        let entry: MapEntry | undefined, rect: DOMRect | undefined;
+    /** The focused node and where it is on screen: Atlas, Folder View, or the File View's tree. */
+    protected focusedNode(): { entry?: MapEntry; rect?: DOMRect } {
         if (this.leaf.isOpen) {
-            entry = this.leaf.current;
-            rect = this.leaf.itemRect();
-        } else if (this.zoom) {
-            const f = this.atlas.focused;
-            entry = f && this.model.entry(f.path);
-            rect = this.atlas.focusRect();
-        } else if (!this.top || this.C.length) {
-            const it = this.C[this.fi] ?? this.P[0];
-            entry = it?.e;
-            rect = this.nodeEl(this.fi)?.getBoundingClientRect();
+            return { entry: this.leaf.current, rect: this.leaf.itemRect() };
         }
+        if (this.zoom) {
+            const f = this.atlas.focused;
+            return { entry: f && this.model.entry(f.path), rect: this.atlas.focusRect() };
+        }
+        if (!this.top || this.C.length) {
+            return { entry: (this.C[this.fi] ?? this.P[0])?.e, rect: this.nodeEl(this.fi)?.getBoundingClientRect() };
+        }
+        return {};
+    }
+
+    /** The focused node, for the marker picker and ⌘I. */
+    protected pickTarget(): PickTarget | undefined {
+        const { entry, rect } = this.focusedNode();
         if (!entry) {
             return undefined;
         }
@@ -1696,7 +1684,7 @@ export class FolderMapView implements AtlasHost {
         const to = this.closing;
         this.closing = undefined;
         if (!this.jbusy) {
-            this.mark2(file ?? path);
+            this.leafLeft(file ?? path);
         }
         this.zoom = false;
         if (enter !== undefined) {
@@ -1743,7 +1731,7 @@ export class FolderMapView implements AtlasHost {
     }
 
     /** Closing the file is a jump: the file is the place you leave. */
-    protected mark2(path: string): void {
+    protected leafLeft(path: string): void {
         this.pushPlace({ v: 'file', path });
     }
 

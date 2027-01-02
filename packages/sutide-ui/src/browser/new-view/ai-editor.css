@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0
  * ***************************************************************************** */
 
-.sutide-map .sl-editor { --ai-panel: #262629; --ai-field: #18181a; --ai-line: rgba(255, 255, 255, 0.12); }
+.sutide-map .sl-editor { --ai-panel: #262629; --ai-field: #18181a; }
 
 /* ---------- the prompt card, in a zone above its rows */
 .sutide-map .ai-zone { position: relative; overflow: hidden; }

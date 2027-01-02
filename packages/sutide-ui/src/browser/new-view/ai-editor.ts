@@ -273,11 +273,6 @@ export class AiEditor implements Disposable {
         return this.naturalH(v) - v.ansH + (v.ansWant ?? v.ansH);
     }
 
-    /**
-     * Where the view settles: an open prompt, or an Ask just sent, as central as possible with its card
-     * and rows (the card's top at least 8 px from the view's top; the rows clip at the bottom). Else the
-     * cursor row centred.
-     */
     /** The last sent Ask, when your cursor is on its first row with its answer open: the view settles on its card. */
     protected settleAsk(): Job | undefined {
         const j = this.lastAsk;
@@ -288,6 +283,11 @@ export class AiEditor implements Disposable {
         return line === this.jobs.span(j)[0] && this.askOpen(j) ? j : undefined;
     }
 
+    /**
+     * Where the view settles: an open prompt, or an Ask just sent, as central as possible with its card
+     * and rows (the card's top at least 8 px from the view's top; the rows clip at the bottom). Else the
+     * cursor row centred.
+     */
     protected aim(): number | undefined {
         const j = this.open ?? this.settleAsk();
         const v = j && this.views.get(j.id);
@@ -623,7 +623,6 @@ export class AiEditor implements Disposable {
         return line ? this.jobs.at(this.path ?? '', line) : undefined;
     }
 
-    /** Leaves the job's code for the line above or below it. */
     /** h at the start of the AI's rows: back to the tree, as from any line start (the job goes on). */
     protected leaveLeft(): void {
         const j = this.vc!.job, [a, z] = this.jobs.span(j);
@@ -634,6 +633,7 @@ export class AiEditor implements Disposable {
         this.host.toTree();
     }
 
+    /** Leaves the job's code for the line above or below it. */
     protected leave(d: -1 | 1): void {
         const j = this.vc!.job, [a, z] = this.jobs.span(j);
         const line = d < 0 ? a - 1 : z + 1;

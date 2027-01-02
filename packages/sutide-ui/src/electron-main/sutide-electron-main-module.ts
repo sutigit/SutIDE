@@ -23,7 +23,7 @@ export class SutideElectronMainApplication extends ElectronMainApplication {
     }
 }
 
-export default new ContainerModule((bind, unbind, isBound, rebind) => {
+export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(SutideElectronMainApplication).toSelf().inSingletonScope();
     rebind(ElectronMainApplication).toService(SutideElectronMainApplication);
 });

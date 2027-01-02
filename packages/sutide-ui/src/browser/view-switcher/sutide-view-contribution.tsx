@@ -91,7 +91,6 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
         this.viewService.onDidChangeMode(mode => mode === 'new' && this.takeFocus());
     }
 
-    /** Unsaved files in the New view: ask before quitting. */
     /** Unsaved files ask before quitting: Save, Don't Save or Cancel. A plain `true` here would cancel the quit with no dialog. */
     onWillStop(): OnWillStopAction<void> | undefined {
         const ai = this.leaf.aiUnreviewed;

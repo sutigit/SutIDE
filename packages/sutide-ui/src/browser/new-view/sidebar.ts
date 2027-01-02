@@ -12,7 +12,6 @@
 // *****************************************************************************
 
 import { inject, injectable } from '@theia/core/shared/inversify';
-import { Emitter, Event } from '@theia/core/lib/common/event';
 import { CommandService } from '@theia/core/lib/common/command';
 import { ApplicationShell } from '@theia/core/lib/browser/shell/application-shell';
 import { SutideViewService } from '../view-switcher/sutide-view-service.js';
@@ -46,8 +45,6 @@ export class Sidebar {
     protected host: HTMLElement;
     protected _page: Page = 'work';
 
-    protected readonly pageChanged = new Emitter<Page>();
-    readonly onDidChangePage: Event<Page> = this.pageChanged.event;
 
     get page(): Page { return this._page; }
 
@@ -97,7 +94,6 @@ export class Sidebar {
             const project = this.model.root?.name;
             this.pages.innerHTML = `<section class="sm-page" aria-label="${TITLES[page]}"><div class="pg-head"><b>${TITLES[page]}</b>${project ? `<span>${project.replace(/[&<>"']/g, '')}</span>` : ''}</div><p class="pg-empty">Nothing here yet.</p></section>`;
         }
-        this.pageChanged.fire(page);
     }
 
     /** Theia's own source control view, in the classic view (until the Source Control page, rock 25). */

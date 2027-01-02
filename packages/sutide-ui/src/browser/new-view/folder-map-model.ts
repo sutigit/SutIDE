@@ -505,11 +505,6 @@ export class FolderMapModel {
         this.fireChange(false);
     }
 
-    protected drop(path: string): boolean {
-        this.pending.delete(path);
-        return this.listings.delete(path);
-    }
-
     protected fireChange(now: boolean): void {
         window.clearTimeout(this.changeTimer);
         if (now) {

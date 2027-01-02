@@ -12,7 +12,6 @@
   --m-chrome: #1a1a1c;
   --m-chrome-hover: rgba(255, 255, 255, 0.06);
   --m-pill: #2a2a2d;
-  --m-pill-line: rgba(255, 255, 255, 0.09);
   --g-add: #30a46c;
   --g-del: #e5484d;
 }
@@ -106,8 +105,6 @@
 .sutide-map .diff.gst.new { color: var(--g-add); }
 .sutide-map .diff.gst.gone { color: var(--g-del); }
 .sutide-map .node .diff.gst, .sutide-map .ft-head .diff.gst { margin-left: auto; font-size: 11px; }
-.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff.gst.new { color: color-mix(in srgb, var(--g-add) 65%, #1c1c1e); }
-.sutide-map .zoomed .znode:not(.lit):not(.focus):not(.onpath) .diff.gst.gone { color: color-mix(in srgb, var(--g-del) 65%, #1c1c1e); }
 /* a removed node stays in place as a quiet ghost: faded, with a faint hatch instead of an edge */
 .sutide-map :is(.node, .znode, .ft-item, .ft-head).g-gone { opacity: .62; box-shadow: none; background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 5px, transparent 5px 10px); }
 .sutide-map :is(.node, .znode, .ft-item).g-gone.focus { opacity: .85; }

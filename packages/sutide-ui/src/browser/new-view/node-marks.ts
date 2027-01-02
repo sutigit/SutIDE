@@ -148,8 +148,3 @@ export function refreshAi(jobs: NodeJobs, el: HTMLElement, path: string): void {
         el.insertAdjacentHTML('beforeend', h);
     }
 }
-
-/** A node's health dot. Reserved for rock 21: no data yet. */
-export function healthHTML(_path: string): string {
-    return '';
-}

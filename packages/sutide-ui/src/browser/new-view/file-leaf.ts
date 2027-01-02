@@ -181,7 +181,6 @@ export class FileLeaf {
     get inCode(): boolean { return this._open && this.inEditor; }
     /** the focused item: a file, or a folder of the tree */
     get current(): MapEntry | undefined { return this._open ? this.items[this.idx] : undefined; }
-    /** where the cursor is, while in the code */
     /** the focused tree item on screen (a note box sits by it) */
     itemRect(): DOMRect | undefined {
         return this.itemsEl.querySelector('.ft-item.focus')?.getBoundingClientRect();
@@ -229,6 +228,7 @@ export class FileLeaf {
         }
     }
 
+    /** where the cursor is, while in the code */
     get codePlace(): CodePlace | undefined {
         const pos = this.inCode && this.shown ? this.editor?.getControl().getPosition() : undefined;
         return pos && this.shown ? { path: this.shown, line: pos.lineNumber, column: pos.column } : undefined;
