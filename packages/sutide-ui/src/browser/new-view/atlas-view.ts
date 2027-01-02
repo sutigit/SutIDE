@@ -102,6 +102,9 @@ export class AtlasView {
     protected onPath = new Set<number>();
     protected mini: HTMLCanvasElement | undefined;
     protected miniBase: HTMLCanvasElement | undefined;
+    protected vig: HTMLElement | undefined;
+    /** where the minimap's first column starts */
+    protected mx0 = 6;
     protected lineTimers: number[] = [];
 
     constructor(protected readonly h: AtlasHost) { }
@@ -674,11 +677,17 @@ export class AtlasView {
             main.appendChild(cv);
             this.miniBase = undefined;
         }
+        if (!this.vig || !this.vig.isConnected) {
+            /* the right side of the Atlas sinks into the dark, so the minimap stands out */
+            this.vig = document.createElement('div');
+            this.vig.className = 'sm-atlas-vig';
+            this.h.stage.appendChild(this.vig);
+        }
         const ZI = this.ZI;
         if (!ZI.length) {
             return;
         }
-        const W2 = 110, H2 = Math.min((this.h.stage.clientHeight || 600) - 20, 520), dpr = devicePixelRatio || 1;
+        const W2 = 130, H2 = Math.min((this.h.stage.clientHeight || 600) - 40, 620), dpr = devicePixelRatio || 1;
         if (cv.width !== W2 * dpr || cv.height !== H2 * dpr) {
             cv.width = W2 * dpr; cv.height = H2 * dpr;
             cv.style.width = W2 + 'px'; cv.style.height = H2 + 'px';
@@ -686,40 +695,38 @@ export class AtlasView {
         }
         const g = cv.getContext('2d')!;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const sy = (H2 - 8) / Math.max(1, this.GH), cw = (W2 - 12) / Math.max(1, this.ZD.length);
+        /* every project fills the same area: the map's height to the minimap's height; columns no wider than a big project's */
+        const n = Math.max(1, this.ZD.length), sy = (H2 - 8) / Math.max(1, this.GH), cw = Math.min(26, (W2 - 12) / n);
+        const x0 = this.mx0 = (W2 - n * cw) / 2;
+        /* a node is as tall as it is on the map, scaled: thin lines that merge into bars on big projects, short bars on small ones */
+        const nh = Math.max(1, Math.min(10, S.h * sy * 0.85));
         if (!this.miniBase) {
             const b = this.miniBase = document.createElement('canvas');
             b.width = cv.width; b.height = cv.height;
             const x = b.getContext('2d')!;
             x.scale(dpr, dpr);
-            x.fillStyle = 'rgba(255,255,255,0.1)';
+            x.fillStyle = 'rgba(255,255,255,0.16)';
             for (const it of ZI) {
-                x.fillRect(6 + it.d * cw, 4 + it.y * sy, Math.max(2, cw - 3), 1);
+                x.fillRect(x0 + it.d * cw, 4 + it.y * sy - nh / 2, Math.max(2, cw - 3), nh);
             }
         }
         g.clearRect(0, 0, W2, H2);
         g.globalAlpha = 0.55;
         for (let c = 0; c < this.ZD.length; c++) {
-            const x = 6 + c * cw, dy = (this.off[c] || 0) * sy;
+            const x = x0 + c * cw, dy = (this.off[c] || 0) * sy;
             g.drawImage(this.miniBase, x * dpr, 0, cw * dpr, this.miniBase.height, x, dy, cw, H2);
         }
         g.globalAlpha = 1;
         g.fillStyle = '#0a84ff';
         for (let i = this.zf; i >= 0; i = ZI[i].pi) {
-            g.fillRect(6 + ZI[i].d * cw, 4 + this.zy(ZI[i]) * sy - 0.5, Math.max(2, cw - 3), 2);
+            g.fillRect(x0 + ZI[i].d * cw, 4 + this.zy(ZI[i]) * sy - Math.max(1, nh / 2), Math.max(2, cw - 3), Math.max(2, nh));
         }
-        const vh = this.h.stage.clientHeight, vy0 = this.cl() - vh / 2;
-        /* the part on screen: a soft band, no frame */
-        g.fillStyle = 'rgba(255,255,255,0.09)';
-        g.beginPath();
-        g.roundRect(2, 4 + vy0 * sy, W2 - 4, Math.max(6, vh * sy), 4);
-        g.fill();
         this.minimapDots(g, cw, sy);
         const f0 = ZI[this.zf];
         if (f0) {
             g.fillStyle = '#f5f5f7';
             g.beginPath();
-            g.arc(6 + f0.d * cw + cw / 2, 4 + this.zy(f0) * sy, 3, 0, 7);
+            g.arc(x0 + f0.d * cw + cw / 2, 4 + this.zy(f0) * sy, 3, 0, 7);
             g.fill();
         }
     }
@@ -745,7 +752,7 @@ export class AtlasView {
         g.lineWidth = 1;
         g.strokeStyle = '#111113';
         for (const [i, colors] of d.list) {
-            const it = this.ZI[i], x0 = 6 + it.d * cw, y = 4 + this.zy(it) * sy;
+            const it = this.ZI[i], x0 = this.mx0 + it.d * cw, y = 4 + this.zy(it) * sy;
             colors.forEach((c, k) => {
                 g.fillStyle = c;
                 g.beginPath();
@@ -759,6 +766,8 @@ export class AtlasView {
     hideMinimap(): void {
         this.mini?.remove();
         this.mini = undefined;
+        this.vig?.remove();
+        this.vig = undefined;
     }
 
     stop(): void {

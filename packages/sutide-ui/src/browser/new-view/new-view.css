@@ -730,12 +730,22 @@ body.sutide-mode-new #theia-app-shell {
   position: absolute;
   right: 14px;
   top: 50%;
-  z-index: 2;
+  z-index: 4;
   transform: translateY(-50%);
   pointer-events: none;
   opacity: .9;
 }
 .sutide-map.leafing .sm-minimap { opacity: 0; }
+/* the Atlas's right side sinks into the dark toward the minimap; the spotlight in the middle stays as it is */
+.sutide-map .sm-atlas-vig {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 38% 75% at 100% 50%, rgba(17, 17, 19, 0.55), rgba(17, 17, 19, 0) 100%),
+    linear-gradient(to right, rgba(17, 17, 19, 0) 52%, rgba(17, 17, 19, 0.32) 74%, rgba(17, 17, 19, 0.7) 100%);
+}
 
 /* path on top, the view indicator under it */
 .sutide-map .sm-title { top: 14px; }
