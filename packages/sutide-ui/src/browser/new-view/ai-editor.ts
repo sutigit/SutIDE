@@ -1531,7 +1531,8 @@ export class AiEditor implements Disposable {
         const y0 = keep ? this.curTop() : 0;
         let cap = Infinity;
         const changes: [string, number][] = [];
-        for (const v of this.views.values()) {
+        /* closing cards too: their space shrinks frame by frame after the fade */
+        for (const v of [...this.views.values(), ...this.closingViews]) {
             const h = v.space ?? this.naturalH(v);
             if (v.cardZone && Math.abs(h - v.cardH) > 0.01) {
                 v.cardH = h;
