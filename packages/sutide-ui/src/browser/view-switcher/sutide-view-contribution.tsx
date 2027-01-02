@@ -9,6 +9,7 @@ import { createRoot } from '@theia/core/shared/react-dom/client';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { Command, CommandContribution, CommandRegistry, isOSX } from '@theia/core/lib/common';
 import { ApplicationShell, ConfirmDialog, ConfirmSaveDialog, FrontendApplicationContribution, KeybindingContribution, KeybindingRegistry, NavigatableWidget, OnWillStopAction, Saveable } from '@theia/core/lib/browser';
+import { environment } from '@theia/core/shared/@theia/application-package/lib/environment';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { SutideViewService } from './sutide-view-service.js';
 import { ViewSwitcher } from './view-switcher.js';
@@ -55,6 +56,11 @@ export class SutideViewContribution implements FrontendApplicationContribution, 
 
     onStart(): void {
         this.viewService.applyBodyClass();
+        if (isOSX && environment.electron.is()) {
+            /* the window has no system title bar on macOS: a strip in the app's own colour carries the window buttons */
+            document.body.classList.add('sutide-inset-title');
+            this.host('sutide-titlebar');
+        }
         this.folderMap.mount(this.host('sutide-new-view-host'));
         this.chat.mount(this.folderMap.host);
         this.sidebar.mount(this.folderMap.host);

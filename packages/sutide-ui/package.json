@@ -22,7 +22,8 @@
   "theiaExtensions": [
     {
       "frontend": "lib/browser/sutide-ui-frontend-module",
-      "backend": "lib/node/sutide-ui-backend-module"
+      "backend": "lib/node/sutide-ui-backend-module",
+      "electronMain": "lib/electron-main/sutide-electron-main-module"
     }
   ],
   "keywords": [

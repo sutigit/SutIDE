@@ -7,6 +7,24 @@
   display: none;
 }
 
+/* macOS: the window buttons sit on a strip in the app's own colour, draggable like the system bar was */
+body.sutide-inset-title { --sutide-title-h: 28px; }
+.sutide-titlebar { display: none; }
+body.sutide-inset-title .sutide-titlebar {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sutide-title-h);
+  z-index: 2002;
+  background: var(--theia-titleBar-activeBackground);
+  -webkit-app-region: drag;
+}
+body.sutide-inset-title .sutide-new-view-host { top: var(--sutide-title-h); }
+body.sutide-inset-title #theia-app-shell { top: var(--sutide-title-h) !important; height: calc(100% - var(--sutide-title-h)) !important; }
+body.sutide-inset-title .sutide-switch-host { top: calc(var(--sutide-title-h) + 5px); }
+
 body.sutide-mode-new .sutide-new-view-host {
   display: block;
 }
