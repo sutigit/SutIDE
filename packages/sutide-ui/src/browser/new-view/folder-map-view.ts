@@ -1739,7 +1739,8 @@ export class FolderMapView implements AtlasHost {
             }
             return;
         }
-        this.arriveFromLeaf(rects);
+        /* back up to the Folder View: the parent does not travel, it fades in where it settles (Ben, 2 Jan) */
+        this.arriveFromLeaf(rects, true);
     }
 
     /** Closing the file is a jump: the file is the place you leave. */
@@ -1747,15 +1748,16 @@ export class FolderMapView implements AtlasHost {
         this.pushPlace({ v: 'file', path });
     }
 
-    /** The items glide back to their places; the rest fades in after the first third. */
-    protected arriveFromLeaf(rects: Rects): void {
+    /** The items glide back to their places; the rest fades in after the first third.
+     *  `stillParent`: the parent fades in at its place with the rest instead of gliding there. */
+    protected arriveFromLeaf(rects: Rects, stillParent = false): void {
         if (this.calm()) {
             return;
         }
         const opt = { duration: T.pathBack, easing: SLOW }, s = this.cam.s || 1;
         const late = (el: Element) => el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: (el as HTMLElement).style.opacity || 1 }], opt);
         this.graph.querySelectorAll<HTMLElement>('.node').forEach(b => {
-            const a = rects.get(b.dataset.path!);
+            const a = stillParent && b.classList.contains('parent') ? undefined : rects.get(b.dataset.path!);
             if (a) {
                 b.animate([{ transform: this.from(a, b.getBoundingClientRect(), s) }, { transform: 'none' }], opt);
             } else {
