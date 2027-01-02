@@ -1210,8 +1210,12 @@ export class FolderMapView implements AtlasHost {
         this.fly = dir === 'in' ? { lv, arr, at: performance.now() } : undefined;
     }
 
+    /** the Folder View kept out of sight while F goes from the Atlas straight to a file */
+    protected holdGraph: Animation | undefined;
+
     /** S: out to the Atlas View, on the item you were on. */
     protected zoomOut(given?: Leave, at?: string): void {
+        this.holdGraph?.cancel();
         const path = at ?? this.here().path;
         if (!given) {
             this.mark();
@@ -1238,6 +1242,11 @@ export class FolderMapView implements AtlasHost {
         this.atlas.stop();
         this.zoom = false;
         await this.setFolderTo(path);
+        const it0 = this.C[this.fi];
+        if (openIt && it0?.file) {
+            /* the Folder View is drawn under the File View but never seen: hidden until the file covers it */
+            this.holdGraph = this.graph.animate([{ opacity: 0 }, { opacity: 0 }], { duration: T.zDive + 300 });
+        }
         this.draw();
         this.drawFocus(false);
         const it = this.C[this.fi];
@@ -1681,6 +1690,7 @@ export class FolderMapView implements AtlasHost {
     protected landing = true;
 
     protected async leafClosed({ path, rects, enter, file }: LeafClose): Promise<void> {
+        this.holdGraph?.cancel();
         this.host.classList.remove('leafing');
         this.focusHost();
         if (!this.landing) {
