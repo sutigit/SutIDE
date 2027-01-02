@@ -13,7 +13,7 @@
 .sutide-map .ai-zone { position: relative; overflow: hidden; }
 .sutide-map .ai-card {
   position: relative; box-sizing: border-box; width: var(--ai-w, 640px); margin: 8px 0 8px 2px; padding: 8px;
-  border-radius: 18px; background: var(--ai-panel); box-shadow: 0 0 0 1px var(--ai-line), 0 10px 28px rgba(0, 0, 0, 0.32);
+  border-radius: 18px; background: var(--ai-panel); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
   color: var(--m-text); font: 13px/1.5 var(--theia-ui-font-family); white-space: normal; cursor: default; user-select: text;
   transition: opacity .15s;
 }
@@ -53,7 +53,9 @@
 .sutide-map .ai-ans .ch-cpy { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 6px; padding: 2px 7px; background: rgba(255, 255, 255, 0.08); color: var(--m-text-2); font: 11px var(--theia-ui-font-family); cursor: pointer; opacity: 0; transition: opacity .15s; }
 .sutide-map .ai-ans pre:hover .ch-cpy { opacity: 1; }
 .sutide-map .ai-ans table { border-collapse: collapse; margin: 0 0 8px; font-size: 13.5px; }
-.sutide-map .ai-ans th, .sutide-map .ai-ans td { border: 1px solid var(--ai-line); padding: 3px 8px; }
+.sutide-map .ai-ans th, .sutide-map .ai-ans td { padding: 3px 8px; text-align: left; }
+.sutide-map .ai-ans th { font-weight: 600; }
+.sutide-map .ai-ans tr:nth-child(even) td { background: rgba(255, 255, 255, 0.03); }
 .sutide-map .ai-ans .ch-h { font-weight: 600; margin: 4px 0 6px; }
 .sutide-map .ai-ans > :last-child { margin-bottom: 4px; }
 .sutide-map .ai-caret { display: inline-block; width: 7px; height: 14px; margin-left: 1px; vertical-align: -2px; background: var(--m-text-2); }
@@ -93,7 +95,7 @@
 /* ---------- the pill: only inside an AI change; slides up from the bottom edge, lifts a little and slides away */
 .sutide-map .ai-pill {
   position: absolute; left: 50%; bottom: 16px; z-index: 8; display: none; align-items: center; gap: 2px;
-  padding: 7px 14px; border-radius: 999px; background: #2c2c2e; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 7px 14px; border-radius: 999px; background: #2c2c2e; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   font: 12px/1.3 var(--theia-ui-font-family); color: var(--m-text-2); white-space: nowrap; transform: translateX(-50%); pointer-events: auto;
 }
 .sutide-map .ai-pill.show { display: flex; }

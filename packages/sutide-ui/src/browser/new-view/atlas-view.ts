@@ -709,11 +709,11 @@ export class AtlasView {
             g.fillRect(6 + ZI[i].d * cw, 4 + this.zy(ZI[i]) * sy - 0.5, Math.max(2, cw - 3), 2);
         }
         const vh = this.h.stage.clientHeight, vy0 = this.cl() - vh / 2;
-        g.strokeStyle = 'rgba(255,255,255,0.35)';
-        g.lineWidth = 1;
+        /* the part on screen: a soft band, no frame */
+        g.fillStyle = 'rgba(255,255,255,0.09)';
         g.beginPath();
-        g.roundRect(2.5, 4.5 + vy0 * sy, W2 - 5, Math.max(6, vh * sy), 4);
-        g.stroke();
+        g.roundRect(2, 4 + vy0 * sy, W2 - 4, Math.max(6, vh * sy), 4);
+        g.fill();
         this.minimapDots(g, cw, sy);
         const f0 = ZI[this.zf];
         if (f0) {

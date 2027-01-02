@@ -148,7 +148,7 @@ body.sutide-mode-new #theia-app-shell {
   border-radius: 12px;
   background: var(--m-card);
   color: var(--m-text);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -227,13 +227,13 @@ body.sutide-mode-new #theia-app-shell {
   font-weight: 600;
 }
 
-/* empty folders: smaller, gray, dashed */
+/* empty folders: smaller, gray, hollow */
 .sutide-map .node.empty {
   gap: 8px;
   background: transparent;
   color: var(--m-text-3);
   box-shadow: none;
-  border: 1px dashed #48484a;
+  background: rgba(255, 255, 255, 0.025);
 }
 .sutide-map .node.empty .fo { fill: transparent; stroke: var(--m-text-3); }
 .sutide-map .node.empty .none { flex: none; font-size: 10px; color: var(--m-text-3); }
@@ -244,7 +244,7 @@ body.sutide-mode-new #theia-app-shell {
 /* focus and the active group */
 .sutide-map .node.dim { opacity: .4; }
 .sutide-map .node.focus {
-  box-shadow: 0 0 0 2px var(--m-accent), 0 0 0 6px rgba(10, 132, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   opacity: 1;
 }
 .sutide-map .node.focus:not(.parent) { background: #26262a; }
@@ -263,7 +263,7 @@ body.sutide-mode-new #theia-app-shell {
   padding: 28px;
   border-radius: 18px;
   background: var(--m-card);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -317,7 +317,7 @@ body.sutide-mode-new #theia-app-shell {
   padding: 7px 14px;
   border-radius: 10px;
   background: rgba(44, 44, 46, 0.92);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   font-size: 12px;
   opacity: 0;
   pointer-events: none;
@@ -406,7 +406,7 @@ body.sutide-mode-new #theia-app-shell {
   flex-direction: column;
   border-radius: 14px;
   background: var(--m-card);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 18px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   transition: left .32s var(--m-ease), box-shadow .2s;
 }
@@ -420,7 +420,6 @@ body.sutide-mode-new #theia-app-shell {
   justify-content: space-between;
   gap: 16px;
   padding: 0 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 12px;
   color: var(--m-text-2);
 }
@@ -465,7 +464,7 @@ body.sutide-mode-new #theia-app-shell {
   padding: 2px;
   border-radius: 9px;
   background: var(--theia-list-hoverBackground);
-  box-shadow: inset 0 0 0 0.5px var(--theia-widget-border);
+  box-shadow: none;
 }
 
 .sutide-switch-option {
@@ -519,17 +518,16 @@ body.sutide-mode-new #theia-app-shell {
   max-height: 0;
   overflow: hidden;
   padding: 0 16px;
-  border-top: 1px solid transparent;
   color: var(--m-text-2);
   font: 12px/28px ui-monospace, "SF Mono", Menlo, monospace;
-  transition: max-height .15s ease, border-color .15s;
+  transition: max-height .15s ease;
 }
 .sutide-map .sl-vimbar > span:first-child { display: none; }
 .sutide-map .sm-leaf.coding .sl-vimbar:has(input),
 .sutide-map .sm-leaf.coding .sl-vimbar:has(.vim-notification:not(:empty)),
 .sutide-map .sm-leaf.coding .sl-vimbar.keys {
   max-height: 28px;
-  border-top-color: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
 }
 .sutide-map .sl-vimbar input {
   width: 70%;
@@ -553,7 +551,7 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sl-meta .vmode.review { background: rgba(48, 209, 88, 0.85); color: #0b1a0f; }
 
 /* ⌘I Ask mode: same box, violet instead of blue */
-.sutide-map .sl-meta .vmode.ask { background: transparent; color: #d9a6f7; box-shadow: inset 0 0 0 1px rgba(191, 90, 242, 0.75); }
+.sutide-map .sl-meta .vmode.ask { background: rgba(191, 90, 242, 0.22); color: #d9a6f7; }
 
 /* ------------------------------------------------------------------------- */
 /* The three views: Atlas, Folder, File (step 8)                              */
@@ -616,19 +614,19 @@ body.sutide-mode-new #theia-app-shell {
   position: absolute;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: none;
   pointer-events: none;
 }
 
 /* folders on the path: raised, with the accent folder */
 .sutide-map .node.parent .fo { fill: var(--m-accent); stroke: var(--m-accent); }
-.sutide-map .node.parent { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.35); }
+.sutide-map .node.parent { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 
 /* the focused child: accent ring, no halo */
 /* no ring (a ring over moving nodes hurts eye tracking): the band stays put, the focused node lifts */
 .sutide-map .sm-graph.folder .node.focus {
   background: #2a2a2d;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
 }
 
 .sutide-map .sm-edges path.anc { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.5; }
@@ -658,14 +656,14 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .zarea {
   position: absolute;
   border-radius: 11px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.012);
   transition: box-shadow .3s, background .3s;
   pointer-events: none;
 }
-.sutide-map .zarea.onpath { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.sutide-map .zarea.onpath { background: rgba(255, 255, 255, 0.025); }
 .sutide-map .zarea.on {
   background: rgba(28, 28, 30, 0.7);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 14px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.4);
 }
 
 .sutide-map .znode {
@@ -677,7 +675,7 @@ body.sutide-mode-new #theia-app-shell {
   border: 0;
   border-radius: 8px;
   background: rgba(28, 28, 30, 0.6);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  box-shadow: none;
   color: var(--m-text-3);
   font: 500 12px/1 var(--theia-ui-font-family);
   text-align: left;
@@ -693,15 +691,15 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .znode.ignored b { font-style: italic; }
 
 /* the focused group */
-.sutide-map .znode.lit { background: var(--m-card); color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.sutide-map .znode.lit { background: var(--m-card); color: var(--m-text); box-shadow: none; }
 .sutide-map .znode.lit .badge { color: var(--m-text-2); }
 /* folders on the path: raised, accent folder */
-.sutide-map .znode.onpath { background: var(--m-raised); color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09); transition: background .24s, color .24s; }
+.sutide-map .znode.onpath { background: var(--m-raised); color: var(--m-text); box-shadow: none; transition: background .24s, color .24s; }
 .sutide-map .znode.onpath .fo { fill: var(--m-accent); stroke: var(--m-accent); }
 .sutide-map .znode.focus {
   background: #2a2a2d;
   color: var(--m-text);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 20px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
   z-index: 1;
 }
 .sutide-map .znode.focus .fo { fill: var(--m-accent); stroke: var(--m-accent); }
@@ -797,7 +795,7 @@ body.sutide-mode-new #theia-app-shell {
   height: 38px;
   border-radius: 10px;
   background: #18181a;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   color: var(--m-text);
   transition: left .32s var(--m-ease), width .32s var(--m-ease), padding .32s var(--m-ease), background .2s, box-shadow .2s;
 }
@@ -818,13 +816,13 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .ft-item.dirty .dot { display: block; }
 .sutide-map .ft-item.ignored .nm { font-style: italic; color: var(--m-text-2); }
 /* folders only lead back out: muted */
-.sutide-map .ft-item.fold { background: rgba(255, 255, 255, 0.025); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04); color: var(--m-text-2); }
+.sutide-map .ft-item.fold { background: rgba(255, 255, 255, 0.025); box-shadow: none; color: var(--m-text-2); }
 .sutide-map .ft-item.fold .fo { fill: transparent; stroke: var(--m-text-3); }
 /* the focused item: lifted (the band stays put behind it) */
-.sutide-map .ft-item.focus { background: #2a2a2d; color: var(--m-text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.55); }
+.sutide-map .ft-item.focus { background: #2a2a2d; color: var(--m-text); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55); }
 .sutide-map .ft-item.focus .fi { stroke: var(--m-text-2); }
 /* the file being edited */
-.sutide-map .ft-item.open { background: rgba(10, 132, 255, 0.2); box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.5), 0 10px 26px rgba(0, 0, 0, 0.5); }
+.sutide-map .ft-item.open { background: rgba(10, 132, 255, 0.3); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); }
 .sutide-map .ft-item.open .fi { stroke: #64b0ff; }
 
 .sutide-map .ft-head {
@@ -835,7 +833,7 @@ body.sutide-mode-new #theia-app-shell {
   height: 48px;
   border-radius: 12px;
   background: var(--m-raised);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   color: var(--m-text);
   gap: 10px;
   transition: width .32s var(--m-ease), padding .32s var(--m-ease);
@@ -865,7 +863,7 @@ body.sutide-mode-new #theia-app-shell {
   height: 54px;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: none;
   pointer-events: none;
   transition: left .32s var(--m-ease), width .32s var(--m-ease), opacity .13s;
 }
@@ -903,7 +901,7 @@ body.sutide-mode-new #theia-app-shell {
   height: 38px;
   border-radius: 10px;
   background: var(--m-card);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   color: var(--m-text);
 }
 .sutide-map .sm-leaf.folder .ft-lgo { display: flex; }
@@ -1013,7 +1011,7 @@ body.sutide-mode-new #theia-app-shell {
   padding: 0 8px 0 6px;
   border-radius: 0 5px 5px 0;
   background: #2c2c2e;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow: none;
   color: var(--m-text);
   font: 500 10.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   font-style: normal;
@@ -1050,7 +1048,6 @@ body.sutide-mode-new #theia-app-shell {
   padding: 10px 12px 8px;
   border-radius: 12px;
   background: rgba(44, 44, 48, 0.97);
-  border: 1px solid rgba(245, 245, 247, 0.5);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
   font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   color: var(--m-text);
@@ -1079,9 +1076,11 @@ body.sutide-mode-new #theia-app-shell {
   min-width: 0;
   padding: 0 0 1px;
   border: 0;
-  border-bottom: 1px solid var(--m-text-2);
+  padding: 2px 6px 3px;
+  margin-left: -6px;
+  border-radius: 6px;
   outline: none !important;
-  background: transparent;
+  background: rgba(255, 255, 255, 0.08);
   color: var(--m-text);
   font: inherit;
 }
@@ -1101,13 +1100,13 @@ body.sutide-mode-new #theia-app-shell {
   padding: 8px 10px 6px;
   border-radius: 10px;
   background: rgba(28, 28, 30, 0.94);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: none;
   font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   color: var(--m-text);
   transition: box-shadow .15s;
 }
 .sutide-map .mk-legend.show { display: block; }
-.sutide-map .mk-legend.on { box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.5), 0 12px 34px rgba(0, 0, 0, 0.5); background: rgba(44, 44, 48, 0.97); }
+.sutide-map .mk-legend.on { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); background: rgba(52, 52, 56, 0.98); }
 .sutide-map .sm-leaf.coding ~ .mk-legend,
 .sutide-map.no-project .mk-legend { display: none; }
 .sutide-map .mk-lhd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; font-size: 10px; font-weight: 600; letter-spacing: .08em; color: var(--m-text-3); }
@@ -1146,7 +1145,6 @@ body.sutide-mode-new #theia-app-shell {
   padding: 10px 12px 8px;
   border-radius: 12px;
   background: rgba(44, 44, 48, 0.97);
-  border: 1px solid rgba(245, 245, 247, 0.5);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
   font: 12px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   color: var(--m-text, #f5f5f7);
@@ -1179,11 +1177,11 @@ body.sutide-mode-new #theia-app-shell {
 .sutide-map .sm-main:focus,
 .sutide-map .monaco-editor:focus, .sutide-map .monaco-editor .inputarea:focus { outline: none; }
 
-/* buttons: no focus outline after a click; keyboard focus shows a quiet gray ring instead of Theia's blue */
+/* buttons: no focus outline after a click; keyboard focus lightens the button instead of Theia's blue ring */
 .sutide-map button:focus:not(:focus-visible),
 .sutide-map [role="button"]:focus:not(:focus-visible) { outline: none; }
 .sutide-map button:focus-visible,
-.sutide-map [role="button"]:focus-visible { outline: 1px solid var(--m-text-2); outline-offset: 1px; }
+.sutide-map [role="button"]:focus-visible { outline: none; background-color: rgba(255, 255, 255, 0.1); }
 
 /* labels slide in softly also on a node drawn in focus (a view just opened, a redraw): the
    Folder View and the Atlas; the File View tree keeps its transition (only a new focus) */
