@@ -159,6 +159,10 @@ export class ChatDrawer {
     protected storeKey = '';
     protected saveTimer = 0;
     protected renderRaf = 0;
+    /** the folded step lines you opened (they stay open as the answer redraws) */
+    protected openFolds = new Set<string>();
+    protected msgIds = new WeakMap<Msg, number>();
+    protected msgSeq = 0;
     protected pop: { kind: 'cmd' | 'file'; items: [string, string][]; i: number; at?: number } | undefined;
     protected fileList: { at: number; list: string[] } | undefined;
     /** where the focus was before it came into the chat (the view, or the code) */
@@ -760,30 +764,70 @@ export class ChatDrawer {
 
     // ------------------------------------------------------------------ conversation
 
+    /** Thinking and commands fold into one quiet line that opens on click; plans and questions for permission stay in view. */
     protected stepsHTML(m: Msg): string {
-        let h = '';
+        let h = '', run: (ThinkStep | ToolStep)[] = [], n = 0;
+        let id = this.msgIds.get(m);
+        if (id === undefined) {
+            this.msgIds.set(m, id = ++this.msgSeq);
+        }
+        const flush = () => {
+            if (run.length) {
+                const key = `${id}:${n++}`;
+                h += `<details class="ch-fold" data-fold="${esc(key)}"${this.openFolds.has(key) ? ' open' : ''}><summary>${this.foldLine(run)}<span class="chev">${I.chev}</span></summary>`
+                    + `<div class="ch-steps">${run.map(x => this.stepHTML(x)).join('')}</div></details>`;
+            }
+            run = [];
+        };
         for (const s of m.steps ?? []) {
-            if (s.k === 'think') {
-                const sec = Math.max(1, Math.round(s.ms / 1000));
-                const head = s.live ? '<span class="ch-spin"></span><b>Thinking…</b>' : `<span class="ok">${I.check}</span>Thought for ${sec}s`;
-                h += s.text?.trim()
-                    ? `<details class="ch-step think"><summary>${head}<span class="chev">${I.chev}</span></summary><div class="body prose">${esc(s.text.trim())}</div></details>`
-                    : `<div class="ch-step think">${head}</div>`;
-                continue;
-            }
             if (s.k === 'plan') {
+                flush();
                 h += `<div class="ch-plan">${s.items.map(p => `<div class="it ${p.state}">${p.state === 'doing' ? '<span class="ch-spin"></span>' : `<span class="ok">${p.state === 'done' ? I.check : ''}</span>`}<span>${esc(p.text)}</span></div>`).join('')}</div>`;
-                continue;
-            }
-            if (s.ask) {
+            } else if (s.k === 'tool' && s.ask) {
+                flush();
                 h += `<div class="ch-perm" data-req="${esc(s.ask)}"><p>Allow the chat to ${s.name === 'Bash' ? 'run' : 'use ' + esc(s.name) + ' on'} <code>${esc(s.arg)}</code>? It only reads; nothing is changed.</p>`
                     + `<div class="row"><button class="ch-btn pri" type="button" data-a="allow1">Allow once</button><button class="ch-btn" type="button" data-a="allowA">Always allow ${s.name === 'Bash' ? 'commands' : esc(s.name)} in this chat</button><button class="ch-btn" type="button" data-a="deny">Deny</button></div></div>`;
-                continue;
+            } else {
+                run.push(s);
             }
-            h += `<details class="ch-step tool${s.err ? ' err' : ''}"><summary>${s.live ? '<span class="ch-spin"></span>' : `<span class="ok">${s.err ? I.close : I.check}</span>`}<b>${esc(s.name)}</b><span class="arg">${esc(s.arg)}</span><span class="chev">${I.chev}</span></summary>`
-                + `<div class="body">${s.live ? 'running…' : esc(s.res ?? '')}</div></details>`;
         }
-        return h ? `<div class="ch-steps">${h}</div>` : '';
+        flush();
+        return h ? `<div class="ch-work">${h}</div>` : '';
+    }
+
+    /** The folded line: what runs now, or what was done ("Thought for 2s · Glob, Read ×2"). */
+    protected foldLine(run: (ThinkStep | ToolStep)[]): string {
+        const live = run.find(x => x.live);
+        if (live) {
+            return `<span class="ch-spin"></span>${live.k === 'think' ? '<b>Thinking…</b>' : `<b>${esc(live.name)}</b><span class="arg">${esc(live.arg)}</span>`}`;
+        }
+        const parts: string[] = [];
+        const ms = run.reduce((t, x) => t + (x.k === 'think' ? x.ms : 0), 0);
+        if (run.some(x => x.k === 'think')) {
+            parts.push(`Thought for ${Math.max(1, Math.round(ms / 1000))}s`);
+        }
+        const tools = new Map<string, number>();
+        run.forEach(x => x.k === 'tool' && tools.set(x.name, (tools.get(x.name) ?? 0) + 1));
+        if (tools.size) {
+            parts.push([...tools].map(([name, c]) => c > 1 ? `${esc(name)} ×${c}` : esc(name)).join(', '));
+        }
+        const failed = run.filter(x => x.k === 'tool' && x.err).length;
+        if (failed) {
+            parts.push(`${failed} failed`);
+        }
+        return `<span class="ok">${I.check}</span><span class="sum">${parts.join(' · ')}</span>`;
+    }
+
+    protected stepHTML(s: ThinkStep | ToolStep): string {
+        if (s.k === 'think') {
+            const sec = Math.max(1, Math.round(s.ms / 1000));
+            const head = s.live ? '<span class="ch-spin"></span><b>Thinking…</b>' : `<span class="ok">${I.check}</span>Thought for ${sec}s`;
+            return s.text?.trim()
+                ? `<details class="ch-step think"><summary>${head}<span class="chev">${I.chev}</span></summary><div class="body prose">${esc(s.text.trim())}</div></details>`
+                : `<div class="ch-step think">${head}</div>`;
+        }
+        return `<details class="ch-step tool${s.err ? ' err' : ''}"><summary>${s.live ? '<span class="ch-spin"></span>' : `<span class="ok">${s.err ? I.close : I.check}</span>`}<b>${esc(s.name)}</b><span class="arg">${esc(s.arg)}</span><span class="chev">${I.chev}</span></summary>`
+            + `<div class="body">${s.live ? 'running…' : esc(s.res ?? '')}</div></details>`;
     }
 
     protected msgHTML(m: Msg, i: number, last: boolean): string {
@@ -1306,6 +1350,12 @@ export class ChatDrawer {
             }
         });
         el.addEventListener('click', e => this.onClick(e));
+        el.addEventListener('toggle', e => {
+            const d = e.target as HTMLDetailsElement;
+            if (d.dataset?.fold) {
+                d.open ? this.openFolds.add(d.dataset.fold) : this.openFolds.delete(d.dataset.fold);
+            }
+        }, true);
         el.addEventListener('keydown', e => this.onKey(e));
         el.addEventListener('focusin', e => {
             const from = e.relatedTarget as HTMLElement | null;
