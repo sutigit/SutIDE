@@ -15,7 +15,7 @@
 //            removed file or folder shows the word "new" / "removed" there instead (a folder:
 //            in place of its count), and a removed one stays in place as a faded ghost
 //   ai       the AI at work on the node (⌘I on nodes): a spinner in the right slot and a
-//            gray flow across the node; a quiet ring while it waits its turn; a check or
+//            gray flow across the node; a quiet ring while it waits its turn; a speech bubble (a reply) or
 //            a red "!" with a calm glow when it finished out of sight
 //            ⌘I in a file: the same spinner and flow while it writes; a white "!" with a
 //            still glow and an AI WORK TO REVIEW tag (in focus) while changes wait for review
@@ -96,7 +96,8 @@ export function refreshGit(git: GitState, el: HTMLElement, path: string, file: b
     }
 }
 
-const CHECK = '<svg width="9" height="9" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4.2 3.3 6 6.5 2"/></svg>';
+/** a speech bubble: the node's chat has a reply */
+const REPLY = '<svg width="9" height="9" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true"><path d="M1.6 1.2h4.8c.6 0 1 .4 1 1v2.7c0 .6-.4 1-1 1H3.5L1.9 7.2V5.9h-.3c-.6 0-1-.4-1-1V2.2c0-.6.4-1 1-1z"/></svg>';
 
 /** The class a node gets while the AI works or waits on it, or finished out of sight. */
 export function aiClass(jobs: NodeJobs, path: string): string {
@@ -125,7 +126,7 @@ function stateHTML(jobs: NodeJobs, path: string): string {
     switch (jobs.state(path)) {
         case 'working': slot = '<span class="ai-mark ai-spin" title="The AI is working here"></span>'; break;
         case 'waiting': slot = '<span class="ai-mark ai-queue" title="The AI waits its turn here"></span>'; break;
-        case 'done': slot = `${glow}<span class="ai-mark ai-ok" title="The AI finished here · ⌘I to see">${CHECK}</span>`; break;
+        case 'done': slot = `${glow}<span class="ai-mark ai-ok" title="The AI replied here · ⌘I to see">${REPLY}</span>`; break;
         case 'fail': slot = `${glow}<span class="ai-mark ai-ok fail" title="The AI failed here · ⌘I to see">!</span>`; break;
         case 'review': slot = `${flows ? '' : '<i class="ai-glow still"></i>'}<span class="ai-mark ai-ok" title="AI work waits for your review">!</span>`; break;
     }

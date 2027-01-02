@@ -155,8 +155,6 @@
 /* squeezed nodes (the code rail): no labels; the spinner or mark takes the icon's place */
 .sutide-map .sm-leaf.rail .ft-item.aiw .ai-mark { display: grid; position: absolute; left: 11px; top: 50%; margin: -9px 0 0; width: 18px; height: 18px; }
 .sutide-map .sm-leaf.rail .ft-item.aiw > .fi, .sutide-map .sm-leaf.rail .ft-item.aiw > .ai-sv { visibility: hidden; }
-.sutide-map .sm-leaf.rail .ft-item.open .ai-spin { border-color: rgba(0, 0, 0, 0.2); border-top-color: #111113; background: var(--m-text); }
-.sutide-map .sm-leaf.rail .ft-item.open .ai-ok { background: #111113; color: var(--m-text); }
 
 @media (prefers-reduced-motion: reduce) {
   .sutide-map .ai-spin, .sutide-map .ai-flow > i, .sutide-map .ai-halo, .sutide-map .ai-glow, .sutide-map .ai-glow::before, .sutide-map .ai-tag, .sm-nask .nk-shine { animation: none !important; }
